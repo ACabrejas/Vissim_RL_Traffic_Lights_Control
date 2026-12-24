@@ -46,7 +46,34 @@ def _gcloud():
     return path
 
 
-def _check_results(inputs, documents, hashes):
+def _check_task(task, row, documents, payloads):
+    base = f"task-{task['id']}"
+    if (documents.get(f"{base}/result.json") != row or row.get("kind") != task["kind"]
+            or not isinstance(row.get("result"), dict) or not row["result"]):
+        raise ValueError(f"Missing or inconsistent task receipt for {base}")
+    if task["kind"] == "collect":
+        scenario = task["settings"]["scenario"]
+        required = {f"{base}/data/manifest.json"}
+        for seed in task["seeds"]["collection"]:
+            key = _digest(f"{scenario}:{seed}")
+            required.add(f"{base}/data/{key}.episode")
+    elif task["kind"] == "train":
+        required = {f"{base}/run/manifest.json", f"{base}/run/validation.json"}
+        for seed in task["config"]["training"]["policy_seeds"]:
+            policy = f"{base}/run/policies/{seed}"
+            pointer = documents.get(f"{policy}/latest.json")
+            if not isinstance(pointer, dict) or not isinstance(pointer.get("checkpoint"), str):
+                raise ValueError(f"Missing checkpoint pointer for {policy}")
+            required.update(f"{policy}/checkpoints/{pointer['checkpoint']}/{file}"
+                            for file in ("model.zip", "state.json"))
+    else:
+        required = {f"task-{task['train_task']}/run/{file}"
+                    for file in _REQUIRED | {"report-checksums.json"}}
+    if not required <= payloads:
+        raise ValueError(f"Missing task payload for {base}")
+
+
+def _check_results(inputs, documents, hashes, payloads=None):
     if "sweep.json" in inputs:
         plan = json.loads(inputs["plan.json"])["resolved"]
         summary = documents.get("summary.json")
@@ -59,6 +86,8 @@ def _check_results(inputs, documents, hashes):
                 or any(not isinstance(row, dict) or row.get("status") != "complete"
                        or row.get("id") != task["id"] for row, task in zip(rows, tasks))):
             raise ValueError("Incomplete sweep summary")
+        for task, row in zip(tasks, rows):
+            _check_task(task, row, documents, payloads or set())
     else:
         receipt = documents.get("report-checksums.json")
         if not isinstance(receipt, dict) or receipt.get("schema_version") != 1:
@@ -82,6 +111,7 @@ def _check_archive(path, inputs, attempt):
     expected = {**inputs, "exit-code.txt": "0\n", "attempt-id.txt": attempt + "\n"}
     documents, hashes = {}, {}
     found = set()
+    payloads = set()
     with gzip.open(path, "rb") as stream, tarfile.open(fileobj=stream, mode="r|") as archive:
         for item in archive:
             name = item.name.removeprefix("./")
@@ -94,17 +124,22 @@ def _check_archive(path, inputs, attempt):
             if name in found:
                 raise ValueError("Duplicate archive member")
             found.add(name)
+            if item.size and name.startswith("results/task-"):
+                payloads.add(name.removeprefix("results/"))
             if name in expected:
                 data = expected[name].encode("utf-8")
                 if item.size != len(data) or archive.extractfile(item).read() != data:
                     raise ValueError(f"Archive differs from reviewed job at {name}")
             elif name in {"results/sweep.json", "results/summary.json", "results/report-checksums.json",
-                          "results/manifest.json", "results/evaluation.json"}:
+                          "results/manifest.json", "results/evaluation.json"} or re.fullmatch(
+                r"results/task-[^/]+/(result|run/policies/\d+/latest)\.json", name
+            ):
                 if item.size > 64 * 1024 * 1024:
                     raise ValueError("Oversized result metadata")
                 data = archive.extractfile(item).read()
-                documents[name.split("/")[1]] = json.loads(data)
-                hashes[name.split("/")[1]] = sha256(data).hexdigest()
+                key = name.removeprefix("results/")
+                documents[key] = json.loads(data)
+                hashes[key] = sha256(data).hexdigest()
             elif name.startswith("results/") and name.count("/") == 1 and item.size:
                 digest = sha256()
                 stream_data = archive.extractfile(item)
@@ -117,7 +152,7 @@ def _check_archive(path, inputs, attempt):
             pass
     if not expected.keys() <= found:
         raise ValueError("Incomplete Batch results")
-    _check_results(inputs, documents, hashes)
+    _check_results(inputs, documents, hashes, payloads)
     digest = sha256()
     with path.open("rb") as source:
         for chunk in iter(lambda: source.read(1024 * 1024), b""):

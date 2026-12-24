@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from junctionrl.deployment.operator import BatchOperator
+from junctionrl.deployment.operator import BatchOperator, _check_task
 
 
 TARGET = dict(project="test-project", region="us-central1", bucket="test-output",
@@ -55,11 +55,21 @@ class FakeCloud:
                         if self.fault == "incomplete":
                             members["results/.lock"] = b""
                         elif "sweep.json" in self.staged:
+                            row = dict(id="first", kind="collect", status="complete", result={"episodes": 1})
                             members["results/sweep.json"] = json.dumps(plan).encode()
                             members["results/summary.json"] = json.dumps({
-                                "tasks": [{"id": "first", "status": "complete"}],
+                                "tasks": [row],
                                 "counts": {"complete": 1, "failed": 0, "blocked": 0},
                             }).encode()
+                            base = "results/task-first/"
+                            seed = plan["tasks"][0]["seeds"]["collection"][0]
+                            key = sha256(f"protected_cross:{seed}".encode()).hexdigest()
+                            if self.fault != "receipt":
+                                members[base + "result.json"] = json.dumps(row).encode()
+                            if self.fault != "manifest":
+                                members[base + "data/manifest.json"] = b"{}"
+                            if self.fault != "episode":
+                                members[base + "data/" + key + ".episode"] = b"block"
                         else:
                             files = ["manifest.json", "evaluation.json", "report.json", "report.html",
                                      "report.csv", "summary.md"]
@@ -316,7 +326,8 @@ def test_retrieval_rejects_wrong_incomplete_or_unsafe_results(pair, tmp_path):
         operator.retry(attempt)
     with pytest.raises(ValueError):
         operator.retrieve(attempt, "../other.tar.gz", tmp_path / "other")
-    for fault in ["download", "changed", "unsafe", "truncated", "incomplete", "attempt"]:
+    for fault in ["download", "changed", "unsafe", "truncated", "incomplete", "attempt",
+                  "receipt", "manifest", "episode"]:
         cloud.fault = fault
         with pytest.raises((ValueError, EOFError, subprocess.TimeoutExpired)):
             operator.retrieve(attempt, ARCHIVE, tmp_path / fault)
@@ -341,3 +352,23 @@ def test_training_archive_needs_complete_verified_report(pair, tmp_path):
             operator.retrieve(attempt, ARCHIVE, tmp_path / fault)
     cloud.fault = None
     assert operator.retrieve(attempt, ARCHIVE, tmp_path / "good").is_file()
+
+
+@pytest.mark.parametrize("kind", ["train", "evaluate"])
+def test_sweep_needs_task_receipt_and_payload(kind):
+    task = dict(id=kind, kind=kind, train_task="train", config={"training": {"policy_seeds": [11]}})
+    row = dict(id=kind, kind=kind, status="complete", result={"run": "run"})
+    run = "task-train/run/"
+    documents = {f"task-{kind}/result.json": row,
+                 run + "policies/11/latest.json": {"checkpoint": "last"}}
+    files = (["manifest.json", "validation.json", "policies/11/checkpoints/last/state.json",
+              "policies/11/checkpoints/last/model.zip"] if kind == "train" else
+             ["manifest.json", "evaluation.json", "report.json", "report.html",
+              "report.csv", "summary.md", "report-checksums.json"])
+    payloads = {run + name for name in files}
+    _check_task(task, row, documents, payloads)
+    with pytest.raises(ValueError, match="receipt"):
+        _check_task(task, row, {}, payloads)
+    for path in payloads:
+        with pytest.raises(ValueError, match="payload"):
+            _check_task(task, row, documents, payloads - {path})
