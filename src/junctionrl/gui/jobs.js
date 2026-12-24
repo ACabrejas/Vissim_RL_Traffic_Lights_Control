@@ -83,6 +83,7 @@ window.Jobs=(()=>{
     document.querySelector('#toolbar').innerHTML=`<div class="wb-head"><div><h1>Local jobs</h1>
       <p>Runs continue when this tab closes. Reopen a job here to check its status.</p></div>
       <div class="wb-tools"><button id="jobsRefresh">Refresh</button></div></div>`;
+    window.Batch?.historyButton(document.querySelector('#toolbar .wb-tools'));
     view.innerHTML=`<section class="job-workspace">
       <div class="job-connection" role="status"></div>
       <div class="job-layout"><section class="box job-sidebar"><h2>Job history</h2>

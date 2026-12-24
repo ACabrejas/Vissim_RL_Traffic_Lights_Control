@@ -20,7 +20,7 @@ Module names below are relative to `junctionrl`. For example, `junction_env` cor
 
 | Operation and manual chapter | Modules | Acceptance check |
 | --- | --- | --- |
-| [Design a study and inspect results](gui.md) | `gui`, `gui.__main__`, `gui.app`, `gui.adapter`, `gui.draft_store`, `gui.execution`, `gui.runner`, `gui.deploy` | `test_gui_installed.py`, `test_gui_runner.py`, `test_gui_deploy.py` check the local server, job lifecycle and offline export |
+| [Design a study and inspect results](gui.md) | `gui`, `gui.__main__`, `gui.app`, `gui.adapter`, `gui.draft_store`, `gui.execution`, `gui.runner`, `gui.deploy`, `gui.batch`, `gui.evidence` | `test_gui_installed.py`, `test_gui_runner.py`, `test_gui_deploy.py`, `test_gui_batch.py`, `test_batch_acceptance.py`, `test_batch_evidence.py` check the local server, job lifecycle, offline export and Batch review |
 | [Prepare a scheduler job](deployment.md) | `deployment`, `deployment.__main__`, `deployment.batch`, `deployment.slurm`, `deployment.runner`, `deployment.operator` | `test_deployment.py`, `test_deployment_batch.py`, `test_deployment_slurm.py`, `test_deployment_operator.py` check the resolved plan and provider recipes |
 | [Time a request](timing.md) and [schedule stages](stages.md) | `control`, `plans`, `stages` | `test_control.py`, `test_plans.py`, `test_stages.py` cover holds, clearances and forced changes |
 | [Build traffic](experiments.md) and [serve pedestrians](pedestrians.md) | `demand`, `fleet`, `pedestrians`, `pedestrian_network` | `test_traffic_profiles.py`, `test_pedestrians.py` check schedules, vehicle classes and crossing service |

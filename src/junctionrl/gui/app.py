@@ -23,7 +23,7 @@ ASSETS.update({"visual.css": "text/css", "designer.css": "text/css"})
 
 
 ASSETS["workbench.html"] = "text/html"
-for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy"):
+for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch"):
     ASSETS[module + ".js"] = "text/javascript"
     ASSETS[module + ".css"] = "text/css"
 
@@ -44,6 +44,10 @@ def configure_runs(server, roots):
 def initialize(server, roots, workspace):
     server.library = workspace / "drafts"
     server.jobs_root = workspace / "jobs"
+    server.batch_root = workspace / "batch"
+    server.batch_enabled = False
+    server.batch_live = False
+    server.batch_run = None
     server.guard = RLock()
     server.pending = {}
     configure_runs(server, roots)
@@ -75,6 +79,10 @@ def results(server, job_id):
         folders.append(target)
     if not folders:
         raise ValueError("No committed results yet.")
+    return _add_results(server, folders, job["total"])
+
+
+def _add_results(server, folders, total):
     with server.guard:
         pairs = list(zip(server.runs, server.seeds))
         requested = expand_runs(folders)
@@ -85,7 +93,30 @@ def results(server, job_id):
             raise ValueError("Open a smaller collection or restart the GUI with the result folder.")
         server.seeds = [seed for _, seed in pairs]
         server.runs = [p for p, _ in pairs]
-        return {"indices": [pairs.index(pair) for pair in requested], "available": len(folders), "total": job["total"]}
+        return {"indices": [pairs.index(pair) for pair in requested], "available": len(folders), "total": total}
+
+
+def _batch_action(server, action, data):
+    from .batch import dispatch, verified_archive
+
+    if not isinstance(data, dict):
+        raise ValueError("Expected a Batch request object.")
+    if action != "open":
+        return dispatch(server, action, data)
+    if set(data) != {"jobId", "attemptId"}:
+        raise ValueError("Select the verified job and attempt.")
+    archive, receipt = verified_archive(server, data["jobId"], data["attemptId"])
+    review = receipt["review"]
+    from .evidence import import_evidence
+
+    root = server.batch_root.resolve()
+    archive = archive.absolute()
+    destination = root / "evidence" / review["job_id"] / review["attempt"]
+    if (archive.resolve() != archive or destination.resolve() != destination
+            or not archive.is_relative_to(root) or not destination.is_relative_to(root)):
+        raise ValueError("Unexpected Batch result location.")
+    folder = import_evidence(archive, receipt, destination)
+    return _add_results(server, [folder], 1)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -110,6 +141,11 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BYTES:
                 return self.reply({"error": "Request exceeds the local editor limit."}, 413)
             data = json.loads(self.rfile.read(size))
+            if self.path.startswith("/batch/"):
+                if not self.server.batch_enabled:
+                    return self.reply({"error": "Batch preview is disabled."}, 404)
+                result = _batch_action(self.server, self.path[7:], data)
+                return self.reply({**result, "live": self.server.batch_live})
             if self.path in ("/prepare", "/submit", "/deploy"):
                 configs, texts, digest = validated(data["definition"])
                 if self.path == "/prepare":
@@ -167,6 +203,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/jobs":
                 from .runner import jobs
                 return self.reply(jobs(self.server.jobs_root))
+            elif path == "/batch-capabilities":
+                return self.reply({"enabled": self.server.batch_enabled, "live": self.server.batch_live,
+                                   "simulated": callable(self.server.batch_run)})
             elif match := re.fullmatch(r"/(jobs|logs)/([a-zA-Z0-9_-]{1,64})",path):
                 from . import runner
                 op = runner.status if match[1] == "jobs" else runner.logs
@@ -250,6 +289,8 @@ def main(argv=None):
     parser.add_argument("--collection", action="store_true", help="Choose a directory of saved runs")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--batch-preview", action="store_true",
+                        help="Review Google Batch plans offline. Provider commands remain disabled.")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "JunctionRL", help="Local jobs and drafts")
     args = parser.parse_args(argv)
     if args.choose or args.collection:
@@ -271,6 +312,7 @@ def main(argv=None):
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         try:
             initialize(server, args.runs, args.workspace.expanduser().resolve())
+            server.batch_enabled = args.batch_preview
         except ValueError as exc:
             parser.error(str(exc))
         url = f"http://127.0.0.1:{server.server_port}/"

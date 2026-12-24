@@ -1,5 +1,6 @@
 """Offline Google CLI transport. No credentials, network or cloud SDK required."""
 
+import gzip
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -11,6 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from junctionrl.deployment import operator as batch
 from junctionrl.deployment.operator import BatchOperator, _check_task
 
 
@@ -166,6 +168,167 @@ class FakeCloud:
 def pair(tmp_path):
     cloud = FakeCloud()
     return BatchOperator(tmp_path / "job.db", run=cloud), cloud
+
+
+@pytest.fixture
+def succeeded(pair):
+    operator, cloud = pair
+    cloud.state = "SUCCEEDED"
+    prepared = operator.prepare(SWEEP, **TARGET)
+    return operator, cloud, operator.submit(prepared["review_sha256"])
+
+
+def test_observation_uses_only_valid_describes_and_resets_on_retry(pair, monkeypatch):
+    operator, cloud = pair
+    clock = iter(f"2026-12-24T12:00:{i:02d}+00:00" for i in range(60))
+    monkeypatch.setattr(batch, "_now", lambda: next(clock))
+    prepared = operator.prepare(SWEEP, **TARGET)
+    attempt = prepared["review"]["attempt"]
+    assert prepared["provider_observed_at"] is prepared["provider_state"] is None
+    first = operator.submit(prepared["review_sha256"])
+    assert first["provider_state"] == "RUNNING"
+    cloud.fault = "cancel"
+    with pytest.raises(subprocess.TimeoutExpired):
+        operator.cancel(attempt)
+    uncertain = operator.current()
+    assert uncertain["provider_observed_at"] == first["provider_observed_at"] < uncertain["updated"]
+    cloud.fault = None
+    cloud.state = "RUNNING"
+    operator.refresh()
+    pending = operator.cancel(attempt)
+    cloud.state = "RUNNING"
+    late = operator.refresh()
+    assert late["state"] == "CANCELLATION_IN_PROGRESS" and late["provider_state"] == "RUNNING"
+    assert late["provider_observed_at"] > pending["provider_observed_at"]
+    cloud.fault = "wrong"
+    with pytest.raises(ValueError):
+        operator.refresh()
+    assert operator.current() == late
+    cloud.fault = None
+    cloud.state = "CANCELLED"
+    cancelled = operator.refresh()
+    successor = operator.retry(attempt)
+    assert successor["provider_observed_at"] is successor["provider_state"] is None
+    assert operator.history()[0] == cancelled
+
+
+def test_injected_retrieval_limits_and_publication(succeeded, tmp_path, monkeypatch):
+    operator, cloud, receipt = succeeded
+    attempt = receipt["review"]["attempt"]
+    limits = [("MAX_DOWNLOAD_BYTES", 1, "verified bounds"),
+              ("MAX_EXPANDED_BYTES", 1, "Expanded archive"),
+              ("MAX_ARCHIVE_MEMBERS", 1, "member limit"),
+              ("_MAX_METADATA_BYTES", 1, "Oversized result metadata")]
+    for field, limit, message in limits:
+        folder = tmp_path / field
+        with monkeypatch.context() as patch:
+            patch.setattr(batch, field, limit)
+            with pytest.raises(ValueError, match=message):
+                operator.retrieve(attempt, ARCHIVE, folder)
+        assert not list(folder.iterdir()) and operator.current() == receipt
+    path = operator.retrieve(attempt, ARCHIVE, tmp_path / "valid")
+    assert operator.current()["provider_observed_at"] == receipt["provider_observed_at"]
+    assert cloud.calls == ["stage", "submit", "describe"] + ["download"] * 5
+    with tarfile.open(path) as tar:
+        count = len(tar.getmembers())
+    expanded = len(gzip.decompress(path.read_bytes()))
+    monkeypatch.setattr(batch, "MAX_ARCHIVE_MEMBERS", count)
+    monkeypatch.setattr(batch, "MAX_EXPANDED_BYTES", expanded)
+    assert batch._check_archive(path, receipt["review"]["files"], attempt)
+    monkeypatch.setattr(batch, "MAX_ARCHIVE_MEMBERS", count - 1)
+    with pytest.raises(ValueError, match="member limit"):
+        batch._check_archive(path, receipt["review"]["files"], attempt)
+    monkeypatch.setattr(batch, "MAX_ARCHIVE_MEMBERS", count)
+    with path.open("ab") as stream:
+        stream.write(gzip.compress(b"x"))
+    with pytest.raises(ValueError, match="Expanded archive"):
+        batch._check_archive(path, receipt["review"]["files"], attempt)
+
+
+@pytest.mark.parametrize("kind", [tarfile.XHDTYPE, tarfile.GNUTYPE_LONGNAME, tarfile.GNUTYPE_SPARSE])
+def test_reject_large_extensions_or_sparse_before_reading_body(tmp_path, kind):
+    path = tmp_path / ARCHIVE
+    header = tarfile.TarInfo("extension")
+    header.type = kind
+    header.size = 1024 * 1024 + 1
+    path.write_bytes(gzip.compress(header.tobuf(format=tarfile.GNU_FORMAT)))
+    with pytest.raises(ValueError, match="Oversized tar extension|Unsupported archive member"):
+        batch._check_archive(path, {}, "attempt")
+
+
+def test_directory_entries_count_towards_member_limit(tmp_path, monkeypatch):
+    path = tmp_path / ARCHIVE
+    with tarfile.open(path, "w:gz") as tar:
+        for name in ("first", "second"):
+            entry = tarfile.TarInfo(name)
+            entry.type = tarfile.DIRTYPE
+            tar.addfile(entry)
+    monkeypatch.setattr(batch, "MAX_ARCHIVE_MEMBERS", 1)
+    with pytest.raises(ValueError, match="member limit"):
+        batch._check_archive(path, {}, "attempt")
+
+
+def test_preflight_requires_bounded_object_before_copy(succeeded, tmp_path, monkeypatch):
+    operator, cloud, receipt = succeeded
+    real_path = BatchOperator(operator.journal)
+    calls = []
+    monkeypatch.setattr(batch, "_gcloud", lambda: "stub")
+
+    def describe(args, **options):
+        assert args[1:5] == ["storage", "objects", "describe", cloud.prefix + ARCHIVE]
+        calls.append(args)
+        if response is None:
+            raise subprocess.CalledProcessError(1, args, stderr="private error")
+        return SimpleNamespace(stdout=response)
+
+    monkeypatch.setattr(subprocess, "run", describe)
+    invalid = [None, "not JSON", "{}", "null", '{"size":"2"}',
+               '{"size":"1","generation":"invalid"}',
+               *(json.dumps(dict(size=value, generation="123")) for value in
+                 (None, True, 0, -1, 1.5, "10 MB", batch.MAX_DOWNLOAD_BYTES + 1))]
+    destination = tmp_path / "output"
+    for response in invalid:
+        with pytest.raises(ValueError, match="archive size|transfer limit"):
+            real_path.retrieve(receipt["review"]["attempt"], ARCHIVE, destination)
+        assert not destination.exists() and real_path.current() == receipt
+    assert len(calls) == len(invalid)
+
+
+def test_generation_pinned_download_and_size_recheck(succeeded, tmp_path, monkeypatch):
+    operator, cloud, receipt = succeeded
+    attempt = receipt["review"]["attempt"]
+    # Create the small object using the injected fixture, then stub every SDK call.
+    source = tmp_path / "object"
+    cloud(["gcloud", "storage", "cp", cloud.prefix + ARCHIVE, str(source),
+           "--project=test-project", "--quiet"], check=True, timeout=120)
+    data = source.read_bytes()
+    real_path = BatchOperator(operator.journal)
+    monkeypatch.setattr(batch, "_gcloud", lambda: "stub")
+    monkeypatch.setattr(batch, "MAX_DOWNLOAD_BYTES", len(data))
+    calls = []
+
+    def transport(args, **options):
+        calls.append(args[2])
+        if args[2] == "objects":
+            assert args[3:7] == ["describe", cloud.prefix + ARCHIVE, "--raw", "--format=json"]
+            return SimpleNamespace(stdout=json.dumps({"size": str(len(data)), "generation": "123"}))
+        assert args[2:4] == ["cp", cloud.prefix + ARCHIVE + "#123"]
+        assert "--do-not-decompress" in args
+        Path(args[4]).write_bytes(payload)
+        return SimpleNamespace(stdout="")
+
+    monkeypatch.setattr(subprocess, "run", transport)
+    with monkeypatch.context() as patch:
+        patch.setattr(batch.shutil, "disk_usage", lambda path: SimpleNamespace(free=len(data) - 1))
+        with pytest.raises(ValueError, match="Insufficient space"):
+            real_path.retrieve(attempt, ARCHIVE, tmp_path / "full")
+    payload = data[:-1]
+    with pytest.raises(ValueError, match="verified bounds"):
+        real_path.retrieve(attempt, ARCHIVE, tmp_path / "short")
+    assert not list((tmp_path / "short").iterdir()) and real_path.current() == receipt
+    payload = data
+    assert real_path.retrieve(attempt, ARCHIVE, tmp_path / "ok").read_bytes() == data
+    assert calls == ["objects", "objects", "cp", "objects", "cp"]
 
 
 def test_preview_keeps_order_and_requires_review(pair):

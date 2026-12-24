@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import re
 import shutil
-import sqlite3
 import subprocess
 import tarfile
 from tempfile import TemporaryDirectory
@@ -23,6 +22,12 @@ from ..experiments.storage import validate_measurements
 
 _ACTIVE = {"QUEUED", "SCHEDULED", "RUNNING"}
 _TERMINAL = {"FAILED", "CANCELLED", "SUCCEEDED"}
+
+# Per retrieval, independent of the project-wide storage allowance.
+MAX_DOWNLOAD_BYTES = 1_000_000_000
+MAX_EXPANDED_BYTES = 4_000_000_000
+MAX_ARCHIVE_MEMBERS = 100_000
+_MAX_METADATA_BYTES = 64 << 20
 
 
 def _now():
@@ -144,14 +149,59 @@ def _check_results(inputs, documents, hashes, payloads=None):
             raise ValueError("Invalid training manifest or evaluation") from exc
 
 
+class _LimitedTarStream:
+    """Count all inflated bytes, including tar headers, padding and gzip tails."""
+
+    def __init__(self, source):
+        self.source = source
+        self.remaining = MAX_EXPANDED_BYTES
+
+    def read(self, size):
+        data = self.source.read(min(size, self.remaining + 1))
+        if len(data) > self.remaining:
+            raise ValueError("Expanded archive exceeds byte limit")
+        self.remaining -= len(data)
+        return data
+
+
+class _BoundedInfo(tarfile.TarInfo):
+    @classmethod
+    def frombuf(cls, buf, encoding, errors):
+        # tarfile consumes extension records before yielding a member. Bound
+        # the contiguous allocation used to parse a GNU long name or PAX header.
+        item = super().frombuf(buf, encoding, errors)
+        if item.size < 0 or item.type == tarfile.GNUTYPE_SPARSE:
+            raise ValueError("Unsupported archive member")
+        if not (item.isfile() or item.isdir()) and item.size > 1024 * 1024:
+            raise ValueError("Oversized tar extension")
+        return item
+
+
+@contextmanager
+def _bounded_archive(path):
+    with gzip.open(path, "rb") as source:
+        stream = _LimitedTarStream(source)
+        with tarfile.open(fileobj=stream, mode="r|", tarinfo=_BoundedInfo) as archive:
+            yield archive
+        # Check the gzip trailer even if tar found its end marker early.
+        while stream.read(1024 * 1024):
+            pass
+
+
 def _check_archive(path, inputs, attempt):
     """Read back the staged inputs and exit code. Never extract or load models."""
     expected = {**inputs, "exit-code.txt": "0\n", "attempt-id.txt": attempt + "\n"}
     documents, hashes = {}, {}
     found = set()
     payloads = set()
-    with gzip.open(path, "rb") as stream, tarfile.open(fileobj=stream, mode="r|") as archive:
-        for item in archive:
+    with _bounded_archive(path) as archive:
+        metadata_bytes = payload_bytes = 0
+        for count, item in enumerate(archive, start=1):
+            if count > MAX_ARCHIVE_MEMBERS:
+                raise ValueError("Archive exceeds member limit")
+            payload_bytes += item.size
+            if item.size < 0 or item.issparse() or payload_bytes > MAX_EXPANDED_BYTES:
+                raise ValueError("Unsupported or oversized archive payload")
             name = item.name.removeprefix("./")
             if not (item.isfile() or item.isdir()) or ".." in name.split("/") or (
                 name.startswith("/") or "\\" in name or ":" in name
@@ -172,7 +222,8 @@ def _check_archive(path, inputs, attempt):
                           "results/manifest.json", "results/evaluation.json"} or re.fullmatch(
                 r"results/(task-[^/]+/result|(?:task-[^/]+/run/)?policies/\d+/latest)\.json", name
             ):
-                if item.size > 64 * 1024 * 1024:
+                metadata_bytes += item.size
+                if metadata_bytes > _MAX_METADATA_BYTES:
                     raise ValueError("Oversized result metadata")
                 data = archive.extractfile(item).read()
                 key = name.removeprefix("results/")
@@ -184,10 +235,6 @@ def _check_archive(path, inputs, attempt):
                 for chunk in iter(lambda: stream_data.read(1024 * 1024), b""):
                     digest.update(chunk)
                 hashes[name.split("/")[1]] = digest.hexdigest()
-        # tar may finish before gzip verifies its trailer. Drain it to detect
-        # a truncated download even if every expected member was readable.
-        while stream.read(1024 * 1024):
-            pass
     if not expected.keys() <= found:
         raise ValueError("Incomplete Batch results")
     _check_results(inputs, documents, hashes, payloads)
@@ -235,6 +282,9 @@ class BatchOperator:
 
     @contextmanager
     def _db(self):
+        # Loading Python's SQLite DLL first can prevent Windows libsumo loading.
+        # Evidence inspection and archive validation do not use a journal.
+        import sqlite3
         db = sqlite3.connect(self.journal)
         try:
             with db:
@@ -293,7 +343,8 @@ class BatchOperator:
         spec["environment"]["variables"]["JUNCTIONRL_RUN_ID"] = attempt
         review["job"]["labels"] = {"junctionrl-attempt": attempt}
         receipt = dict(review=review, review_sha256=_digest(json.dumps(review, sort_keys=True)),
-                       state="PREPARED", updated=_now())
+                       state="PREPARED", updated=_now(), provider_state=None,
+                       provider_observed_at=None)
         db.execute("INSERT INTO attempts VALUES (?, ?)", (attempt, json.dumps(receipt)))
         return receipt
 
@@ -374,9 +425,12 @@ class BatchOperator:
             raise ValueError("Batch job does not match this attempt")
         if not isinstance(state, str) or state not in _ACTIVE | _TERMINAL | {"CANCELLATION_IN_PROGRESS"}:
             raise ValueError("Unknown Batch state")
-        if receipt["state"] in {"CANCEL_REQUESTED", "CANCELLATION_IN_PROGRESS"} and state in _ACTIVE:
-            return receipt
-        return self._update(receipt, state=state)
+        # A late active observation is evidence of contact, but must not
+        # re-enable cancellation while an accepted cancellation is pending.
+        pending = receipt["state"] in {"CANCEL_REQUESTED", "CANCELLATION_IN_PROGRESS"}
+        observed = _now()
+        return self._update(receipt, state=receipt["state"] if pending and state in _ACTIVE else state,
+                            provider_state=state, provider_observed_at=observed)
 
     @_exclusive
     def cancel(self, attempt):
@@ -394,6 +448,20 @@ class BatchOperator:
         self._update(receipt, state="CANCEL_REQUESTED", cancel_outcome="accepted")
         return self._refresh()
 
+    def _object_version(self, review, uri):
+        """Bind the download to the exact generation whose stored size was checked."""
+        try:
+            raw = self._call(review, "storage", "objects", "describe", uri, "--raw", "--format=json")
+            info = json.loads(raw)
+            size, generation = str(info["size"]), str(info["generation"])
+        except (OSError, subprocess.SubprocessError, KeyError, TypeError, ValueError, RecursionError):
+            raise ValueError("Cannot verify archive size and generation") from None
+        if not all(re.fullmatch(r"[1-9][0-9]{0,19}", field) for field in (size, generation)):
+            raise ValueError("Invalid archive size or generation")
+        if int(size) > MAX_DOWNLOAD_BYTES:
+            raise ValueError("Archive exceeds transfer limit")
+        return f"{uri}#{generation}", int(size)
+
     @_exclusive
     def retrieve(self, attempt, archive, destination):
         """Fetch a successful run's archive into a fresh directory. Record its SHA-256."""
@@ -402,11 +470,23 @@ class BatchOperator:
         if not receipt or receipt["review"]["attempt"] != attempt or receipt["state"] != "SUCCEEDED":
             raise ValueError("Select the current successful attempt")
         review = receipt["review"]
+        uri = f"gs://{review['bucket']}/runs/{attempt}/{archive}"
         root = Path(destination)
+        expected_size = None
+        if self.run is None:
+            uri, expected_size = self._object_version(review, uri)
+            if shutil.disk_usage(root.parent).free < expected_size:
+                raise ValueError("Insufficient space for archive download")
         root.mkdir()
         with TemporaryDirectory(dir=root) as folder:
             path = Path(folder) / archive
-            self._call(review, "storage", "cp", f"gs://{review['bucket']}/runs/{attempt}/{archive}", str(path))
+            # Existing injected transports only implement plain cp. The SDK
+            # must preserve stored bytes even for objects tagged as gzip.
+            flags = ("--do-not-decompress",) if expected_size is not None else ()
+            self._call(review, "storage", "cp", uri, str(path), *flags)
+            size = path.stat().st_size
+            if not 0 < size <= MAX_DOWNLOAD_BYTES or expected_size not in (None, size):
+                raise ValueError("Downloaded archive size is outside the verified bounds")
             digest = _check_archive(path, review["files"], attempt)
             if receipt.get("archive_sha256", digest) != digest:
                 raise ValueError("Result archive differs from the previous retrieval")

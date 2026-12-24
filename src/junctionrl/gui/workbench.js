@@ -34,6 +34,7 @@ window.Workbench=(()=>{
   let filter={text:'',status:'',reward:'',demand:'',scenario:'',sort:'default',pinned:false,page:0};
   const stars=new Set(read('stars',[]));
   const usable=r=>r?.config?.environment&&r.learner?.algorithm;
+  const comparable=r=>usable(r)&&!r.template;
   const complete=r=>usable(r)&&r.final.length&&!r.errors.length;
   const byKey=key=>items.find(r=>short(r)===key);
   const fromQuery=()=>new URLSearchParams(location.search);
@@ -75,7 +76,7 @@ window.Workbench=(()=>{
       <nav aria-label="Workbench"><h3>Workspace</h3>${Object.keys(nav).slice(0,6).map(button).join('')}
       <div class="wb-focus"><h3>Active run</h3><b>${esc(alg(item))}</b><span>${esc(pretty(env(item).scenario))} · Seed ${esc(item?.learner.seed??'—')}</span></div>
       ${tabsByName.map(button).join('')}</nav>
-      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.2.1</small></div>`;
+      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.2.2.dev0</small></div>`;
     $('#crumb').innerHTML=`<div><button id="menu" aria-label="Toggle navigation" aria-controls="rail" aria-expanded="false">${icon('menu')}</button>
       <button id="home">Workspace</button><span class="wb-slash">/</span><b>${nav[key]}</b></div>
       <div><span class="wb-local"><i></i> Local · Source runs read only</span><button data-manual aria-label="Help and shortcuts" data-tip="Field guide and shortcuts (?)">${icon('info',20)}</button></div>`;
@@ -123,7 +124,7 @@ window.Workbench=(()=>{
     if(page==='compare'&&query.has('set')){
       const keys=query.get('set').split(',');
       const refs=keys.map(byKey);
-      if(keys.length<2||keys.length>6||new Set(keys).size!==keys.length||refs.some(r=>!usable(r))){
+      if(keys.length<2||keys.length>6||new Set(keys).size!==keys.length||refs.some(r=>!comparable(r))){
         library();toast('The linked comparison is incomplete. Select the runs again.');return;
       }
       if(jobRows&&refs.some(r=>!jobRows.has(r.index)))jobRows=null;
@@ -167,9 +168,9 @@ window.Workbench=(()=>{
       await Promise.all(Array.from({length:Math.min(3,names.length)},pool));
       current=(byKey(read('active',''))||items.find(usable)||items[0]).index;
       const saved=read('selection',null);
-      chosen=(saved||[]).map(byKey).filter(usable).map(r=>r.index).slice(0,6);
+      chosen=(saved||[]).map(byKey).filter(comparable).map(r=>r.index).slice(0,6);
       if(!saved&&names.length>1){
-        const valid=items.filter(usable);
+        const valid=items.filter(comparable);
         if(valid.length>=2&&valid.length<=6)chosen=valid.map(r=>r.index);
       }
       if(jobRows){
@@ -267,7 +268,7 @@ window.Workbench=(()=>{
     const host=$('#wb-continuity');
     const saved=read('lastComparison',null);
     const refs=Array.isArray(saved?.keys)?saved.keys.map(byKey):[];
-    const resume=refs.length>=2&&refs.length<=6&&refs.every(usable)&&typeof saved.params==='string';
+    const resume=refs.length>=2&&refs.length<=6&&refs.every(comparable)&&typeof saved.params==='string';
     const issues=items.filter(r=>!r.template&&(!jobRows||jobRows.has(r.index))&&!complete(r));
     const url=resume?new URLSearchParams(saved.params):null;
     const ref=url?.get('ref')||'fixed';

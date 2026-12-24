@@ -133,9 +133,17 @@ If an upload fails, check for staged objects before approving a fresh attempt. O
 
 If the cancellation command fails, `CANCEL_FAILED` records the client error. A timeout can leave `CANCEL_UNCERTAIN`. Run `refresh()` to obtain the scheduler state. If the scheduler still shows active work after reconciliation, the operator can explicitly retry cancellation of the same attempt. Once the service accepts a cancellation request, the journal keeps it pending until the service confirms the outcome.
 
+### Distinguish a local action from a scheduler observation
+
+Opening the journal shows the last saved receipt. It makes no network request. To see when Batch last supplied a valid status, read `provider_state` and `provider_observed_at`. The local `updated` timestamp can change when you request cancellation even if the scheduler has yet to respond. If the observation is missing, the scheduler status is unknown. Use an explicit refresh to reconcile that attempt before deciding what to do next.
+
+Keep one journal per logical job on a local disk. A second operator can read a journal while a command is running. A concurrent command on that journal is refused. Wait for the original action to finish and inspect the stored attempt before trying again. A staging record can survive a closed process, so check for uploaded objects even if the scheduler never received a job.
+
 ### Check the downloaded results before cleanup
 
 A complete report can still be missing the model required to reproduce it. The operator checks that each learner has a checkpoint pointer, model and state. If you requested training recordings, it also checks for the expected recording files. For a sweep, the operator checks the plan, task receipts, collection episodes and evaluation reports. For a single training job it checks the validation files and report checksums, compares the manifest with the reviewed configuration and checks the held-out learners, reference controllers, traffic seed order and scheduled demand.
+
+The development operator checks the stored object size and pins the object generation before downloading. It accepts up to 1 GB compressed and 4 GB expanded per archive, with at most 100,000 members and 64 MiB of parsed metadata. Plan space for the archive and the evidence you intend to open. Track the total across jobs separately. If a job will exceed these limits, split the study before submission or arrange a separate reviewed transfer.
 
 Keep the remote copy until you have checked a trusted local copy. File presence alone cannot establish that an episode is readable or that a model loads. Open the report, run [the report check](reports.md) and [inspect the recorded episodes](collection.md). If you need to reuse a model, check it in a compatible environment with the original package version. Only load models from a source you trust.
 

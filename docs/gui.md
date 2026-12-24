@@ -74,3 +74,20 @@ To investigate a point on a training curve, focus the chart, use the arrow keys 
 ![Offline deployment dialog for one explicit training variant](gui/offline.png)
 
 Choose **Export deployment plan**, select Google Cloud Batch or Slurm and a variant, then choose **Prepare ZIP** and download the archive. Repeat for each variant. Inspect the explicit YAML and recipe before use. No credentials are required and nothing is submitted. Resource choices and deployment instructions are covered in the [deployment guide](deployment.md).
+
+## 6. Preview one Google Batch job offline
+
+This development build can show the exact plan for one CPU training variant. You can check the traffic and policy seeds, machine size and destination before asking for access to a cloud project. Preview works without a Google login. The published 0.2.1 workbench supports ZIP export only.
+
+Start the workbench with the preview option enabled.
+
+```sh
+junctionrl-gui --workspace my-study --batch-preview
+```
+
+1. Open the starter study in **Designer**. Keep the nine-second interval for the first variant and add a second with a six-second interval. Go to review and choose **Review Batch**.
+2. Choose variant 2. Enter a project ID, region, bucket name, service account email and container image pinned to a SHA-256 digest. Use identifiers only. Keep passwords, tokens and key files out of the form.
+3. Choose **Prepare review**. Check that the second variant uses a six-second decision interval. Compare the ordered seed lists against the exported YAML. Inspect the job definition to check the worker resources, time limit and destination. This step writes a journal under the workspace's `batch` directory. It never uploads the files.
+4. Close the browser, reopen the same workspace with the preview option and find **Batch history** under **Local jobs**. An unchanged review reuses its job identifier. A change of variant or target requires a separate review.
+
+Preview does not check project permissions, credits, prices or whether the named image exists. See the [deployment guide](deployment.md) before considering a real job. Submission and monitoring from the browser remain disabled in this build.

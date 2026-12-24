@@ -359,6 +359,7 @@ window.Designer=(()=>{
           $('#runLocal').onclick=()=>{if(ready())Jobs.prepare(doc,result,d.name,ready)};
         }
         if($('#deployPlan')){
+          window.Batch?.reviewButton($('#deployPlan'),doc,ready);
           $('#deployPlan').disabled=false;
           $('#deployPlan').onclick=()=>{if(ready())Deploy.show(doc)};
         }
