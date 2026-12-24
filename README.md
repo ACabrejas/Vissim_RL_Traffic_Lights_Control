@@ -97,7 +97,11 @@ junctionrl-deploy --config examples/configs/matched-9s.yaml --target batch --out
 junctionrl-deploy --config examples/configs/matched-9s.yaml --target slurm --out slurm-review
 ```
 
-These commands write local files. Review the seeds, resource limits, storage and costs before submitting anything. The [Google Cloud Batch and Slurm guide](docs/deployment.md) covers both schedulers. The experimental Python Batch operator can track a submission and check the files returned by the scheduler. Its tests use a simulated Google Cloud CLI. Live scheduler execution remains unverified. The workbench exports deployment files and runs studies locally.
+Both commands write local files. Before you send a study to a scheduler, compare the seeds in the exported plan with your original study and check the worker count, time limit and storage destination.
+
+In this development build, start `junctionrl-gui --workspace my-study --batch-preview` to [review a single Google Batch job](docs/gui.md#6-preview-one-google-batch-job-offline) in the browser. You can save the review and reopen it without a Google account. The browser runs studies locally and leaves remote submission disabled.
+
+The [deployment guide](docs/deployment.md) covers Google Cloud Batch, Slurm and the experimental Python Batch operator. The operator tests use a simulated Google Cloud CLI. Live scheduler execution remains unverified.
 
 ## Support and attribution
 

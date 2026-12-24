@@ -86,8 +86,16 @@ junctionrl-gui --workspace my-study --batch-preview
 ```
 
 1. Open the starter study in **Designer**. Keep the nine-second interval for the first variant and add a second with a six-second interval. Go to review and choose **Review Batch**.
-2. Choose variant 2. Enter a project ID, region, bucket name, service account email and container image pinned to a SHA-256 digest. Use identifiers only. Keep passwords, tokens and key files out of the form.
-3. Choose **Prepare review**. Check that the second variant uses a six-second decision interval. Compare the ordered seed lists against the exported YAML. Inspect the job definition to check the worker resources, time limit and destination. This step writes a journal under the workspace's `batch` directory. It never uploads the files.
+2. Select the second option, **Variant 1**, and confirm the interval reads **6 s**. The first option is **Baseline**, so the receipt counts your selection as variant 2. Use the fictional identifiers below for this exercise. Keep passwords, tokens and key files out of the form.
+3. Choose **Prepare review**. Expand **Reviewed YAML and deployment files**. Compare the ordered seed lists with `config.yaml`. Inspect `job.json` for the worker resources, time limit and destination. This step writes a journal under the workspace's `batch` directory. It never uploads the files.
 4. Close the browser, reopen the same workspace with the preview option and find **Batch history** under **Local jobs**. An unchanged review reuses its job identifier. A change of variant or target requires a separate review.
+
+| Field | Example for local review only |
+| --- | --- |
+| Project ID | `trial-local` |
+| Region | `us-central1` |
+| Bucket name | `trial-local-directory` |
+| Service account email | `worker@trial-local.iam.gserviceaccount.com` |
+| Container image | `us-central1-docker.pkg.dev/trial-local/repo/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` |
 
 Preview does not check project permissions, credits, prices or whether the named image exists. See the [deployment guide](deployment.md) before considering a real job. Submission and monitoring from the browser remain disabled in this build.

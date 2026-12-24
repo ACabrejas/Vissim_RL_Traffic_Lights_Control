@@ -55,6 +55,24 @@ JSON sweeps use the core sweep planner, including its count-based seed allocatio
 
 ## Google Cloud Batch
 
+### Check your access before staging files
+
+You can export a job and [review a variant in the browser](gui.md#6-preview-one-google-batch-job-offline) without signing in. For a real deployment, install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and open a fresh terminal. On Windows, use `gcloud.cmd` if PowerShell blocks the script launcher.
+
+On your own workstation, run the following commands. Replace `PROJECT_ID` with the project that will own the job. If your organisation manages sign-in, use its instructions in place of `gcloud auth login`.
+
+```sh
+gcloud version
+gcloud auth login
+gcloud auth list --filter=status:ACTIVE
+gcloud billing projects describe PROJECT_ID --format="value(billingEnabled)"
+gcloud services list --enabled --project=PROJECT_ID
+```
+
+Check the account shown after browser sign-in. An account can see a project even when billing is disabled. If the billing check returns `False` or you lack permission to check it, stop here and ask the project administrator. A `True` result only confirms the billing link. Check the remaining credits, expiry and eligible services separately before approving any expense.
+
+### Prepare the project and worker
+
 Use an authorised project with billing, Batch, Compute Engine and Logging enabled. Prepare a private Cloud Storage bucket, a supported region, and a Linux x86-64 CPU image in a registry accessible from that region. The image needs the matching package, its dependencies, Python on PATH, `/bin/sh`, `cp`, `cat`, `mkdir`, `mktemp`, `tar` and gzip. The recipe overrides the image entrypoint. Choose a VM environment supporting Docker and Cloud Storage FUSE. Keep these instructions separate from personal Drive storage.
 
 Use a dedicated VM service account. Grant Batch Agent Reporter and Logs Writer on the project, object read and write permissions scoped to the staging bucket, and Artifact Registry Reader for a private image. The operator needs job creation, permission to act as that account, and access for staging and retrieval. Check [Batch prerequisites](https://docs.cloud.google.com/batch/docs/get-started) and [storage mounts](https://docs.cloud.google.com/batch/docs/create-run-job-storage) against local policy.

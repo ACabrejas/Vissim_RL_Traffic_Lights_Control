@@ -1,5 +1,13 @@
 # Changes and migration
 
+## In development for 0.2.2
+
+Use [Batch preview](gui.md#6-preview-one-google-batch-job-offline) to check which variant, traffic draws and worker resources a proposed job would use. The workbench saves the review locally. Starting the browser without `--batch-preview` keeps the usual local workflow.
+
+The [Python Batch operator](deployment.md) records when it last heard from the scheduler. If a connection drops during submission, check that attempt before starting another. Downloads now have size limits and the operator checks the stored object generation before retrieving it. Keep earlier journals with their original workspaces.
+
+Browser submission remains disabled. The automated tests exercise a simulated scheduler.
+
 ## JunctionRL 0.2.1
 
 A comparison can now check whether the controllers received the same scheduled SUMO journeys. Matching traffic seeds alone can hide changes in route generation. Older runs remain readable with less evidence about the traffic they received.
