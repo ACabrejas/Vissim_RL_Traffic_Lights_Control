@@ -55,7 +55,9 @@ Select **Decisions**. Compare the requested stage with the intervals that actual
 
 ![Training decision with the north approach selected](gui/decisions.png)
 
-For a comparison select two to six learners in **Experiments**. Inspect coverage and arrivals alongside time loss. The difference subtracts the reference from the learner. Check whether its sign changes between Fixed and Queue. In the training chart, choose a point with the arrow keys and Enter to open that episode. **Return to chart** restores the selection.
+For a comparison select two to six learners in **Experiments**. Inspect coverage and arrivals alongside time loss. Each difference subtracts that variant's reference from the learner. Check whether its sign changes between Fixed and Queue. In the training chart, choose a point with the arrow keys and Enter to open that episode. **Return to chart** restores the selection.
+
+Matching traffic seeds gives both variants the same scheduled journeys. The reference controller can still produce different queues. For example, at Protected Cross the Fixed rule checks its green threshold at the next decision. A controller deciding every six seconds can request a change at 24 seconds. With nine-second decisions the same rule can request it at 18 seconds because the next decision would fall at 27. Compare each learner with the references recorded for its own interval.
 
 ## 5. Transfer settings or prepare an offline deployment
 

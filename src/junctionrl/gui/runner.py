@@ -333,6 +333,8 @@ def _run(path, row):
 
 
 def _worker(path, attempt_id):
+    # Expand relative or Windows 8.3 parent paths before checking job children.
+    path = _folder(path.parent, path.name)
     # Polling an initial queued record can briefly hold the lease.
     for _ in range(40):
         with _lease(path / '.worker') as free:

@@ -42,6 +42,13 @@ class TestRunner(unittest.TestCase):
             runner._worker(self.path, row["attemptId"])
         return calls
 
+    def test_worker_accepts_an_equivalent_parent_path(self):
+        first = self.submit()
+        alias = self.root / "alias"
+        alias.mkdir()
+        self.path = alias / ".." / "job"
+        self.assertEqual(self.run_attempt(first, {}), ["train", "validate-checkpoints", "evaluate", "report"])
+
     def test_idempotent_submission_and_reconnect(self):
         first = self.submit()
         self.assertEqual(first["attemptId"], self.submit()["attemptId"])
