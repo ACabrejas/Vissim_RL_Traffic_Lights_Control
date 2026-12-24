@@ -97,6 +97,25 @@ class FakeCloud:
                                 "schema_version": 1,
                                 "sha256": {n: sha256(members["results/" + n]).hexdigest() for n in files}
                             }).encode()
+                            members["results/validation.json"] = b"{}"
+                            members["results/checkpoint-validation.json"] = b"{}"
+                            for seed, checkpoint in evaluation["checkpoints"].items():
+                                policy = f"results/policies/{seed}/"
+                                members[policy + "latest.json"] = json.dumps({"checkpoint": checkpoint}).encode()
+                                members[policy + "experience/manifest.json"] = b"{}"
+                                for number in range(1, 7):
+                                    key = sha256(f"ppo:{seed}:{number}".encode()).hexdigest()
+                                    members[policy + f"experience/{key}.episode"] = b"episode"
+                                members[policy + f"checkpoints/{checkpoint}/model.zip"] = b"model"
+                                members[policy + f"checkpoints/{checkpoint}/state.json"] = b"{}"
+                            if self.fault == "model":
+                                del members[policy + f"checkpoints/{checkpoint}/model.zip"]
+                            if self.fault == "recording":
+                                del members[policy + f"experience/{key}.episode"]
+                            if self.fault == "pointer":
+                                members[policy + "latest.json"] = b'{"checkpoint":"episode-000006-other"}'
+                            if self.fault == "validation":
+                                del members["results/checkpoint-validation.json"]
                             if self.fault == "checksum":
                                 members["results/report.html"] = b"changed"
                         if self.fault == "attempt":
@@ -346,7 +365,8 @@ def test_training_archive_needs_complete_verified_report(pair, tmp_path):
     attempt = request["review"]["attempt"]
     cloud.state = "SUCCEEDED"
     operator.submit(request["review_sha256"])
-    for fault in ["incomplete", "checksum", "attempt", "manifest", "seed", "policy"]:
+    for fault in ["incomplete", "checksum", "attempt", "manifest", "seed", "policy",
+                  "model", "recording", "pointer", "validation"]:
         cloud.fault = fault
         with pytest.raises(ValueError):
             operator.retrieve(attempt, ARCHIVE, tmp_path / fault)
@@ -356,15 +376,26 @@ def test_training_archive_needs_complete_verified_report(pair, tmp_path):
 
 @pytest.mark.parametrize("kind", ["train", "evaluate"])
 def test_sweep_needs_task_receipt_and_payload(kind):
-    task = dict(id=kind, kind=kind, train_task="train", config={"training": {"policy_seeds": [11]}})
+    task = dict(id=kind, kind=kind, train_task="train", config={
+        "algorithm": {"name": "dqn"},
+        "training": {"policy_seeds": [11], "episodes": 3, "recording": {"every_episodes": 2}},
+    })
     row = dict(id=kind, kind=kind, status="complete", result={"run": "run"})
     run = "task-train/run/"
+    history = ["episode-000002-first", "episode-000004-last"]
     documents = {f"task-{kind}/result.json": row,
-                 run + "policies/11/latest.json": {"checkpoint": "last"}}
-    files = (["manifest.json", "validation.json", "policies/11/checkpoints/last/state.json",
-              "policies/11/checkpoints/last/model.zip"] if kind == "train" else
-             ["manifest.json", "evaluation.json", "report.json", "report.html",
-              "report.csv", "summary.md", "report-checksums.json"])
+                 run + "policies/11/latest.json": {"checkpoint": history[-1], "history": history}}
+    if kind == "train":
+        files = ["manifest.json", "validation.json", "policies/11/experience/manifest.json"]
+        for name in history:
+            for file in ["state.json", "model.zip", "replay.pkl.gz"]:
+                files.append(f"policies/11/checkpoints/{name}/{file}")
+        for episode in (2, 4):
+            key = sha256(f"dqn:11:{episode}".encode()).hexdigest()
+            files.append(f"policies/11/experience/{key}.episode")
+    else:
+        files = ["manifest.json", "evaluation.json", "report.json", "report.html",
+                 "report.csv", "summary.md", "report-checksums.json"]
     payloads = {run + name for name in files}
     _check_task(task, row, documents, payloads)
     with pytest.raises(ValueError, match="receipt"):

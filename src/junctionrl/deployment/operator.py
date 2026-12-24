@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from . import build_plan
+from ..experiments.algorithms import REGISTRY
 from ..experiments.receipts import _REQUIRED
 from ..experiments.storage import validate_measurements
 
@@ -46,6 +47,48 @@ def _gcloud():
     return path
 
 
+def _check_training(config, prefix, documents, payloads, evaluated=None):
+    """Require retained checkpoints and every recording due through the final episode."""
+    training = config["training"]
+    algorithm = config["algorithm"]["name"]
+    required = {prefix + "manifest.json", prefix + "validation.json"}
+    if evaluated is not None:
+        required.add(prefix + "checkpoint-validation.json")
+    for seed in training["policy_seeds"]:
+        policy = f"{prefix}policies/{seed}"
+        pointer = documents.get(f"{policy}/latest.json")
+        if not isinstance(pointer, dict):
+            raise ValueError(f"Missing checkpoint pointer for {policy}")
+        final = pointer.get("checkpoint")
+        history = pointer.get("history", [final])
+        if (not isinstance(history, list) or not history or history[-1] != final
+                or (evaluated is not None and evaluated[str(seed)] != final)):
+            raise ValueError(f"Inconsistent checkpoint pointer for {policy}")
+        completed = 0
+        for name in history:
+            match = isinstance(name, str) and re.fullmatch(r"episode-([0-9]+)-[a-zA-Z0-9]+", name)
+            if not match or int(match[1]) <= completed:
+                raise ValueError(f"Invalid checkpoint history for {policy}")
+            completed = int(match[1])
+            checkpoint = f"{policy}/checkpoints/{name}"
+            required.update({f"{checkpoint}/model.zip", f"{checkpoint}/state.json"})
+            if REGISTRY[algorithm].off_policy:
+                required.add(f"{checkpoint}/replay.pkl.gz")
+        if completed < training["episodes"]:
+            raise ValueError(f"Incomplete training for {policy}")
+        if "recording" in training:
+            every = training["recording"]["every_episodes"]
+            required.add(f"{policy}/experience/manifest.json")
+            if completed // every > len(payloads):
+                raise ValueError(f"Missing recording payload for {policy}")
+            for number in range(every, completed + 1, every):
+                key = _digest(f"{algorithm}:{seed}:{number}")
+                if f"{policy}/experience/{key}.episode" not in payloads:
+                    raise ValueError(f"Missing recording payload for {policy} episode {number}")
+    if not required <= payloads:
+        raise ValueError(f"Missing training payload at {prefix or 'results'}")
+
+
 def _check_task(task, row, documents, payloads):
     base = f"task-{task['id']}"
     if (documents.get(f"{base}/result.json") != row or row.get("kind") != task["kind"]
@@ -58,14 +101,7 @@ def _check_task(task, row, documents, payloads):
             key = _digest(f"{scenario}:{seed}")
             required.add(f"{base}/data/{key}.episode")
     elif task["kind"] == "train":
-        required = {f"{base}/run/manifest.json", f"{base}/run/validation.json"}
-        for seed in task["config"]["training"]["policy_seeds"]:
-            policy = f"{base}/run/policies/{seed}"
-            pointer = documents.get(f"{policy}/latest.json")
-            if not isinstance(pointer, dict) or not isinstance(pointer.get("checkpoint"), str):
-                raise ValueError(f"Missing checkpoint pointer for {policy}")
-            required.update(f"{policy}/checkpoints/{pointer['checkpoint']}/{file}"
-                            for file in ("model.zip", "state.json"))
+        return _check_training(task["config"], f"{base}/run/", documents, payloads)
     else:
         required = {f"task-{task['train_task']}/run/{file}"
                     for file in _REQUIRED | {"report-checksums.json"}}
@@ -102,6 +138,7 @@ def _check_results(inputs, documents, hashes, payloads=None):
                 raise ValueError("Manifest differs from the reviewed training configuration")
             if not validate_measurements(config, "evaluation", documents["evaluation.json"]):
                 raise ValueError("Missing evaluation demand digests")
+            _check_training(config, "", documents, payloads or set(), documents["evaluation.json"]["checkpoints"])
         except (KeyError, TypeError, AttributeError) as exc:
             raise ValueError("Invalid training manifest or evaluation") from exc
 
@@ -124,7 +161,7 @@ def _check_archive(path, inputs, attempt):
             if name in found:
                 raise ValueError("Duplicate archive member")
             found.add(name)
-            if item.size and name.startswith("results/task-"):
+            if item.size and name.startswith("results/"):
                 payloads.add(name.removeprefix("results/"))
             if name in expected:
                 data = expected[name].encode("utf-8")
@@ -132,7 +169,7 @@ def _check_archive(path, inputs, attempt):
                     raise ValueError(f"Archive differs from reviewed job at {name}")
             elif name in {"results/sweep.json", "results/summary.json", "results/report-checksums.json",
                           "results/manifest.json", "results/evaluation.json"} or re.fullmatch(
-                r"results/task-[^/]+/(result|run/policies/\d+/latest)\.json", name
+                r"results/(task-[^/]+/result|(?:task-[^/]+/run/)?policies/\d+/latest)\.json", name
             ):
                 if item.size > 64 * 1024 * 1024:
                     raise ValueError("Oversized result metadata")
