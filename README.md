@@ -17,7 +17,7 @@ JunctionRL is a Python toolkit for **traffic signal control and reinforcement le
 In a fresh [Python 3.11 environment](docs/install.md), install the workbench and the simulation tools. The first example runs on a CPU.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.2.0"
+python -m pip install "junctionrl[gui,experiment]==0.2.1"
 junctionrl-gui --workspace my-study
 ```
 
@@ -52,11 +52,15 @@ The [13 SUMO layouts](docs/layouts.md) include four simple crossings, the five j
 | Can I learn from recorded decisions? | [Inspect coverage and split trajectories](docs/offline.md), then try the [five batch learners and fitted policy evaluation](docs/batch-learning.md). |
 | What would another action have done? | Read the [experimental reconstruction guide](docs/reconstruction.md) for the Windows and libsumo requirements and the checks needed before branching. |
 
+## Check what you are comparing
+
+Two controllers can receive the same number of vehicles and still face different traffic. Starting with 0.2.1, the workbench checks the scheduled SUMO routes for each held-out traffic seed. A warning identifies older results where only seeds and vehicle counts are available. When the decision interval differs, read each learner against the reference controllers for its own interval. Changing when a controller can request a green can change the reference result too.
+
 ## Run an experiment from the terminal
 
 Working from the development branch? Install the checkout with `python -m pip install ".[gui,experiment]"` and use its own examples. The release links below refer to the published package.
 
-Download the [v0.2.0 examples](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.0.zip) and open a terminal in the extracted directory. With the installation above, run the following commands in order. Use a fresh output directory.
+Download the [v0.2.1 examples](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.1.zip) and open a terminal in the extracted directory. With the installation above, run the following commands in order. Use a fresh output directory.
 
 ```sh
 junctionrl check-config --config examples/configs/recorded-junction.yaml
@@ -64,6 +68,7 @@ junctionrl train --config examples/configs/recorded-junction.yaml --run runs/les
 junctionrl validate-checkpoints --run runs/lesson
 junctionrl evaluate --run runs/lesson
 junctionrl report --run runs/lesson
+junctionrl verify-report --run runs/lesson
 ```
 
 Open `runs/lesson/report.html` to compare four checkpoints from one learner on the validation traffic. The final evaluation uses two held-out traffic seeds. To explore the same run in the workbench, use `junctionrl-gui runs/lesson`. To continue interrupted training from a trusted checkpoint, use `junctionrl resume --run runs/lesson`.
@@ -92,7 +97,7 @@ junctionrl-deploy --config examples/configs/matched-9s.yaml --target batch --out
 junctionrl-deploy --config examples/configs/matched-9s.yaml --target slurm --out slurm-review
 ```
 
-These commands write local files. Review the seeds, resource limits, storage and costs before submitting anything. The [Google Cloud Batch and Slurm guide](docs/deployment.md) covers both schedulers. The recipes have been checked offline. Live scheduler execution remains unverified.
+These commands write local files. Review the seeds, resource limits, storage and costs before submitting anything. The [Google Cloud Batch and Slurm guide](docs/deployment.md) covers both schedulers. The experimental Python Batch operator can track a submission and check the files returned by the scheduler. Its tests use a simulated Google Cloud CLI. Live scheduler execution remains unverified. The workbench exports deployment files and runs studies locally.
 
 ## Support and attribution
 

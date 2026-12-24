@@ -6,7 +6,7 @@ You will follow that decision in SUMO, a simulator that moves individual vehicle
 
 ## Prepare the example
 
-Use Python 3.11 and the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.0.zip) or the checkout supplied with this guide. Extract it to a short path. Open a terminal in the folder containing `pyproject.toml`, `src` and `examples`. Check that `examples/configs/recorded-junction.yaml` exists. The tutorial uses this file later. If you installed a wheel, get the matching source archive for the examples.
+Use Python 3.11 and the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.1.zip) or the checkout supplied with this guide. Extract it to a short path. Open a terminal in the folder containing `pyproject.toml`, `src` and `examples`. Check that `examples/configs/recorded-junction.yaml` exists. The tutorial uses this file later. If you installed a wheel, get the matching source archive for the examples.
 
 Create a private Python environment for this project. On Windows use PowerShell.
 

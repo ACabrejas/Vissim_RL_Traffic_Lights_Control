@@ -1,6 +1,6 @@
 # Changes and migration
 
-## JunctionRL 0.2.1 in development
+## JunctionRL 0.2.1
 
 A comparison can now check whether the controllers received the same scheduled SUMO journeys. Matching traffic seeds alone can hide changes in route generation. Older runs remain readable with less evidence about the traffic they received.
 
