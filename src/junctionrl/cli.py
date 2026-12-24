@@ -7,14 +7,81 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        if self.prog.startswith("junctionrl study"):
+            print(json.dumps({"schemaVersion": 1, "error": message}))
+            raise SystemExit(2)
+        super().error(message)
+
+
+class _Once(argparse.Action):
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"Specify {option_string} only once.")
+        setattr(namespace, self.dest, values)
+
+
+def _study_commands(commands):
+    parser = commands.add_parser("study", help="preview, approve and inspect studies as JSON", allow_abbrev=False)
+    actions = parser.add_subparsers(dest="action", required=True)
+    for name in ("discover", "preview", "run", "plan", "status", "logs", "cancel", "recover", "results", "batch"):
+        command = actions.add_parser(name, allow_abbrev=False)
+        if name == "discover":
+            continue
+        command.add_argument("--workspace", action=_Once, required=True, type=Path, help="Workbench workspace directory")
+        if name == "batch":
+            command.add_argument("operation", choices=("budget", "prepare", "list", "current", "history",
+                                                       "submit", "refresh", "cancel", "retry", "retrieve"))
+        if name in ("preview", "run", "batch"):
+            command.add_argument("--request", action=_Once, required=name != "batch", help="UTF-8 JSON file or - for stdin")
+        else:
+            command.add_argument("--job", action=_Once, required=True, help="local jobId")
+        if name in ("cancel", "recover"):
+            command.add_argument("--attempt", action=_Once, required=True, help="current attemptId")
+        if name in ("run", "recover"):
+            command.add_argument("--approve", action=_Once, required=True, help="exact studyId approved by the operator")
+    return parser
+
+
+def _study_request(path):
+    def unique(pairs):
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            raise ValueError("Duplicate field in study request.")
+        return result
+
+    source = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    data = json.loads(source, object_pairs_hook=unique)
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object.")
+    return data
+
+
+def _study(args):
+    from . import study
+    if args.action == "discover":
+        return study.discover()
+    if args.action == "batch":
+        data = _study_request(args.request) if args.request is not None else {}
+        return study.batch(args.workspace, args.operation, data)
+    values = [args.workspace, _study_request(args.request) if hasattr(args, "request") else args.job]
+    if hasattr(args, "attempt"):
+        values.append(args.attempt)
+    if hasattr(args, "approve"):
+        values.append(args.approve)
+    return getattr(study, args.action)(*values)
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="junctionrl", description=__doc__,
         epilog="Start with junctionrl algorithms. For a training run, use train, "
         "validate-checkpoints, evaluate and report with the same --run directory. "
         "Use junctionrl COMMAND --help for arguments.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    study_parser = _study_commands(commands)
 
     commands.add_parser("algorithms", help="list online methods, supported environments and parameters")
     check = commands.add_parser("check-config", help="normalize training YAML without starting SUMO")
@@ -53,7 +120,18 @@ def main(argv=None):
     choices.add_argument("--requests", type=int, nargs="+", help="explicit request IDs")
     inspect = commands.add_parser("inspect", help="verify a dataset offline")
     inspect.add_argument("--run", type=Path, required=True, help="dataset directory, such as runs/lesson/policies/15/experience")
-    args = parser.parse_args(argv)
+    args, extra = parser.parse_known_args(argv)
+    if extra:
+        target = study_parser if args.command == "study" else parser
+        target.error("unrecognized arguments: " + " ".join(extra))
+    if args.command == "study":
+        try:
+            with redirect_stdout(sys.stderr):
+                result = json.dumps(_study(args), allow_nan=False)
+        except (ImportError, OSError, RuntimeError, TypeError, ValueError, LookupError, OverflowError) as exc:
+            study_parser.error(str(exc))
+        print(result)
+        return
     if args.command == "algorithms":
         from .experiments.algorithms import capabilities
         print(json.dumps(capabilities(), indent=2))

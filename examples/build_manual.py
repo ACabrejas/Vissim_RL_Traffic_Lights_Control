@@ -54,7 +54,7 @@ STYLE = r'''
   #line(length:100%,stroke:.7pt+rule)
   #text(size:9pt,fill:ink)[JunctionRL    /    #link(<contents>)[Contents]]
   #h(1fr)#text(size:9pt,fill:ink)[#counter(page).display("1 / 1",both:true)]]
-#let entry(id,title,gap:3pt) = block(width:100%,above:gap,below:gap)[
+#let entry(id,title,gap:2.4pt) = block(width:100%,above:gap,below:gap)[
   #link(id)[#title #box(width:1fr,repeat(gap:4pt)[#text(fill:rule)[·]])
   #context counter(page).at(id).first()]]
 #set page(paper:"a4",margin:(x:21mm,top:23mm,bottom:23mm),fill:ink)

@@ -15,7 +15,7 @@ import tarfile
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import build_plan
+from . import budget, build_plan, journals
 from ..experiments.algorithms import REGISTRY
 from ..experiments.receipts import _REQUIRED
 from ..experiments.storage import validate_measurements
@@ -265,6 +265,37 @@ def _exclusive(action):
     return guarded
 
 
+def _check_exposure(workspace, review):
+    """A restored workspace can contain pre-ledger attempts on other targets."""
+    definition = review.get("definition_id")
+    root = workspace / "batch"
+    if definition is None or not journals.exists(root, directory=True):
+        return
+    for folder in journals.folders(root):
+        _, history = journals.open_job(folder)
+        for entry in history:
+            if (entry["review"]["definition_id"] == definition and entry["state"] != "PREPARED"
+                    and not budget.reserved(workspace, entry["review_sha256"])):
+                raise ValueError("Missing Batch commitment.")
+
+
+def allowance(workspace, receipt, prior=()):
+    """Shared decision for Workbench review, direct Python and submission."""
+    view = budget.view(workspace, receipt["review"], receipt["review_sha256"])
+    if receipt["state"] != "PREPARED":
+        view.update(allowed=False, approval=None)
+    elif view["allowed"]:
+        import sqlite3
+        try:
+            _check_exposure(workspace, receipt["review"])
+            if any(not budget.reserved(workspace, r["review_sha256"]) for r in prior):
+                raise ValueError("Missing prior attempt commitment.")
+        except (OSError, ValueError, KeyError, TypeError, IndexError, sqlite3.Error):
+            view.update(allowed=False, approval=None, committed=None, remaining=None,
+                        reason="Cannot verify prior Batch spending for this study.")
+    return view
+
+
 class BatchOperator:
     """One local SQLite journal per logical job. Each retry needs a new review.
 
@@ -272,8 +303,19 @@ class BatchOperator:
     Use a trusted local journal. Keep it outside the export and result folders.
     """
 
-    def __init__(self, journal, *, run=None):
-        self.journal = Path(journal)
+    def __init__(self, journal, *, run=None, workspace=None):
+        # Bind aliases (including Windows short names and junctions) to the
+        # actual journal before choosing a ledger or deriving a lock path.
+        self.journal = Path(journal).resolve()
+        journals.exists(self.journal)  # Reject multi-link files without a unique owner.
+        folder = self.journal.parent
+        self.workspace = folder if workspace is None else Path(workspace).resolve()
+        # A Workbench receipt always belongs to its enclosing workspace, even
+        # when the operator is reopened directly from Python.
+        if folder.parent.name.casefold() == "batch" and re.fullmatch("[0-9a-f]{64}", folder.name, re.I):
+            if workspace is not None and self.workspace != folder.parent.parent:
+                raise ValueError("Batch journal belongs to a different workspace.")
+            self.workspace = folder.parent.parent
         self.run = run
         with self._db() as db:
             db.execute("CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, receipt TEXT)")
@@ -307,6 +349,13 @@ class BatchOperator:
             return [json.loads(row[0]) for row in db.execute(
                 "SELECT receipt FROM attempts ORDER BY rowid"
             )]
+
+    def budget(self):
+        """Read the current attempt's allowance without staging or contacting Batch."""
+        history = self.history()
+        if not history:
+            raise ValueError("Prepare a Batch attempt first.")
+        return allowance(self.workspace, history[-1], history[:-1])
 
     def prepare(self, config, *, project, region, bucket, image, service_account,
                 workers=1, definition_id=None, variant=None):
@@ -349,11 +398,20 @@ class BatchOperator:
     @_exclusive
     def retry(self, attempt):
         """Prepare a successor after failure, cancellation or interrupted staging."""
+        # Scan siblings before taking the SQLite write lock on our own journal.
+        current = self.current()
+        if current:
+            _check_exposure(self.workspace, current["review"])
         with self._db() as db:
             last = self._read(db)
-            if (not last or last["review"]["attempt"] != attempt
+            if (not last or last != current or last["review"]["attempt"] != attempt
                     or last["state"] not in {"FAILED", "CANCELLED", "STAGING"}):
                 raise ValueError("Retry requires a failed, cancelled or interrupted upload attempt")
+            if not budget.reserved(self.workspace, last["review_sha256"]):
+                raise ValueError("Prior attempt cost is unknown.")
+            allowance = budget.view(self.workspace, last["review"], last["review_sha256"])
+            if not allowance["enabled"] or allowance["remaining"] in (None, "0"):
+                raise ValueError("Cloud spending is disabled or no verified allowance remains.")
             return self._create(db, last["review"], attempt)
 
     def _update(self, receipt, **changes):
@@ -367,7 +425,7 @@ class BatchOperator:
 
     def _call(self, review, *args):
         command = _gcloud() if self.run is None else "gcloud"
-        return (self.run or subprocess.run)(
+        return (subprocess.run if self.run is None else self.run)(
             [command, *args, "--project=" + review["project"], "--quiet"],
             check=True, capture_output=True, text=True, timeout=120
         ).stdout
@@ -380,11 +438,15 @@ class BatchOperator:
     def submit(self, approved_sha256):
         """Stage once. Any ambiguous submission must be reconciled by polling."""
         receipt = self.current()
-        if not receipt or receipt["state"] != "PREPARED" or receipt["review_sha256"] != approved_sha256:
+        if not receipt or receipt["state"] != "PREPARED":
             raise ValueError("Approval must match the pending review")
         review = receipt["review"]
-        if _digest(json.dumps(review, sort_keys=True)) != approved_sha256:
+        digest = receipt["review_sha256"]
+        if _digest(json.dumps(review, sort_keys=True)) != digest:
             raise ValueError("Review has changed")
+        allowance = self.budget()
+        if not allowance["allowed"] or allowance["approval"] != approved_sha256:
+            raise ValueError("Approval must match the pending review and current cloud budget.")
         with TemporaryDirectory() as folder:
             root = Path(folder)
             for name, data in review["files"].items():
@@ -393,15 +455,20 @@ class BatchOperator:
             job.write_text(json.dumps(review["job"]), encoding="utf-8")
             if self.run is None:
                 _gcloud()
-            self._update(receipt, state="STAGING")
+            # Commit exposure before the first possible transfer, including uncertain outcomes.
+            budget.reserve(self.workspace, review, digest, approved_sha256)
+            self._update(receipt, state="STAGING", approved_sha256=approved_sha256,
+                         approved_budget=allowance)
             try:
+                budget.recheck(self.workspace, digest, approved_sha256)
                 self._call(review, "storage", "cp", "--if-generation-match=0",
                            *(str(root / name) for name in review["files"]),
                            f"gs://{review['bucket']}/runs/{review['attempt']}/")
-            except (OSError, subprocess.SubprocessError):
+                self._update(receipt, state="SUBMISSION_UNKNOWN")
+                budget.recheck(self.workspace, digest, approved_sha256)
+            except (OSError, subprocess.SubprocessError, ValueError):
                 self._update(receipt, state="FAILED", failure="staging")
                 raise
-            self._update(receipt, state="SUBMISSION_UNKNOWN")
             self._job(review, "submit", "--config=" + str(job))
         return self._refresh()
 

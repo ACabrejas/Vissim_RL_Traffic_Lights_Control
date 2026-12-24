@@ -4,13 +4,15 @@ Start by timing a short local run. Record how long an episode takes, how many ch
 
 If you already have a training YAML file or a sweep, follow [Prepare a Google Cloud Batch or Slurm job](deployment.md). The scheduler recipes keep the simulation inputs separate from account details, machine allocation and storage.
 
-### What leaves the workstation?
+## What leaves the workstation?
 
-The default workbench runs studies locally. Exporting a deployment ZIP and [previewing one Batch variant](gui.md#6-preview-one-google-batch-job-offline) both write local files. You can compare the seeds and resource requests with the original study before anyone signs in.
+Exporting a deployment ZIP and [previewing a Batch variant](gui.md#6-preview-one-google-batch-job-offline) write local files. You can check the seeds and resources without signing in. Leave **Settings → Cloud → Allow cloud spending** off throughout the preview.
 
-For Google Batch, the Python operator and the workbench's experimental `--batch-live` mode use the signed-in Google Cloud CLI. Submission uploads the reviewed configuration, plan and run script to the chosen bucket and requests a job. The worker pulls the container image and writes the result archive to that bucket. Check who can read the storage and how long it will be retained. Compute, image storage and transfers can incur charges.
+The experimental Google Batch operator uses the signed-in Google Cloud CLI. After approval it uploads the configuration, plan and run script to the chosen bucket. The worker pulls the container image and writes its result archive to the bucket. Check who can read these files and how long they will remain there.
 
-For Slurm, take the exported files to your cluster and follow the local submission procedure. The workbench cannot check the cluster's queue limits or the lifetime of its scratch directories.
+The Workbench, study CLI and Python operator share [spending controls](cloud-budget.md) in the same workspace. Each new workspace starts with spending off and a zero limit. Even with credits, each attempt needs a gross estimate and separate approval. The limit controls which estimates JunctionRL accepts. Compute, storage and transfers can still cost more than estimated.
+
+Direct provider commands, Colab runtimes and Slurm submissions use their own access and billing arrangements. Check your allocation and the lifetime of scratch directories with the cluster operator before taking an exported job to Slurm.
 
 ## Decide where a job belongs
 
@@ -20,10 +22,10 @@ In JunctionRL, both SUMO traffic simulation and the default PPO training configu
 | --- | --- | --- | --- |
 | Local Windows | In-process `libsumo` | Benchmarks and replay verified on Python 3.11.5 with `libsumo` 1.29.0 | Local disk |
 | Local Linux or Docker | Separate `traci` process | Container recipe shipped in `Dockerfile` based on `python:3.12-slim-bookworm` | Host bind mount at `/work` |
-| Google Batch with the supplied CPU image | Separate `traci` process | One live collection through the Python operator. Browser submission tested with simulated responses. | Cloud Storage bucket and local attempt journal |
+| Google Batch with the supplied CPU image | Separate `traci` process | Experimental. Simulated provider responses for the current operator. One earlier live collection. | Cloud Storage bucket and local attempt journal |
 | Google Colab CPU runtime | Separate `traci` process | Unverified cloud launch with manual opt-in notebook cells | Temporary runtime disk |
 
-The [Batch check](deployment.md) collected one synthetic episode in London (`europe-west2`) and verified its archive after download. The 12 seconds refer to simulated traffic. Provisioning, image transfer and shutdown add wall time and can affect the bill. For a training study, estimate these costs separately from the time spent learning.
+The [earlier Batch check](deployment.md#what-has-been-tested) collected one synthetic episode in London (`europe-west2`). The 12 seconds measure simulated traffic. Allow for provisioning, image transfer and shutdown when estimating wall time and cost.
 
 Verified [deterministic replay and counterfactual branching](reconstruction.md) require Windows with in-process `libsumo` 1.29.0. Running those commands on Linux `traci` stops with a `RuntimeError`. When moving a run between platforms, record the simulator backend beside the evaluation results. Floating-point behaviour and backend defaults can differ across hosts.
 
@@ -43,7 +45,9 @@ The [method guide](methods.md) describes the action spaces each method can use. 
 
 ## Prepare the optional Colab workflow
 
-If you still want to try a hosted CPU notebook, open [Parallel collection and cloud training](../examples/parallel_and_cloud.ipynb). Its first two cells perform local arithmetic using `junctionrl.estimate`, and every remote action sits behind a separate boolean flag defaulting to `False`. Opening or running the notebook with its original flags starts no jobs and uploads no files.
+For a local exercise, open [Parallel collection and cloud training](../examples/parallel_and_cloud.ipynb) on your workstation and use the resource estimates. Keep the remote flags at `False`. This completes the exercise without starting a hosted runtime or transferring data.
+
+The remaining sections describe an optional hosted workflow. Proceed only with separate authorisation for the runtime, data transfer and any associated costs.
 
 Select a CPU runtime and review current provider limits before starting, because managed Colab runtimes impose time and resource ceilings and may terminate before a long training job finishes. Consult the [Colab FAQ](https://research.google.com/colaboratory/faq.html) for current runtime policies.
 

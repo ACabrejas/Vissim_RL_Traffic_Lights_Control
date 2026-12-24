@@ -1,5 +1,5 @@
 'use strict';
-// The server validates and pins a plan. Views never derive execution instructions from agent text.
+// The server validates and pins a plan. Views never derive execution instructions from proposal text.
 window.ResearchReview = (() => {
   const heading = metric => metric === 'response' ? 'Signal response · training' : 'Vehicle time loss · held-out';
   const json = value => esc(JSON.stringify(value, null, 2));
@@ -93,10 +93,10 @@ window.ResearchReview = (() => {
   }
 
   function disclosure(request) {
-    return `<article class="box"><h2>Local agent access</h2>
-      <p>The offline planner receives this question, hypothesis, intended test, uncertainty, citations, base study, comparison and metric.</p>
+    return `<article class="box"><h2>Offline comparison helper</h2>
+      <p>Fixed rules use your saved study, interval, measurement and cited observations. Your question records the purpose. No AI model reads it here.</p>
       ${raw('Inspect the exact request', request)}
-      <p>After a run, the analyst receives the question, metric definition, units, phase, reference, coverage, findings, limitations and citation IDs. It cannot start another study.</p>
+      <p>After a run, the helper summarises verified measurements and coverage with citations. You decide what to investigate next.</p>
       </article>`;
   }
 
@@ -116,7 +116,7 @@ window.ResearchReview = (() => {
         <option value="timeLoss">Vehicle time loss · held-out</option></select></label>
       <small id="researchDefinition"></small>${reviewer('')}
       <button class="primary" id="researchPreview" type="submit">Preview plan</button></form>
-      <p>Preview checks the saved study locally. No agent call or job starts.</p></article>
+      <p>Preview checks the saved study locally. No job starts.</p></article>
       <article class="box"><h2>${esc(entry.question)}</h2><h3>Hypothesis</h3><p>${esc(entry.hypothesis)}</p>
       <h3>Intended test</h3><p>${esc(entry.intendedTest)}</p><h3>Uncertainty</h3><p>${esc(entry.uncertainty)}</p>
       <h3>Evidence in this entry</h3>${evidence(entry.citations)}</article></div><div id="researchPlan"></div>`);
@@ -189,7 +189,7 @@ window.ResearchReview = (() => {
     const {proposal:p, plan, status, childId, history} = detail;
     const deciding = detail.mode === 'propose' && status === 'proposed';
     return `<article class="box">
-      <div class="rr-row"><h2>${history.some(h=>h.decision==='correct')?'Revised proposal':'Agent proposal'}</h2><span class="tag">${esc(status)}</span></div>
+      <div class="rr-row"><h2>${history.some(h=>h.decision==='correct')?'Revised proposal':'Comparison proposal'}</h2><span class="tag">${esc(status)}</span></div>
       ${p ? `<p>Author · ${esc(p.author)}</p><p>${esc(p.rationale)}</p>
       <h3>Expected outcome</h3><p>${esc(p.expectedOutcome)}</p>
       <h3>Uncertainty</h3><p>${esc(p.uncertainty)}</p>
@@ -205,7 +205,7 @@ window.ResearchReview = (() => {
           </details>`).join('')}</details>` : ''}
       ${deciding ? `<div class="rr-review"><h3>Review proposal · Version ${history.length+1}</h3>${reviewer(plan.reviewer)}
         <label>Reason or correction<textarea id="researchReason" rows="3" placeholder="Required for correction or rejection"></textarea></label>
-        <p>Correction sends the reason to the local planner. Acceptance saves one new draft without starting a job.</p>
+        <p>Request correction records your reason and adds a standard explanation of coverage. The settings stay fixed. Acceptance saves a draft without starting a job.</p>
         <div class="rr-actions">${button('Accept','Accept as new draft',true)}${button('Correct','Request correction')}${button('Reject','Reject')}</div></div>` :
         `<p>Reviewer · ${esc(plan.reviewer)}</p>`}
       ${childId ? `<p>Child draft · ${esc(childId)}</p>${button('Child','Review child draft →')}` : ''}
@@ -237,7 +237,7 @@ window.ResearchReview = (() => {
       ${raw('Source files and hashes ('+s.citations.length+')', s.citations)}
       ${raw('Job and attempts', {context:report.context, job:report.jobId, attempt:report.attemptId, attempts:report.attempts})}
       </article>
-      <article class="box"><h2>Agent interpretation</h2>
+      <article class="box"><h2>Rule-based commentary</h2>
       ${c ? `<p>${esc(c.author)}</p><p>${esc(c.text)}</p>${raw('Cited evidence IDs',c.citationIds)}` :
         '<p>Measurements are available without commentary.</p>'}
       ${commentaryError ? `<p role="alert">${esc(commentaryError)}</p>

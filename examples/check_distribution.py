@@ -11,6 +11,13 @@ import zipfile
 PACKAGE_FILES = {
     "junctionrl/experiments/dashboard.html",
     "junctionrl/online.py",
+    "junctionrl/study.py",
+    "junctionrl/study_catalog.py",
+    "junctionrl/study_results.py",
+    "junctionrl/deployment/budget.py",
+    "junctionrl/deployment/study.py",
+    "junctionrl/gui/settings.js",
+    "junctionrl/gui/settings.css",
     "junctionrl/batch_learning.py",
     "junctionrl/data/single_cross.net.xml",
     "junctionrl/deployment/__init__.py",
@@ -72,6 +79,11 @@ def check(directory):
         check_public_files(names)
         expected = {
             "docs/deployment.md",
+            "docs/study.md",
+            "docs/cloud-budget.md",
+            "docs/gui/cloud-settings.png",
+            "examples/study.json",
+            "tests/gui-study.cjs",
             "docs/gui.md",
             "docs/gui/overview.png",
             "docs/install.md",

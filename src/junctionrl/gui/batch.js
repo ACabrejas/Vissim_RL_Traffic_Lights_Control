@@ -41,6 +41,37 @@ window.Batch = (() => {
 
   const field = (name, value) => `<div><dt>${esc(name)}</dt><dd>${esc(value ?? 'Unavailable')}</dd></div>`;
   const status = state => state.replaceAll('_',' ').toLowerCase();
+  const budgetKnown = b => ['EUR','GBP','USD'].includes(b?.currency) && typeof b.enabled === 'boolean'
+    && (b.enabled || b.committed !== null || b.remaining !== null);
+  const money = value => typeof value === 'string' && /^[0-9]{1,12}(?:\.[0-9]{1,6})?$/.test(value);
+  const positive = value => money(value) && /[1-9]/.test(value);
+  function canSubmit(b) {
+    // The server binds the exact estimate, settings and commitments to this approval
+    // and rechecks the allowance atomically before staging.
+    return budgetKnown(b) && b.enabled && b.allowed === true && !b.reason &&
+      positive(b.estimated) && positive(b.remaining) && positive(b.limit) && money(b.committed) &&
+      Number.isSafeInteger(b.revision) && typeof b.assumptions === 'string' && b.assumptions.trim() &&
+      typeof b.approval === 'string' && /^[a-f0-9]{64}$/.test(b.approval);
+  }
+
+  function spending(b, prepared) {
+    if (!budgetKnown(b)) {
+      return `<p class="batchRisk">Spending details unavailable. Submission blocked. ${esc(b?.reason || '')}</p>`;
+    }
+    const cost = amount => money(amount) ? b.currency + ' ' + amount : 'Unknown';
+    const off = b.enabled !== true;
+    const reason = prepared && !canSubmit(b) && !off ? b.reason || 'Review the spending settings and estimate.' : '';
+    return `<section class="batchBudget">
+      <h3>Cloud spending · ${off ? 'Off' : 'On'}</h3>
+      <dl class="batchGrid">${field('Gross estimate · this attempt',cost(b.estimated))}
+        ${field('Committed · investigation',cost(b.committed))}
+        ${field('Remaining of '+cost(b.limit),cost(b.remaining))}</dl>
+      ${b.assumptions ? '<p><strong>Assumptions</strong> · '+esc(b.assumptions)+'</p>' : ''}
+      ${off ? '<p class="batchRisk">New submissions and retries are off, including jobs paid with credits. Check Settings → Cloud. Existing jobs continue.</p>' : ''}
+      ${reason ? '<p class="batchRisk">Submission blocked. '+esc(reason)+'</p>' : ''}
+      <small>Estimates count before credits. Earlier attempts still count after cancellation or failure. Actual charges can exceed the limit.</small>
+    </section>`;
+  }
   function science(config) {
     const seeds = values => values?.join(', ');
     return `<dl class="batchGrid">
@@ -227,7 +258,7 @@ window.Batch = (() => {
     q('#batchReload').onclick = history;
 
     function detail(receipt, attempts = []) {
-      const {review:r, review_sha256:digest, state} = receipt;
+      const {review:r, review_sha256:digest, state, budget} = receipt;
       const config = JSON.parse(r.files['plan.json']).resolved;
       const spec = r.job.taskGroups[0].taskSpec, policy = r.job.allocationPolicy;
       const active = ['RUNNING','QUEUED','SCHEDULED'].includes(state);
@@ -262,9 +293,8 @@ window.Batch = (() => {
           <input id="batchArchive" autocomplete="off" spellcheck="false" placeholder="artifacts-…tar.gz" value="${esc(receipt.archive || '')}"></label>
           <small>Use artifacts- followed by 32 lowercase hexadecimal digits and .tar.gz. Omit the folder.</small>` : ''}
         ${verified ? '<code class="job-path">SHA-256 '+esc(receipt.archive_sha256)+'</code>' : ''}
+        ${spending(budget,state === 'PREPARED')}
         ${resources}
-        <p>${live ? 'Check the approved budget before submission. No price estimate or spending limit is enforced here.' :
-          'Offline review incurs no charges. Live costs require separate approval.'}</p>
         ${science(config)}
         <dl class="batchFull">${field('Attempt / Batch job ID',r.attempt)}
           ${field('Last provider observation',receipt.provider_observed_at ? receipt.provider_state+' · '+receipt.provider_observed_at : 'None recorded')}
@@ -287,11 +317,14 @@ window.Batch = (() => {
 
       function execute(action, extra = {}) {
         run('Checking attempt…', async () => {
-          if (live && (action === 'submit' || action === 'cancel')) {
+          if (action === 'submit' || (live && action === 'cancel')) {
             const latest = await post('current', {jobId:r.job_id});
             if (latest.state !== state || latest.review_sha256 !== digest ||
                 JSON.stringify(latest.review) !== JSON.stringify(r))
               throw Error('The reviewed attempt has changed. No action sent.');
+            if (action === 'submit' && (!canSubmit(latest.budget) ||
+                latest.budget.approval !== budget.approval || latest.budget.revision !== budget.revision))
+              throw Error('Spending settings, estimate or commitments changed. No submission sent.');
           }
           const result = await post(action, {jobId:r.job_id, attemptId:r.attempt, ...extra});
           if (!dialog.open) return;
@@ -312,6 +345,38 @@ window.Batch = (() => {
           detail(result, [...prior, result]);
         });
       }
+      function editEstimate() {
+        actions.replaceChildren();
+        const section = q('#batchCurrent') || page;
+        section.innerHTML = `<h3>Estimate gross cost · Variant ${esc(r.variant)}</h3>
+          <p>Save a local estimate for this attempt before credits. This never submits a job or grants approval.</p>
+          <form id="batchQuote">
+            <label>Gross cost (${esc(budget.currency)})
+              <input id="batchAmount" inputmode="decimal" required autocomplete="off" placeholder="1.25"></label>
+            <label>Pricing assumptions
+              <textarea id="batchAssumptions" required maxlength="2000" rows="4"
+                placeholder="Include rate source, runtime, storage, logs and data transfer."></textarea></label>
+          </form>
+          ${resources}
+          <dl class="batchFull">${field('Attempt / Batch job ID',r.attempt)}</dl>`;
+        page.parentElement.scrollTop = 0;
+        const form = q('#batchQuote'), amount = q('#batchAmount'), assumptions = q('#batchAssumptions');
+        amount.value = budget.estimated ?? '';
+        assumptions.value = budget.assumptions ?? '';
+        amount.oninput = () => amount.setCustomValidity(positive(amount.value) ? '' :
+          'Enter a positive amount with up to 12 whole digits and 6 decimal places. Use a decimal point.');
+        assumptions.oninput = () => assumptions.setCustomValidity(assumptions.value.trim() ? '' : 'Describe your estimate.');
+        form.onsubmit = e => {
+          e.preventDefault();
+          amount.oninput();
+          assumptions.oninput();
+          if (form.reportValidity()) execute('quote',{review_sha256:digest, currency:budget.currency,
+            amount:amount.value, assumptions:assumptions.value.trim()});
+        };
+        button('Back','Back', () => detail(receipt,attempts),false);
+        button('SaveEstimate','Save estimate', () => form.requestSubmit());
+        amount.focus();
+      }
       function confirmLive(action) {
         const submit = action === 'submit';
         const section = q('#batchCurrent') || page;
@@ -320,6 +385,7 @@ window.Batch = (() => {
           <p class="batchRisk">${submit ?
             'This uploads the reviewed files and requests paid compute. Check your budget for compute, storage, logs and data transfer. The task timeout does not cap charges.' :
             'Cancellation can discard unfinished work. Charges can continue until the job stops and retained storage may still cost money.'}</p>
+          ${submit ? spending(budget,true) : ''}
           ${resources}
           <dl class="batchFull">${field('Review SHA-256',digest)}${field('Attempt / Batch job ID',r.attempt)}</dl>
           <label>Enter the exact attempt ID to ${submit ? 'submit' : 'cancel'}
@@ -332,7 +398,7 @@ window.Batch = (() => {
         const ready = () => match.value === r.attempt && cost.checked;
         button('Back','Back', () => detail(receipt,attempts), false);
         const confirm = button('Confirm',submit ? 'Submit live job' : 'Confirm cancellation', () => {
-          if (ready()) execute(action, submit ? {approved_sha256:digest} : {});
+          if (ready()) execute(action, submit ? {approved_sha256:budget.approval} : {});
         });
         confirm.disabled = true;
         match.oninput = cost.onchange = () => { confirm.disabled = !ready(); };
@@ -349,6 +415,9 @@ window.Batch = (() => {
           'Do you trust this source? Import recorded evidence without loading models and reopen Experiments. Save any draft first. Attempt',
           'Trust and import'));
       }
+      if (state === 'PREPARED' && budgetKnown(budget)) {
+        button('Estimate',budget.estimated ? 'Edit estimate…' : 'Add estimate…',editEstimate,!canSubmit(budget));
+      }
       if (!interactive) return;
       if (live && (!/^jr-[a-f0-9]{32}$/.test(r.attempt) || !/^[a-f0-9]{64}$/.test(digest) ||
           !/^[a-f0-9]{32}$/.test(r.job_id) || !r.project || !r.region || !r.bucket ||
@@ -356,17 +425,17 @@ window.Batch = (() => {
           !spec.runnables[0].container.imageUri || !spec.computeResource.cpuMilli ||
           !spec.computeResource.memoryMib || !spec.maxRunDuration))
         throw Error('Incomplete Batch review. Live actions disabled.');
-      if (state === 'PREPARED') {
+      if (state === 'PREPARED' && canSubmit(budget)) {
         if (live) button('Submit','Review live submission…', () => confirmLive('submit'));
         else button('Submit','Simulate submission', () => confirmAction('submit',
           'Confirm this simulated submission. No spending is authorized. Attempt', 'Confirm submission',
-          {approved_sha256:digest}));
+          {approved_sha256:budget.approval}));
       }
       if (active || pending) button('Refresh','Refresh status', () => execute('refresh'));
       if (active && live) button('Cancel','Cancel attempt…', () => confirmLive('cancel'), false);
       else if (active) button('Cancel','Cancel attempt', () => confirmAction('cancel',
         'Request cancellation of this attempt?', 'Confirm cancellation'), false);
-      if (['FAILED','CANCELLED'].includes(state)) {
+      if (['FAILED','CANCELLED'].includes(state) && budget?.enabled === true) {
         button('Retry','Prepare retry', () => confirmAction('retry',
           'Start a new review from scratch? A new attempt requires separate approval. Previous attempt',
           'Prepare new review'));

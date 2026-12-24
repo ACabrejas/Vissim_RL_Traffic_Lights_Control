@@ -43,6 +43,15 @@
 #jobMeta dd{margin:0;font:13px/1.5 Consolas,monospace}
 #jobLog{min-height:110px}
 .job-logbox .job-row{margin-bottom:8px}
+#studyDetails .job-body p,#studyDetails .study-results{margin-top:10px}
+#studyDetails select{max-width:100%}
+.study-values table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}
+.study-values caption,.study-results ul{font-size:13px;color:var(--muted);text-align:left;margin:12px 0}
+.study-results ul{padding-left:18px}
+.study-values th,.study-values td{padding:8px 4px;border-bottom:1px solid var(--line)}
+.study-values th:first-child,.study-values td[colspan]{text-align:left}
+.study-values tbody+tbody{background:#edf9f6;color:#09665c}
+@media(max-width:560px){.study-values table{font-size:12px}.study-values th,.study-values td{padding:7px 2px}}
 @media(max-width:1150px){.job-fields{grid-template-columns:1fr 1fr}}
 @media(max-width:860px){
   .job-layout{grid-template-columns:minmax(0,1fr)}

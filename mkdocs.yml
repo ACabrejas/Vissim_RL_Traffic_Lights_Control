@@ -44,6 +44,7 @@ nav:
   - Designing and running studies:
       - Experimental design: docs/design.md
       - Investigating a recorded decision: docs/research.md
+      - Working with an external AI agent: docs/study.md
       - Training and evaluation: docs/experiments-runner.md
       - Recording and recovery: docs/runner-reference.md
       - Reading the report: docs/reports.md
@@ -59,6 +60,7 @@ nav:
       - Parallel experiments: docs/sweeps.md
       - Remote training: docs/cloud.md
       - Google Cloud Batch and Slurm: docs/deployment.md
+      - Reviewing cloud spending: docs/cloud-budget.md
   - Other simulators:
       - Vissim COM: docs/vissim.md
       - UXsim replay: docs/uxsim.md

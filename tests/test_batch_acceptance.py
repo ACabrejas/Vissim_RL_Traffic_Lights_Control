@@ -15,6 +15,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from junctionrl.deployment import budget
 from junctionrl.gui.app import Handler, initialize, main
 
 pytest.importorskip("yaml")
@@ -180,7 +181,16 @@ def ids(receipt):
 
 
 def approval(receipt):
-    return dict(**ids(receipt), approved_sha256=receipt["review_sha256"])
+    return dict(**ids(receipt), approved_sha256=receipt["budget"]["approval"])
+
+
+def quoted(client, receipt):
+    workspace = client.server.batch_root.parent
+    if not budget.read(workspace)["enabled"]:
+        budget.configure(workspace, enabled=True, currency="EUR", limit="100")
+    budget.quote(workspace, review_sha256=receipt["review_sha256"], currency="EUR",
+                 amount="1.25", assumptions="Simulated gross cost for this attempt.")
+    return client.batch("current", jobId=ids(receipt)["jobId"])
 
 
 def prepare(client):
@@ -219,7 +229,7 @@ def test_live_rejects_stale_modes_before_dispatch(tmp_path, monkeypatch):
     monkeypatch.setattr(subprocess, "run", transport)
     header = "X-JunctionRL-Batch-Session"
     with session(tmp_path, None) as preview:
-        receipt = prepare(preview)
+        receipt = quoted(preview, prepare(preview))
         assert "session" not in preview.request("/batch-capabilities")
     with session(tmp_path, transport) as simulated:
         assert prepare(simulated) == receipt
@@ -301,7 +311,7 @@ def test_preview_and_reopen(tmp_path):
         capabilities = api.request("/batch-capabilities")
         assert capabilities == dict(enabled=True, live=False, simulated=False)
         assert capabilities["simulated"] is False
-        receipt = prepare(api)
+        receipt = quoted(api, prepare(api))
         assert receipt["state"] == "PREPARED" and receipt["local_verified"] is False
         review = receipt["review"]
         plan = json.loads(review["files"]["plan.json"])
@@ -320,6 +330,47 @@ def test_preview_and_reopen(tmp_path):
         assert [ids(r) for r in api.batch("list")["jobs"]] == [ids(receipt)]
         assert [ids(r) for r in api.batch("history", **job)["attempts"]] == [ids(receipt)]
     assert transport.calls == []
+
+
+def test_spending_toggle_reconnect_and_cancel(tmp_path):
+    transport = Transport()
+    with session(tmp_path, None, enabled=False) as normal:
+        settings = normal.request("/budget/read", {})
+        assert settings["enabled"] is False
+        normal.request("/budget/save", dict(enabled=False, currency="EUR", limit="100",
+                                           revision=settings["revision"]),
+                       **{"X-JunctionRL-Settings-Session": settings["session"]})
+    with session(tmp_path, transport) as api:
+        initial = prepare(api)
+        assert initial["budget"]["enabled"] is False
+        assert initial["budget"]["limit"] == "100"
+        api.batch("quote", **ids(initial), review_sha256=initial["review_sha256"],
+                  currency="EUR", amount="1.25", assumptions="Gross cost before credits.")
+        api.reject("submit", **ids(initial), approved_sha256=initial["review_sha256"])
+        budget.configure(tmp_path, enabled=True, currency="EUR", limit="100")
+        reviewed = prepare(api)
+        assert reviewed["budget"]["allowed"]
+        assert transport.calls == []
+
+    with session(tmp_path, transport) as api:
+        assert prepare(api) == reviewed
+        budget.configure(tmp_path, enabled=False, currency="EUR", limit="100")
+        api.reject("submit", **approval(reviewed))
+
+    with session(tmp_path, transport) as api:
+        assert prepare(api)["budget"]["enabled"] is False
+        budget.configure(tmp_path, enabled=True, currency="EUR", limit="100")
+        api.reject("submit", **approval(reviewed))
+        assert transport.calls == []
+        current = prepare(api)
+        assert current["budget"]["approval"] != reviewed["budget"]["approval"]
+        assert api.batch("submit", **approval(current))["state"] == "RUNNING"
+        budget.configure(tmp_path, enabled=False, currency="EUR", limit="100")
+        assert api.batch("cancel", **ids(current))["state"] == "CANCELLED"
+        api.reject("retry", **ids(current))
+        history = api.batch("history", jobId=ids(current)["jobId"])["attempts"]
+        assert [item["state"] for item in history] == ["CANCELLED"]
+        assert transport.calls == ["stage", "submit", "describe", "cancel", "describe"]
 
 
 def test_reject_invalid_reviews(tmp_path):
@@ -345,7 +396,7 @@ def test_reject_invalid_reviews(tmp_path):
 def test_cancel_retry_and_stale_requests(tmp_path):
     transport = Transport()
     with session(tmp_path, transport) as api:
-        first = prepare(api)
+        first = quoted(api, prepare(api))
         old = ids(first)
         api.reject("submit", **old, approved_sha256="0" * 64)
         api.reject("submit", **old)
@@ -357,12 +408,12 @@ def test_cancel_retry_and_stale_requests(tmp_path):
         assert transport.calls == ["stage", "submit", "describe"]
         assert api.batch("cancel", **old)["state"] == "CANCELLED"
         calls = transport.calls.copy()
-        second = api.batch("retry", **old)
+        second = quoted(api, api.batch("retry", **old))
         assert second["state"] == "PREPARED"
         assert ids(second)["jobId"] == old["jobId"]
         assert ids(second)["attemptId"] != old["attemptId"]
-        api.reject("submit", **ids(second), approved_sha256=first["review_sha256"])
-        api.reject("submit", **old, approved_sha256=second["review_sha256"])
+        api.reject("submit", **ids(second), approved_sha256=first["budget"]["approval"])
+        api.reject("submit", **old, approved_sha256=second["budget"]["approval"])
         for action in ("refresh", "cancel", "retry", "open"):
             api.reject(action, **old)
         api.reject("retrieve", **old, archive=ARCHIVE)
@@ -376,7 +427,7 @@ def test_uncertain_submission(tmp_path):
     transport = Transport()
     transport.fail = "submit"
     with session(tmp_path, transport) as api:
-        first = prepare(api)
+        first = quoted(api, prepare(api))
         api.reject("submit", **approval(first))
     with session(tmp_path, transport) as api:
         assert api.batch("list")["jobs"][0]["state"] == "SUBMISSION_UNKNOWN"
@@ -395,7 +446,7 @@ def test_retrieve_and_verify(tmp_path):
         for config in configs:
             del config["training"]["recording"]
         study = definition(configs, doc["packageVersion"])
-        first = api.batch("prepare", definition=study, variant=2, target=TARGET)
+        first = quoted(api, api.batch("prepare", definition=study, variant=2, target=TARGET))
         key = ids(first)
         api.batch("submit", **approval(first))
         api.reject("retrieve", **key, archive=ARCHIVE)
@@ -435,7 +486,7 @@ def test_retrieve_and_verify(tmp_path):
 def test_reopen_without_transport(tmp_path):
     transport = Transport()
     with session(tmp_path, transport) as api:
-        first = prepare(api)
+        first = quoted(api, prepare(api))
         key = ids(first)
         api.batch("submit", **approval(first))
     with session(tmp_path, None) as api:

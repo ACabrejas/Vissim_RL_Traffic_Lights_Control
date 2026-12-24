@@ -24,7 +24,7 @@ ASSETS.update({"visual.css": "text/css", "designer.css": "text/css"})
 
 
 ASSETS["workbench.html"] = "text/html"
-for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch", "research", "review"):
+for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch", "research", "review", "settings"):
     ASSETS[module + ".js"] = "text/javascript"
     ASSETS[module + ".css"] = "text/css"
 
@@ -49,6 +49,7 @@ def initialize(server, roots, workspace, *, batch_preview=False, batch_live=Fals
     server.notebook = workspace / "notebook"
     server.jobs_root = workspace / "jobs"
     server.batch_root = workspace / "batch"
+    server.settings_session = token_urlsafe(32)
     server.batch_enabled = batch_preview or batch_live
     server.batch_live = batch_live
     server.batch_session = token_urlsafe(32) if batch_live else None
@@ -106,6 +107,19 @@ def _batch_action(server, action, data):
 
     if not isinstance(data, dict):
         raise ValueError("Expected a Batch request object.")
+    if action == "quote":
+        from ..deployment import budget
+
+        if set(data) != {"jobId", "attemptId", "review_sha256", "currency", "amount", "assumptions"}:
+            raise ValueError("Check the estimate and its reviewed attempt.")
+        key = {"jobId": data["jobId"]}
+        current = dispatch(server, "current", key)
+        if (current["state"] != "PREPARED" or current["review"]["attempt"] != data["attemptId"]
+                or current["review_sha256"] != data["review_sha256"]):
+            raise Conflict("The attempt changed. Reopen its review.")
+        budget.quote(server.batch_root.parent, review_sha256=current["review_sha256"],
+                     currency=data["currency"], amount=data["amount"], assumptions=data["assumptions"])
+        return dispatch(server, "current", key)
     if action != "open":
         return dispatch(server, action, data)
     if set(data) != {"jobId", "attemptId"}:
@@ -122,6 +136,26 @@ def _batch_action(server, action, data):
         raise ValueError("Unexpected Batch result location.")
     folder = import_evidence(archive, receipt, destination)
     return _add_results(server, [folder], 1)
+
+
+def _settings(server, path, data, session):
+    from ..deployment import budget
+
+    workspace = server.batch_root.parent
+    if path == "/budget/read" and data == {}:
+        return dict(budget.read(workspace), session=server.settings_session)
+    if path != "/budget/save" or not isinstance(data, dict) or set(data) != {
+            "enabled", "limit", "currency", "revision"}:
+        raise ValueError("Check the workspace spending settings.")
+    if session != [server.settings_session]:
+        raise Conflict("Workspace session changed. Reopen Settings.")
+    with server.guard:
+        previous = budget.read(workspace)
+        if data["revision"] != previous["revision"]:
+            raise Conflict("Settings changed elsewhere. Reload before editing.")
+        saved = budget.configure(workspace, enabled=data["enabled"], currency=data["currency"],
+                                 limit=data["limit"], expected_revision=data["revision"])
+    return dict(saved, session=server.settings_session)
 
 
 def _research(server, action, data):
@@ -188,6 +222,22 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BYTES:
                 return self.reply({"error": "Request exceeds the local editor limit."}, 413)
             data = json.loads(self.rfile.read(size))
+            if self.path in ("/budget/read", "/budget/save"):
+                session = self.headers.get_all("X-JunctionRL-Settings-Session", [])
+                return self.reply(_settings(self.server, self.path, data, session))
+            if self.path == "/study/inspect":
+                from .. import study
+
+                if not isinstance(data, dict) or set(data) != {"jobId"}:
+                    raise ValueError("Select a local study job.")
+                workspace = self.server.jobs_root.parent
+                plan = study.plan(workspace, data["jobId"])
+                try:
+                    evidence = study.results(workspace, data["jobId"])
+                except (OSError, ValueError):
+                    return self.reply(dict(plan=plan, results=None,
+                                           error="Verified results unavailable. Check job status and artifacts."))
+                return self.reply(dict(plan=plan, results=evidence))
             if self.path.startswith("/research/"):
                 return self.reply(_research(self.server, self.path[len("/research/"):], data))
             if self.path.startswith("/batch/"):
@@ -218,6 +268,8 @@ class Handler(BaseHTTPRequestHandler):
                 from . import runner
                 if self.path == "/results":
                     return self.reply(results(self.server, data["jobId"]))
+                if self.path == "/recover" and "studyId" in runner.status(self.server.jobs_root, data["jobId"]):
+                    raise ValueError("Recover this external study using study recover and the approved study ID.")
                 op = runner.cancel if self.path == "/cancel" else runner.recover
                 return self.reply(op(self.server.jobs_root, data["jobId"], data["attemptId"]))
             if self.path == "/validate":

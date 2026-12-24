@@ -1,4 +1,4 @@
-"""Ask the local comparison agent for a proposal and one clarification.
+"""Use the offline comparison helper to propose and clarify a comparison.
 
 Run with Python from the JunctionRL source tree after installing the package.
 Optionally supply a trusted run folder recorded for policy seed 11, episode 1.

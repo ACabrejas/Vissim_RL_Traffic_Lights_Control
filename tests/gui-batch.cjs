@@ -11,6 +11,13 @@ const origin = 'http://127.0.0.1:43210';
 const jobId = 'b'.repeat(32);
 const attemptId = 'jr-' + 'a'.repeat(32);
 const approval = 'c'.repeat(64);
+const digest = '5'.repeat(64);
+const budget = {enabled:true, revision:2, currency:'EUR', limit:'5', committed:'3.75',
+  remaining:'1.25', estimated:'1.25', assumptions:'900 seconds plus storage',
+  allowed:true, approval, reason:null};
+const unknown = {...budget, estimated:null, assumptions:null, approval:null, allowed:false,
+  reason:'A gross estimate in the billing currency is required.'};
+const disabled = {...budget, enabled:false, allowed:false, approval:null, reason:'Cloud spending is off.'};
 const archive = 'artifacts-' + 'd'.repeat(32) + '.tar.gz';
 const config = {
   algorithm: {name: 'ppo', device: 'cpu'},
@@ -45,7 +52,9 @@ const target = {
   service_account: review.job.allocationPolicy.serviceAccount.email
 };
 
-const shell = `<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/batch.css">
+const styles = ['style','workbench','jobs','batch'].map(name => '/' + name + '.css');
+const shell = `<!doctype html><meta charset="utf-8">
+  ${styles.map(url => '<link rel="stylesheet" href="'+url+'">').join('')}
   <div id="toolbar"><button id="anchor">Local</button></div><script>
   window.esc = value => {
     const node = document.createElement('span');
@@ -71,7 +80,7 @@ test('Batch history and explicit actions stay behind the capability gate', async
   const errors = [], calls = [];
   page.on('pageerror', e => errors.push(e.message));
   let capabilities, currentOverride, modeAfterRead, checked = false;
-  const receipt = {review, review_sha256: approval, state: 'PREPARED', local_verified: false,
+  const receipt = {review, review_sha256: digest, budget, state: 'PREPARED', local_verified: false,
                    updated: '2026-01-01T00:00:00Z'};
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
@@ -81,7 +90,7 @@ test('Batch history and explicit actions stay behind the capability gate', async
     if (url.origin === origin) {
       const p = url.pathname;
       if (p === '/') return route.fulfill({contentType: 'text/html', body: shell});
-      if (['/batch.js', '/batch.css'].includes(p)) return route.fulfill({path: path.join(gui,p)});
+      if (p === '/batch.js' || styles.includes(p)) return route.fulfill({path: path.join(gui,p)});
       if (p === '/batch-capabilities' && req.method() === 'GET') {
         checked = true;
         return route.fulfill({json: capabilities});
@@ -94,6 +103,9 @@ test('Batch history and explicit actions stay behind the capability gate', async
         const send = body => route.fulfill({json: {...body, live: capabilities.live}});
         switch (action) {
           case 'prepare': return send(receipt);
+          case 'quote':
+            receipt.budget = {...receipt.budget, estimated:data.amount, assumptions:data.assumptions};
+            return send(receipt);
           case 'list': return send({jobs: [receipt]});
           case 'current': {
             const reply = send(currentOverride ?? receipt);
@@ -106,7 +118,7 @@ test('Batch history and explicit actions stay behind the capability gate', async
           case 'cancel': receipt.state = 'CANCEL_REQUESTED'; return send(receipt);
           case 'open': return send({indices:[0]});
           case 'retry':
-            return send({...receipt, state:'PREPARED', review_sha256:'9'.repeat(64),
+            return send({...receipt, budget:unknown, state:'PREPARED', review_sha256:'9'.repeat(64),
                          review:{...review, predecessor:attemptId, attempt:'jr-' + '8'.repeat(32)}});
           case 'retrieve':
             Object.assign(receipt, {local_verified: true, archive, archive_sha256: 'f'.repeat(64)});
@@ -121,7 +133,7 @@ test('Batch history and explicit actions stay behind the capability gate', async
   const button = id => page.locator('#batch' + id);
   const click = id => button(id).click();
   const blocked = async id => !await button(id).isVisible() || !await button(id).isEnabled();
-  const actions = () => calls.filter(([a]) => !['list', 'current', 'history', 'prepare'].includes(a));
+  const actions = () => calls.filter(([a]) => !['list', 'current', 'history', 'prepare','quote'].includes(a));
   async function reopen() {
     await page.goto(origin);
     await click('History');
@@ -154,6 +166,60 @@ test('Batch history and explicit actions stay behind the capability gate', async
   }
   assert.deepEqual(actions(), []);
   receipt.state = 'PREPARED';
+  // A local estimate is permitted even with both spending and transport off.
+  receipt.budget = {...unknown, enabled:false};
+  await page.setViewportSize({width:375,height:812});
+  await reopen();
+  await click('Estimate');
+  const fits = () => page.locator('#batchDialog .job-body').evaluate(el => el.scrollWidth <= el.clientWidth);
+  assert.ok(await fits());
+  const assumptions = '900 s <img src=x> & storage';
+  await button('Assumptions').fill(assumptions);
+  for (const amount of ['0','-1','0.0000001','1e2']) {
+    await button('Amount').fill(amount);
+    await click('SaveEstimate');
+    assert.ok(await button('Amount').evaluate(input => !input.validity.valid));
+  }
+  await button('Amount').fill('1.25');
+  await click('SaveEstimate');
+  await button('Estimate').waitFor();
+  assert.deepEqual(calls.filter(([a]) => a === 'quote'), [['quote', {...ids, review_sha256:digest,
+    currency:'EUR', amount:'1.25', assumptions}]]);
+  const panel = page.locator('.batchBudget');
+  assert.ok((await panel.innerText()).includes(assumptions));
+  assert.equal(await panel.locator('img').count(),0);
+  assert.ok(await fits());
+  await page.setViewportSize({width:1280,height:820});
+  assert.ok(await blocked('Submit'));
+  capabilities = live;
+  for (const [view,reason] of [
+    [undefined,'Spending details unavailable'],[unknown,unknown.reason],[disabled,'Cloud spending · Off'],
+    [{...disabled,committed:null,remaining:null,reason:'Ledger unavailable'},'Ledger unavailable'],
+    [{...budget,approval:null},'Submission blocked'],
+    [{...budget,remaining:null},'Unknown'],
+    [{...budget,allowed:false,approval:null,estimated:'1.250001',reason:'Over allowance'},'Over allowance']
+  ]) {
+    receipt.budget = view;
+    await reopen();
+    await page.locator('.batchState').waitFor();
+    assert.ok((await button('Page').innerText()).includes(reason));
+    assert.ok(await blocked('Submit'));
+  }
+  receipt.budget = disabled;
+  receipt.state = 'FAILED';
+  await reopen();
+  await page.locator('.batchState').waitFor();
+  assert.ok(await blocked('Retry'));
+  receipt.state = 'RUNNING';
+  await reopen();
+  await button('Refresh').waitFor();
+  assert.ok(await button('Cancel').isEnabled());
+  receipt.state = 'PREPARED';
+  receipt.budget = {...budget,estimated:'1.249999'};
+  await reopen();
+  await button('Submit').waitFor();
+  assert.deepEqual(actions(), []);
+  receipt.budget = budget;
   capabilities = {enabled:true, live:false, simulated:true};
   await page.goto(origin);
   await click('Review');
@@ -231,7 +297,10 @@ test('Batch history and explicit actions stay behind the capability gate', async
   await button('Confirm').waitFor();
   assert.equal(actions().length, 5);
   await click('Confirm');
-  await button('Submit').waitFor();
+  await button('Estimate').waitFor();
+  assert.ok(await blocked('Submit'));
+  assert.match(await panel.innerText(), /EUR 3\.75/);
+  assert.match(await panel.innerText(), /Unknown/);
   assert.deepEqual(actions().at(-1), ['retry', ids]);
   assert.equal(actions().length, 6);
   const successor = await button('Page').textContent();
@@ -241,10 +310,12 @@ test('Batch history and explicit actions stay behind the capability gate', async
   // Exercise the live UI entirely against Playwright interception. No server,
   // provider, account, credentials or external network is involved.
   for (const [id, state] of [['Submit','PREPARED'], ['Cancel','RUNNING']]) {
+    receipt.budget = id === 'Cancel' ? disabled : budget;
     const action = id.toLowerCase();
     const initial = actions().length;
     for (const branch of ['mode changed','session changed','mode changed after read','session changed after read',
-                          'digest changed','attempt changed','resources changed','approved']) {
+                          'digest changed','attempt changed','resources changed',
+                          ...(id === 'Submit' ? ['off','reconfigured','requote'] : []),'approved']) {
       receipt.state = state;
       capabilities = live;
       await reopen();
@@ -255,6 +326,11 @@ test('Batch history and explicit actions stay behind the capability gate', async
       const text = await button('Dialog').innerText();
       assert.ok(!text.includes(live.session));
       assert.match(text, /cost|charg|spend/i);
+      if (id === 'Submit') {
+        for (const value of ['EUR 1.25','EUR 3.75','Remaining of EUR 5',budget.assumptions]) {
+          assert.ok(text.includes(value),value);
+        }
+      }
       for (const value of ['e2-standard-2','3072','900s',attemptId, ...Object.values(target)]) {
         assert.ok(text.includes(value), 'Missing review detail ' + value);
       }
@@ -286,6 +362,9 @@ test('Batch history and explicit actions stay behind the capability gate', async
         currentOverride = changed;
       }
       if (branch === 'digest changed') currentOverride = {...receipt, review_sha256:'0'.repeat(64)};
+      if (branch === 'off') currentOverride = {...receipt,budget:disabled};
+      if (branch === 'reconfigured') currentOverride = {...receipt,budget:{...budget,revision:4}};
+      if (branch === 'requote') currentOverride = {...receipt,budget:{...budget,approval:'2'.repeat(64)}};
       if (branch === 'attempt changed') currentOverride = {...receipt, review:{...review, attempt:'jr-' + '0'.repeat(32)}};
       const start = calls.length;
       await click('Confirm');

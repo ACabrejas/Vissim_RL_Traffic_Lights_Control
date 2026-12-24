@@ -1,6 +1,8 @@
 # Export a CPU job for Google Batch or Slurm
 
-Start with one small experiment that works locally. Export and preview are local operations. Neither needs a cloud account, upload, scheduler client or simulator process. **Live Google Batch controls are experimental.** Choose one submission route per job. The Workbench, Python operator and manual commands can each start a separate billable job.
+Start with a small experiment that works locally. You can export a bundle and inspect a proposed job without a simulator, cloud account or scheduler client. The examples below stop at local review. Leave **Settings → Cloud → Allow cloud spending** off.
+
+**Live Google Batch execution is experimental.** In a new workspace, spending is off and the limit is zero. The Workbench, study CLI and Python operator use the same [workspace spending controls](cloud-budget.md). An exported file carries no approval. Direct provider commands and cluster submissions run outside these controls.
 
 ## Prepare a bundle
 
@@ -51,17 +53,17 @@ JSON sweeps use the core sweep planner, including its count-based seed allocatio
 - Inspect `plan.json` for the package version, required extra, worker count, input digest and resolved settings. Confirm the expected tasks and resources. Keep `run.sh`, `plan.json` and the selected `config.yaml` or `sweep.json` together with unchanged UTF-8 bytes and LF endings. Regenerate the bundle for scientific changes.
 - Review scripts before execution. Their SHA-256 checks detect accidental changes to the plan and input. They cannot authenticate a script from another person. Use trusted inputs and pinned software. Keep passwords, keys and tokens out of all bundle files.
 - The worker checks package version, resolved settings, seeds and a fresh output path before it starts. The recipes require CPU settings. The exporter cannot verify scheduler policy, memory sufficiency, model convergence, dependencies, or all simulator-specific settings. Linux sweeps use headless TraCI. These recipes do not provide Windows-only replay or counterfactual generation.
-- The templates request a 15-minute Batch task timeout or a 15-minute Slurm allocation. Allow for staging and final copies. Provisioning, teardown and retained storage can extend beyond the Batch timeout. If extra spending is prohibited and credit coverage is uncertain, stop at local preview.
+- The templates request a 15-minute Batch task timeout or a 15-minute Slurm allocation. Allow for staging and final copies. Provisioning, teardown and retained storage can extend beyond the Batch timeout. If spending is prohibited, stop at local preview.
 
 ## Google Cloud Batch
 
 ### What has been tested
 
-A Windows operator using the Python interface ran the single collection example below on Google Batch in London. The development build at `856dc61` collected four transitions in 12 simulated seconds. After reconnecting, the operator downloaded the results and verified the input files, attempt identifier and dataset. This exercise tested one successful submission. Browser submission, cancellation and recovery were checked with simulated provider responses. Allow time for VM startup and shutdown when estimating the cost of even a short simulation.
+The current release uses simulated provider responses to check the spending controls and submission workflow. An earlier Windows build (`856dc61`) ran one live collection in London. It collected four transitions in 12 simulated seconds and verified the downloaded archive after reconnecting. That exercise covered one successful Python submission. Browser submission, cancellation and recovery have only been exercised with simulated responses.
 
 ### Choose the operating mode
 
-Ordinary Workbench sessions keep Batch controls off. ZIP export remains available. For a local review, start the Workbench with the GUI extra installed and a trusted private workspace.
+The ordinary Workbench lets you inspect the workspace spending settings and export ZIP files. To review one job offline, install the GUI extra and start a preview session in a trusted private workspace.
 
 ```sh
 junctionrl-gui --workspace my-study --batch-preview
@@ -69,15 +71,15 @@ junctionrl-gui --workspace my-study --batch-preview
 
 Choose **Review Batch** for one CPU training variant, then **Prepare review**. Check the ordered seeds, worker identity, image digest, resource request and reviewed files. The journal stays under the workspace's `batch` directory. Preview cannot contact Batch or check permissions, prices or credit balances. For the single 12-second **collection** example, use the [Python operator](#track-a-single-batch-job-from-python). The GUI training variant is a different workload and needs its own approval.
 
-Only an authorised operator should start a live session. Complete the access and cost checks below first. Use a trusted machine and keep the loopback server private. Local processes may be able to access it.
+For the offline exercise, stop here. The remaining operator instructions apply to separately authorised deployments.
 
-```sh
-junctionrl-gui --workspace my-study --batch-live
-```
+### Approve a live attempt
 
-These flags are mutually exclusive. `--batch-live` enables provider commands for this session using the server's active Google Cloud CLI identity. Starting the Workbench, preparing a review and opening history do not submit or poll. This switch applies only to the Workbench. Python and manual commands have independent access to the provider.
+Check the project, access and costs described below. Use a trusted machine and keep the loopback server private. An authorised operator can start the Workbench with `junctionrl-gui --workspace my-study --batch-live`. This session uses the active Google Cloud CLI account on the server. The flag permits provider commands for this session. It leaves the workspace spending choice unchanged. A session started with `--batch-preview` always stays offline.
 
-Follow the [Workbench confirmation and recovery steps](gui.md#7-use-google-batch-with-explicit-approval). Verify **LIVE**, the exact attempt ID, review SHA-256 and spending approval before submission. The Workbench enforces no financial cap. Closing it leaves the remote job running. Reopen **Batch history** in the same workspace and explicitly refresh the original attempt after a disconnect. Never resubmit to resolve an uncertain status.
+Follow the [Workbench approval steps](gui.md#7-use-google-batch-with-explicit-approval). Check the exact target, attempt ID, gross estimate before credits, assumptions and remaining allowance. Only the operator can enable spending and set a positive limit. Every attempt, including a retry, requires separate confirmation. Changing the settings invalidates pending approvals. The operator checks the allowance before staging files and checks permission again before requesting the job.
+
+Turning spending off blocks new submissions. It leaves existing jobs, stored files and charges in place. To stop a job, use the cancellation control and check the scheduler response. After a disconnect, reopen **Batch history** in the same workspace and explicitly refresh the original attempt. Never resubmit to resolve an uncertain status.
 
 After `SUCCEEDED`, find the exact `artifacts-<32 lowercase hex digits>.tar.gz` basename in that attempt's logs. The suffix is independent of the job ID. **Retrieve and verify** transfers the archive to the server workspace and can incur charges. **Import evidence** is a separate trust decision for training results. It leaves models unopened. Check collection sweeps directly using the [cleanup checklist](#clean-up-one-attempt).
 
@@ -85,17 +87,7 @@ After `SUCCEEDED`, find the exact `artifacts-<32 lowercase hex digits>.tar.gz` b
 
 For a real deployment, install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and open a fresh terminal. On Windows, ensure `gcloud.cmd` is on PATH. Keep account credentials out of forms, bundles and journals.
 
-On your own workstation, run the following commands. Replace `PROJECT_ID` with the project that will own the job. If your organisation manages sign-in, use its instructions in place of `gcloud auth login`.
-
-```sh
-gcloud version
-gcloud auth login
-gcloud auth list --filter=status:ACTIVE
-gcloud billing projects describe PROJECT_ID --format="value(billingEnabled)"
-gcloud services list --enabled --project=PROJECT_ID
-```
-
-Check the account shown after browser sign-in. An account can see a project even when billing is disabled. If the billing check returns `False` or you lack permission to check it, stop here and ask the project administrator. A `True` result only confirms the billing link. Check the remaining credits, expiry and eligible services separately before approving any expense.
+Check the active identity with `gcloud auth list --filter=status:ACTIVE`. Follow your site's sign-in procedure if needed. Confirm billing and enabled services with the project administrator. A billing link alone gives no information about the remaining credits, expiry or eligible services.
 
 ### Prepare the project and worker
 
@@ -103,74 +95,56 @@ Use an authorised project with billing, Batch, Compute Engine and Logging enable
 
 Use a dedicated VM service account. Grant Batch Agent Reporter and Logs Writer on the project, object read and write permissions scoped to the staging bucket, and Artifact Registry Reader for a private image. The operator needs job creation, permission to act as that account, and access for staging and retrieval. Check [Batch prerequisites](https://docs.cloud.google.com/batch/docs/get-started) and [storage mounts](https://docs.cloud.google.com/batch/docs/create-run-job-storage) against local policy.
 
-### Manual submission alternative
-
-Skip this section if using the Workbench or Python operator. These **manual operations can incur charges** and bypass the journal, transfer preflight and archive verification. Set shell variables to approved values. Use a fresh job ID starting with a letter, using lowercase letters, digits and hyphens. Use the bare bucket name and a registry image pinned by digest. Authenticate through the site's normal Google Cloud CLI process. In the extracted directory edit only `job.json`.
-
-| Placeholder | Replace with |
-| --- | --- |
-| `__IMAGE__` | Full image URI ending in `@sha256:` and the digest |
-| `__BUCKET__` | Value of `BUCKET`, without a scheme or path |
-| `__RUN_ID__` | Value of `JOB`, unique to this attempt |
-| `__SERVICE_ACCOUNT__` | Dedicated VM account email |
-
-One standard E2 VM provides 2, 4 or 8 vCPUs. The task requests one CPU and 3 GiB per worker. Automatic task retries are disabled. Check the single task's `maxRunDuration` before use. Review discounts and quota separately.
-
-```sh
-set -eu
-: "${PROJECT:?}" "${REGION:?}" "${BUCKET:?}" "${JOB:?}"
-INPUT=$(python -c 'import json; print(json.load(open("plan.json"))["input"])')
-PREFIX="gs://$BUCKET/runs/$JOB"
-gcloud storage cp --if-generation-match=0 run.sh plan.json "$INPUT" "$PREFIX/" --project="$PROJECT"
-gcloud batch jobs submit "$JOB" --location="$REGION" --project="$PROJECT" --config=job.json
-gcloud batch jobs describe "$JOB" --location="$REGION" --project="$PROJECT"
-```
-
-Record the project, region and job ID. The task stages the inputs on local disk so locks and atomic writes stay off the bucket mount. The job definition pins the SHA-256 of the reviewed script. Before invoking the shell the worker checks the scratch copy of `run.sh`. That script in turn checks the plan and its input. Keep the reviewed `job.json` under operator control. The worker writes the job ID to `attempt-id.txt` and prints the archive destination in Cloud Logging. After the job finishes, list objects and retrieve the exact archive named in that attempt's log. Set `ARCHIVE` to its basename.
-
-```sh
-gcloud storage ls "$PREFIX/" --project="$PROJECT"
-gcloud storage cp "$PREFIX/${ARCHIVE:?}" . --project="$PROJECT"
-tar -tzf "$ARCHIVE"
-```
-
-Check the transfer, inspect member paths and extract trusted archives into a fresh directory. Look for `run.log`, `exit-code.txt`, the staged inputs and any `results/` tree. The wrapper attempts to archive failed runs too. Status 74 after successful execution indicates publication failure. VM loss, cancellation or timeout can destroy scratch data before upload. Size scratch for both the output and its archive. Retained objects, registry images, logs and transfers may incur charges after compute stops.
+The template requests a standard E2 VM with 2, 4 or 8 vCPUs and allocates one CPU and 3 GiB per worker. Automatic task retries are disabled. Check the single task's `maxRunDuration` and allow for startup, teardown and storage. Cancellation, timeout or VM loss can destroy scratch data before upload.
 
 ### Track a single Batch job from Python
 
 The experimental Python operator stages files, submits a job and tracks an attempt in a local journal. It does not provision the project, approve spending, continuously monitor the job or remove cloud resources.
 
-The following example prepares a small, synthetic collection job on your computer. Set the five environment variables to the proposed target names. Use a dedicated service account and a digest-pinned Artifact Registry image. Preparing the job requires no credentials or network access. It writes a local SQLite journal, so choose a private directory on a durable local disk.
+This offline example prepares a single synthetic collection in a new local workspace. The names and image digest are fictional. No credentials are needed. The journal records the attempt and the budget view explains why submission is blocked.
 
 ```python
 import json
-import os
+from pathlib import Path
 from junctionrl.deployment.operator import BatchOperator
 
-operator = BatchOperator("trial.sqlite")
+workspace = Path("batch-lesson")
+workspace.mkdir()
+operator = BatchOperator(workspace / "trial.sqlite", workspace=workspace)
+
 study = {"root": "local", "seed": 1234, "tasks": [
     {"id": "check", "kind": "collect", "settings": {
         "scenario": "protected_cross", "duration": 12, "episodes": 1
     }}
 ]}
 receipt = operator.prepare(
-    study, project=os.environ["PROJECT"], region=os.environ["REGION"],
-    bucket=os.environ["BUCKET"], image=os.environ["IMAGE"],
-    service_account=os.environ["SERVICE_ACCOUNT"]
+    study, project="example-study", region="europe-west2",
+    bucket="example-study-results",
+    image="europe-west2-docker.pkg.dev/example-study/cpu/junctionrl@sha256:" + "a" * 64,
+    service_account="worker@example-study.iam.gserviceaccount.com"
 )
 print(json.dumps(receipt, indent=2))
+print(operator.budget())
 ```
 
-Review the exact files, package version, image, region, service account, worker limits, storage location and maximum duration in the receipt. The review digest covers these inputs and the new attempt ID. For an explicit training variant you may also supply the study's `definition_id` and its one-based `variant` together. The receipt keeps that reference alongside the actual exported configuration and its own digest. The operator trusts the caller to associate the correct variant.
+Check the package version, files, target, worker limits and maximum duration. In the fresh workspace, `operator.budget()` reports `enabled=False`, `allowed=False` and `approval=None`. Stop here for the tutorial. Reopen the existing journal to inspect it again.
 
-**The operations below can incur charges.** Obtain separate authorisation for the particular digest and cost envelope. The digest detects changes, while your site's permissions and approval process establish who may run the job. Only then use `operator.submit(approved_sha256)` with the digest copied from the approved record. This invokes the installed `gcloud` client with the operator's active account. The client needs permission to stage objects and [submit](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/submit), [describe](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/describe) and [cancel](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/cancel) the selected job.
+### Use the Python operator for an authorised deployment
+
+Use the same workspace for every variant and keep a separate journal for each logical job. If you omit `workspace`, the journal's parent directory holds the spending ledger. For a multi-variant training study, supply the shared `definition_id` and one-based `variant` to `prepare`. The operator trusts you to match each configuration to its definition. Without that reference, the ledger groups commitments by job ID, including its retries. Use the study interface when you want JunctionRL to select the variant from a validated definition.
+
+1. Follow the [operator's spending controls](cloud-budget.md) to record the gross estimate and assumptions against `receipt["review_sha256"]`. This digest identifies the exact target, files and attempt.
+2. Read `allowance = operator.budget()`. If `allowed` is false, inspect `reason`. Otherwise show the operator the review and the full allowance, including prior commitments. The approval digest is `allowance["approval"]`. It also covers the estimate and current settings.
+3. After explicit approval of that exact attempt, pass the saved approval digest to `operator.submit(approved_sha256=approved_digest)`. This action can incur charges. The review digest alone is insufficient. If approval has expired, present the current review and allowance again.
+
+### Reconnect and recover
 
 | Question | Operator action |
 | --- | --- |
-| What happened before I closed Python? | Reopen `BatchOperator("trial.sqlite")` and call `current()` for the last stored state and UTC timestamp. Use `history()` to inspect prior attempts. Both read local records only. |
+| What happened before I closed Python? | Reopen `BatchOperator(workspace / "trial.sqlite", workspace=workspace)` and call `current()` for the last stored state and UTC timestamp. Use `history()` to inspect prior attempts. Both read local records only. |
 | Did a timed-out submission start? | Call `refresh()` to query the recorded project, region and attempt. A failed query leaves the last observation unchanged. If `SUBMISSION_UNKNOWN` persists, reconcile with the operator of the project before taking any other action. |
 | Can I stop the current task? | Check the latest state and call `cancel(attempt)` with the reviewed attempt ID. Poll until the scheduler confirms the outcome. Cancellation may destroy checkpoints on scratch storage. |
-| Can I repeat an interrupted job? | After a confirmed failure, cancellation or interrupted staging upload, `retry(attempt)` prepares a successor. It needs a fresh review and starts from the beginning. For checkpoint recovery use the downloaded training directory as described below. |
+| Can I repeat an interrupted job? | After failure, cancellation or interrupted staging, `retry(attempt)` prepares a successor if spending is enabled, the limit is positive and the prior commitment is known. It needs a fresh estimate and approval and starts from the beginning. For checkpoint recovery use the downloaded training directory as described below. |
 | How do I retrieve a successful result? | Call `retrieve(attempt, archive, destination)` with the exact archive basename from the logs and a new directory. The operator checks the attempt ID, reviewed files, zero exit code and gzip integrity. It records the SHA-256 digest and leaves the archive compressed. |
 
 Here `attempt` is the value of `receipt["review"]["attempt"]`. On Windows, make sure `gcloud.cmd` is on PATH. Keep the journal with the operator. Duplicate prevention applies within that journal. Starting a new journal or copying an earlier version of one can bypass those checks. A successful scheduler state alone gives no assurance about scientific completeness.
@@ -197,7 +171,7 @@ Keep the remote copy until you have checked a trusted local copy. File presence 
 
 Use a clean checkout and record its revision with the image build, for example `docker build --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t junctionrl:trial .`. Record the base image, installed dependency versions, local image ID and the pushed registry digest separately. The source revision label traces a build. The registry digest pins the exact image because base tags and package versions can change between builds.
 
-For the synthetic job above, allow one E2 standard VM with two vCPUs, a single worker requesting one CPU and 3 GiB, one 12-second simulated episode, no task retries and a 900-second task limit. The task limit excludes provisioning, retention and cleanup time. Before authorising any upload, estimate the cost of the VM, boot disk, image storage, bucket operations, retained output, logs and network transfers in the chosen region. Establish the applicable credits, expiry, maximum allowed charges and the person responsible for cleanup. If coverage is uncertain under a zero-spend requirement, stop at the offline preview.
+For the synthetic job above, allow one E2 standard VM with two vCPUs, a single worker requesting one CPU and 3 GiB, one 12-second simulated episode, no task retries and a 900-second task limit. The task limit excludes provisioning, retention and cleanup time. Before authorising any upload, estimate the cost of the VM, boot disk, image storage, bucket operations, retained output, logs and network transfers in the chosen region. Establish the applicable credits, expiry, maximum allowed charges and the person responsible for cleanup. Where spending is prohibited, stay with the offline preview even if you have credits.
 
 [Batch](https://cloud.google.com/batch/pricing) adds no scheduling fee. The underlying resources can still incur charges. Check regional rates and [credit scope and expiry](https://docs.cloud.google.com/billing/docs/how-to/resolve-issues) on the linked account. Include registry storage from the time of upload, any image scans, external addresses, FUSE requests and downloads. Record the approved gross amount and a wall-clock stop time. A [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets) cannot stop a job. Each extra attempt or cancellation exercise needs its own allowance.
 

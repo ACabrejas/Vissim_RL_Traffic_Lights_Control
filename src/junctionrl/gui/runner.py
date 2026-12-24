@@ -123,11 +123,12 @@ def _record(path):
     if "investigation" in row or row["stage"] == "analysis":
         from junctionrl.gui.completion import validate_context
         validate_context(row["investigation"], row["definitionId"])
+    if "investigation" in row or "studyId" in row:
         ids = row["attempts"]
         if (not isinstance(ids, list) or len(ids) != row["attempt"]
                 or ids[-1] != row["attemptId"] or len(set(ids)) != len(ids)
                 or any(not re.fullmatch(r"[0-9a-f]{32}", value) for value in ids)):
-            raise ValueError("Invalid investigation attempt history.")
+            raise ValueError("Invalid job attempt history.")
     return row
 
 
@@ -210,7 +211,7 @@ def _start(path, row):
     if previous:
         _write(path / ("attempt-" + previous + ".json"), row)
     attempt_id = uuid4().hex
-    if "investigation" in row:
+    if "investigation" in row or "studyId" in row:
         row["attempts"] = [*row.get("attempts", []), attempt_id]
     _save(path, row, attempt=row.get("attempt", 0) + 1, attemptId=attempt_id,
           previousAttemptId=previous, state="queued", message="Starting local worker.", exitCode=None)
@@ -228,7 +229,7 @@ def _start(path, row):
     return row
 
 
-def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=None):
+def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=None, study=None):
     from importlib.metadata import version
     from junctionrl.experiments.config import normalize
     import yaml
@@ -251,9 +252,16 @@ def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=No
             if existing["state"] == "unreadable":
                 raise ValueError(existing["message"])
             if (existing["definitionId"] != definition_id or existing["yamlDigests"] != hashes
-                    or existing.get("investigation") != investigation):
+                    or existing.get("investigation") != investigation
+                    or existing.get("studyId") != (study and study["studyId"])):
                 raise ValueError("This job ID already belongs to a different experiment.")
             return existing
+        if (path / "study.json").exists():
+            raise ValueError("An approved study has no status. Reconcile the existing folder before proceeding.")
+        if study is not None:
+            if investigation is not None or study["yamlDigests"] != hashes or study["definition"]["definitionId"] != definition_id:
+                raise ValueError("Study does not match the approved training files.")
+            _write(path / "study.json", dict(plan=study, approvedStudyId=study["studyId"], approvedAt=_now()))
         for i, text in enumerate(yaml_texts, 1):
             with (path / f"variant-{i}.yaml").open("x", encoding="utf-8", newline="") as stream:
                 stream.write(text)
@@ -262,6 +270,8 @@ def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=No
                    total=len(configs), createdAt=_now(), variant=1, stage="train", results=[])
         if investigation is not None:
             row["investigation"] = investigation.copy()
+        if study is not None:
+            row["studyId"] = study["studyId"]
         return _start(path, row)
 
 
@@ -292,6 +302,9 @@ def recover(root, job_id, expected_attempt_id):
             raise ValueError("Only cancelled, interrupted or failed jobs can be recovered.")
         if row.get("packageVersion") and row["packageVersion"] != version("junctionrl"):
             raise ValueError("Restore the original JunctionRL version before recovering this job.")
+        if "studyId" in row:
+            from junctionrl.study import _check_recovery
+            _check_recovery(path, row)
         with _lease(path / ".worker") as free:
             if not free:
                 raise ValueError("The previous worker is still stopping.")

@@ -37,7 +37,7 @@ class InstalledWorkbench(unittest.TestCase):
 
     def test_assets_and_empty_workspace(self):
         self.assertIn(b"JunctionRL", self.fetch("/"))
-        for name in ("workbench.js", "jobs.js", "deploy.js", "mark.svg", "jobs.css", "guide"):
+        for name in ("workbench.js", "jobs.js", "deploy.js", "mark.svg", "jobs.css", "settings.js", "settings.css", "guide"):
             self.assertTrue(self.fetch("/" + name))
         self.assertEqual(json.loads(self.fetch("/jobs")), [])
         self.assertTrue(json.loads(self.fetch("/catalog/0"))["template"])

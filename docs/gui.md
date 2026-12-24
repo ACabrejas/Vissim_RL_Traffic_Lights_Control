@@ -39,11 +39,13 @@ Choose **Run locally**, inspect the per-variant YAML and destination, then choos
 
 ## 3. Follow a job and recover an interruption
 
-**Local jobs** shows the current attempt, stage, checkpoint progress, output and errors. Closing a browser tab leaves the local worker running. Reopen the GUI against the same workspace and select the existing job. Starting another study creates a separate job.
+**Local jobs** shows the current attempt, stage, checkpoint progress, output and errors. Closing a browser tab leaves the local worker running. Reopen the GUI against the same workspace and select the existing job. Starting another study from Designer creates a separate job.
+
+For a local job created by an [external study client](study.md), select **Inspect study**. Match the approved study ID, question and ordered seeds with the original preview. Choose a held-out metric to see its unit, learner range and coverage. Expand the evidence for file paths and SHA-256 digests. Paired differences are right minus left. An incomplete study withholds comparisons. Reopen the snapshot after more variants finish. Use the external client's recovery command with the approved study ID and current attempt to recover that job.
 
 ![Completed local job with stage history, process logs and Open results](gui/jobs.png)
 
-Use **Cancel job** and confirm to stop the selected attempt. After it stops, inspect **Errors** and **Execution details**. **Recover** starts a new attempt for the same job. Training resumes from its saved manifest and checkpoints where available. A failed post-training stage retries directly. Completed variants are retained. If the observer is interrupted, verify the process has stopped before recovery. Only recover jobs you created and trust. Never replace saved YAML or checkpoints to change a study in place.
+Use **Cancel job** and confirm to stop the selected attempt. After it stops, inspect **Errors** and **Execution details**. For ordinary Workbench jobs, **Recover** starts a new attempt for the same job. Training resumes from its saved manifest and checkpoints where available. A failed post-training stage retries directly. Completed variants are retained. If the observer is interrupted, verify the process has stopped before recovery. Only recover jobs you created and trust. Never replace saved YAML or checkpoints to change a study in place.
 
 ## 4. Inspect the result
 
@@ -69,7 +71,7 @@ To investigate a point on a training curve, focus the chart, use the arrow keys 
 
 ### Follow up a recorded decision
 
-If you spot a request that waited through several signal changes, keep both ends of the wait in **Notebook**. The [investigation lesson](research.md) shows how to cite the intervals, save a hypothesis and compare two decision intervals with the same traffic. **Propose only** lets you review the changes without starting a worker. **Run and report** authorises one local study and returns a report to the note. You can keep using the ordinary **Run locally** workflow independently.
+If you spot a request that waited through several signal changes, keep both ends of the wait in **Notebook**. The [investigation lesson](research.md) shows how to cite the intervals, save a hypothesis and compare two decision intervals with the same traffic. The offline comparison helper uses fixed rules. **Propose only** lets you review the changes without starting a worker. An external AI client can plan, correct and interpret studies through the study interface. The Notebook has no embedded model. **Run and report** authorises one local study and returns a report to the note. You can keep using the ordinary **Run locally** workflow independently.
 
 ## 5. Transfer settings or prepare an offline deployment
 
@@ -110,7 +112,19 @@ Preview does not check project permissions, credits, prices or whether the named
 
 ## 7. Use Google Batch with explicit approval
 
-**Live mode can incur charges.** The experimental browser controls were tested with simulated provider responses. Review the [deployment guide](deployment.md) first. Use a trusted private workspace and a configured local Google Cloud CLI with an authorized account. Confirm the account, project, permissions, worker identity and budget with the project owner. Keep the fictional preview values out of live jobs. The Workbench neither estimates prices nor enforces a spending cap.
+**Live mode can incur charges.** The experimental browser controls were tested with simulated provider responses. Review the [deployment guide](deployment.md) first. Use a trusted private workspace and a configured local Google Cloud CLI with an authorized account. Confirm the account, project, permissions, worker identity and budget with the project owner. Keep the fictional preview values out of live jobs. The Workbench checks operator estimates against a [workspace spending limit](cloud-budget.md). Actual charges can exceed estimates.
+
+### Set the workspace policy
+
+Open **Settings → Cloud** in the normal Workbench. **Allow cloud spending** starts off. Off blocks new cloud submissions and retries, including credit-funded work. Local work, offline review and history stay available. Switching off does not stop existing jobs or their charges. Use a live session to monitor or cancel them.
+
+Choose the billing currency, enter **Maximum cloud spend per investigation** and select **Save changes**. You can do this while spending stays off. Only an authorised operator should turn the switch on and save again. Zero blocks submissions. Saving changes invalidates outstanding approvals and never starts a job. A saved limit survives switching off and reopening this workspace. Preview sessions always stay offline.
+
+![Example only, showing a saved GBP limit in a temporary workspace](gui/cloud-settings.png)
+
+The Workbench, CLI and Python share the same setting for this workspace. Study clients can read it. Keep control of the local browser, shell and workspace files with the operator. An unrestricted local process can change files or invoke operator tools.
+
+### Review one attempt
 
 Start a separate live session only when authorized. Choose one of `--batch-live` and `--batch-preview` per launch.
 
@@ -119,10 +133,10 @@ junctionrl-gui --workspace my-study --batch-live
 ```
 
 1. Check the **LIVE** banner. Choose **Review Batch** and prepare one CPU variant, or open **Local jobs → Batch history** in the same workspace. Opening the window, reading history and preparing the review use local records only.
-2. Check the YAML, ordered seeds, project, region, bucket, service account, pinned image, machine, CPU, memory and task duration. Obtain spending approval for this exact review digest and attempt. Include compute, disks, storage, logs and transfers. A time limit cannot bound the total bill.
+2. Check the YAML, ordered seeds, project, region, bucket, service account, pinned image, machine, CPU, memory and task duration. Choose **Add estimate**. Enter the gross cost before credits and explain the assumptions, including compute, disks, storage, logs and transfers. Choose **Save estimate**. Check the remaining allowance and obtain spending approval for this exact review digest and attempt. A time limit cannot bound the total bill.
 3. Choose **Review live submission**. Check the details again, enter the displayed attempt ID exactly and acknowledge the spending approval. **Submit live job** uploads the reviewed files and requests execution. **Back** discards the confirmation.
 4. Reopen **Batch history** and choose **Refresh status** to contact Batch. The last provider observation can be older than the saved receipt. Closing a tab or stopping the Workbench leaves the job running. If the session changes, reload and reopen the saved attempt. If submission is uncertain, refresh the original attempt and reconcile it with an administrator before considering another submission.
-5. To stop active work, choose **Cancel attempt**, match the ID, acknowledge possible costs and lost work, then choose **Confirm cancellation**. Refresh until the provider confirms the outcome. Retained storage can still incur charges. After confirmed cancellation or failure, **Prepare retry** creates a new review. It starts from the beginning and needs fresh spending approval and confirmation.
+5. To stop active work, choose **Cancel attempt**, match the ID, acknowledge possible costs and lost work, then choose **Confirm cancellation**. Refresh until the provider confirms the outcome. Retained storage can still incur charges. With spending enabled after confirmed cancellation or failure, **Prepare retry** creates a new review. It starts from the beginning and needs fresh spending approval and confirmation.
 6. After scheduler success, copy the exact `artifacts-…tar.gz` basename from that attempt's log into **Archive basename** and choose **Retrieve and verify**. Downloads can incur transfer costs. Check the displayed SHA-256. Save any draft before choosing **Import evidence**. Use **Trust and import** only for a trusted source. The Workbench reloads **Experiments** with the recorded evidence and leaves models unopened.
 
 If an action fails, reopen history before acting again. Do not reset or copy an uncertain journal to force a retry. Check remaining resources and charges with the project owner. Slurm remains available through offline ZIP export.

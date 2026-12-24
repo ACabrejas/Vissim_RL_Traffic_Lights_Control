@@ -70,7 +70,7 @@ async function fixture(t) {
   return 'http://127.0.0.1:' + port;
 }
 
-test('Cite signals, append a correction and review a bounded local comparison', async t => {
+async function workbench(t) {
   const origin = await fixture(t);
   const browser = await chromium.launch({
     channel:process.platform === 'win32' ? 'msedge' : undefined,
@@ -80,7 +80,7 @@ test('Cite signals, append a correction and review a bounded local comparison', 
   const context = await browser.newContext({serviceWorkers:'block'});
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
-  const errors = [], runs = [];
+  const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
@@ -94,6 +94,46 @@ test('Cite signals, append a correction and review a bounded local comparison', 
     }
     return route.continue();
   });
+  return {origin,page,errors,context};
+}
+
+test('Workspace cloud setting persists without Batch access', async t => {
+  const {origin,page,errors}=await workbench(t);
+  await page.goto(origin);
+  await page.click('[data-nav=settings]');
+  await page.waitForSelector('#allowCloudSpending:enabled');
+  const toggle=page.getByRole('switch',{name:'Allow cloud spending'});
+  const save=page.getByRole('button',{name:'Save changes'});
+  assert.equal(await toggle.isChecked(),false);
+  assert.equal(await page.inputValue('#cs-limit'),'0');
+  await page.selectOption('#cs-currency','GBP');
+  await page.fill('#cs-limit','5.25');
+  await save.click();
+  await page.waitForSelector('#allowCloudSpending:enabled');
+  assert.equal(await toggle.isChecked(),false);
+  await toggle.check();
+  await save.click();
+  await page.waitForSelector('.cs-on');
+  await page.reload();
+  await page.waitForSelector('.cs-on');
+  assert.equal(await toggle.isChecked(),true);
+  assert.equal(await page.inputValue('#cs-limit'),'5.25');
+  assert.equal(await page.inputValue('#cs-currency'),'GBP');
+  await page.setViewportSize({width:375,height:812});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.fill('#cs-limit','invalid');
+  await toggle.uncheck();
+  await save.click();
+  await page.waitForSelector('#cs-saved:not(.cs-on)');
+  await page.reload();
+  await page.waitForSelector('#allowCloudSpending:enabled');
+  assert.equal(await toggle.isChecked(),false);
+  assert.deepEqual(errors,[]);
+});
+
+test('Cite signals, append a correction and review a bounded local comparison', async t => {
+  const {origin,page,errors,context}=await workbench(t);
+  const runs=[];
   const click = selector => page.locator(selector).click();
   async function action(selector, name) {
     const [reply] = await Promise.all([
@@ -194,6 +234,7 @@ test('Cite signals, append a correction and review a bounded local comparison', 
       assert.deepEqual(c.evaluation.traffic_seeds,[24,25]);
     }
     await page.waitForSelector('#researchPropose');
+    assert.match(await page.locator('#researchPlan').innerText(), /Offline comparison helper/);
     const runsTile = page.locator('#researchPlan .rr-stats > div').filter({hasText:'Learner runs'});
     assert.equal(await runsTile.locator('b').innerText(), String(learnerRuns));
     return plan;
@@ -213,6 +254,7 @@ test('Cite signals, append a correction and review a bounded local comparison', 
   assert.equal(proposal.mode,'propose');
   assert.equal(proposal.plan.planId,plan.planId);
   assert.equal(proposal.jobId,null);
+  assert.equal(proposal.proposal.author,'JunctionRL offline comparison helper');
   assert.deepEqual(proposal.proposal.citationIds,first.claims[0].citationIds);
   await page.waitForSelector('#researchCorrect');
   await fitPhone();
@@ -320,7 +362,7 @@ test('Cite signals, append a correction and review a bounded local comparison', 
   await page.route(origin + '/research/commentary', r => {
     ++retries;
     report.commentaryError = null;
-    report.commentary = {author:'Offline analyst',text:'Coverage prevents inference.',citationIds:['recording-1']};
+    report.commentary = {author:proposal.proposal.author,text:'Coverage prevents inference.',citationIds:['recording-1']};
     return r.fulfill({json:result});
   });
   await page.route(origin + '/research/run', r => {

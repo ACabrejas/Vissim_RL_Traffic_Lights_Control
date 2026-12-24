@@ -1,5 +1,6 @@
 """Offline Google CLI transport. No credentials, network or cloud SDK required."""
 
+from decimal import Decimal
 import gzip
 from hashlib import sha256
 from io import BytesIO
@@ -12,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from junctionrl.deployment import operator as batch
+from junctionrl.deployment import budget, operator as batch
 from junctionrl.deployment.operator import BatchOperator, _check_task
 
 
@@ -170,12 +171,22 @@ def pair(tmp_path):
     return BatchOperator(tmp_path / "job.db", run=cloud), cloud
 
 
+def approval(operator, receipt):
+    workspace = operator.journal.parent
+    budget.configure(workspace, enabled=True, currency="EUR", limit="100")
+    budget.quote(workspace, review_sha256=receipt["review_sha256"], currency="EUR",
+                 amount="1.25", assumptions="Injected gross estimate for this attempt.")
+    view = operator.budget()
+    assert view["allowed"] and view["approval"]
+    return view["approval"]
+
+
 @pytest.fixture
 def succeeded(pair):
     operator, cloud = pair
     cloud.state = "SUCCEEDED"
     prepared = operator.prepare(SWEEP, **TARGET)
-    return operator, cloud, operator.submit(prepared["review_sha256"])
+    return operator, cloud, operator.submit(approval(operator, prepared))
 
 
 def test_observation_uses_only_valid_describes_and_resets_on_retry(pair, monkeypatch):
@@ -185,7 +196,7 @@ def test_observation_uses_only_valid_describes_and_resets_on_retry(pair, monkeyp
     prepared = operator.prepare(SWEEP, **TARGET)
     attempt = prepared["review"]["attempt"]
     assert prepared["provider_observed_at"] is prepared["provider_state"] is None
-    first = operator.submit(prepared["review_sha256"])
+    first = operator.submit(approval(operator, prepared))
     assert first["provider_state"] == "RUNNING"
     cloud.fault = "cancel"
     with pytest.raises(subprocess.TimeoutExpired):
@@ -343,6 +354,10 @@ def test_preview_keeps_order_and_requires_review(pair):
     plan = json.loads(files["plan.json"])
     assert plan["input_sha256"] == sha256(files["config.yaml"].encode()).hexdigest()
     assert plan["resolved"]["training"]["policy_seeds"] == [12, 11, 13]
+    approved = approval(operator, review)
+    assert approved != review["review_sha256"]
+    with pytest.raises(ValueError):
+        operator.submit(review["review_sha256"])
     with pytest.raises(ValueError, match="Approval"):
         operator.submit("stale")
     with pytest.raises(ValueError, match="already exists"):
@@ -362,13 +377,14 @@ def test_invalid_target_or_study(pair, bad):
 def test_uncertain_submission_and_lost_poll(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
+    approved = approval(operator, request)
     cloud.fault = "submit"
     with pytest.raises(subprocess.TimeoutExpired):
-        operator.submit(request["review_sha256"])
+        operator.submit(approved)
     reopened = BatchOperator(operator.journal, run=cloud)
     assert reopened.current()["state"] == "SUBMISSION_UNKNOWN"
     with pytest.raises(ValueError):
-        reopened.submit(request["review_sha256"])
+        reopened.submit(approved)
     with pytest.raises(ValueError):
         reopened.retry(request["review"]["attempt"])
     cloud.fault = "wrong"
@@ -387,18 +403,63 @@ def test_uncertain_submission_and_lost_poll(pair):
 def test_missing_sdk_leaves_preview_ready(tmp_path, monkeypatch):
     operator = BatchOperator(tmp_path / "new.sqlite")
     receipt = operator.prepare(SWEEP, **TARGET)
+    approved = approval(operator, receipt)
     commands = []
     monkeypatch.setattr("junctionrl.deployment.operator.shutil.which", commands.append)
     with pytest.raises(FileNotFoundError, match="Google Cloud CLI"):
-        operator.submit(receipt["review_sha256"])
+        operator.submit(approved)
     assert commands == ["gcloud.cmd" if os.name == "nt" else "gcloud"]
     assert operator.current() == receipt
+    assert operator.budget()["approval"] == approved
+
+
+def test_operator_rechecks_spending_on_reopen_and_allows_stop_while_off(pair, tmp_path):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    assert not operator.budget()["enabled"]
+    approved = approval(operator, request)
+    budget.configure(tmp_path, enabled=False, currency="EUR", limit="100")
+    reopened = BatchOperator(operator.journal, run=cloud)
+    assert not reopened.budget()["enabled"]
+    with pytest.raises(ValueError):
+        reopened.submit(approved)
+    budget.configure(tmp_path, enabled=True, currency="EUR", limit="100")
+    with pytest.raises(ValueError):
+        reopened.submit(approved)
+    assert reopened.current() == request and not cloud.calls
+    reopened.submit(reopened.budget()["approval"])
+    budget.configure(tmp_path, enabled=False, currency="EUR", limit="100")
+    attempt = request["review"]["attempt"]
+    assert reopened.cancel(attempt)["state"] == "CANCELLATION_IN_PROGRESS"
+    assert cloud.calls == ["stage", "submit", "describe", "cancel", "describe"]
+
+
+def test_operator_rechecks_spending_after_staging(pair, tmp_path):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    approved = approval(operator, request)
+
+    def disable_after_upload(*args, **kwargs):
+        result = cloud(*args, **kwargs)
+        if cloud.calls[-1] == "stage":
+            budget.configure(tmp_path, enabled=False, currency="EUR", limit="100")
+        return result
+
+    operator.run = disable_after_upload
+    with pytest.raises(ValueError):
+        operator.submit(approved)
+    assert cloud.calls == ["stage"]
+    assert operator.current()["state"] == "FAILED"
+    assert Decimal(operator.budget()["committed"]) == Decimal("1.25")
+    with pytest.raises(ValueError):
+        operator.retry(request["review"]["attempt"])
+    assert len(operator.history()) == 1
 
 
 def test_unknown_state_does_not_override_previous_receipt(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
-    previous = operator.submit(request["review_sha256"])
+    previous = operator.submit(approval(operator, request))
     cloud.state = "STATE_UNSPECIFIED"
     with pytest.raises(ValueError, match="Unknown Batch state"):
         operator.refresh()
@@ -408,7 +469,7 @@ def test_unknown_state_does_not_override_previous_receipt(pair):
 def test_cancel_timeout_then_stale_poll(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     cloud.fault = "cancel"
     with pytest.raises(subprocess.TimeoutExpired):
         operator.cancel(request["review"]["attempt"])
@@ -424,14 +485,17 @@ def test_cancel_timeout_then_stale_poll(pair):
 def test_failed_upload_can_only_retry_with_new_review(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
+    approved = approval(operator, request)
     cloud.fault = "denied"
     with pytest.raises(subprocess.CalledProcessError):
-        operator.submit(request["review_sha256"])
+        operator.submit(approved)
     assert operator.current()["failure"] == "staging"
     second = operator.retry(request["review"]["attempt"])
     assert second["review_sha256"] != request["review_sha256"]
+    successor = approval(operator, second)
+    assert approved != successor
     with pytest.raises(ValueError):
-        operator.submit(request["review_sha256"])
+        operator.submit(approved)
     assert cloud.calls == ["stage"]
 
 
@@ -439,7 +503,7 @@ def test_failed_cancel_can_retry_after_reconciliation(pair, monkeypatch):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
     attempt = request["review"]["attempt"]
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     operator.run = None
     monkeypatch.setattr("junctionrl.deployment.operator.shutil.which", lambda cmd: None)
     with pytest.raises(FileNotFoundError):
@@ -460,7 +524,7 @@ def test_cancel_reconnect_and_retry(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
     first = request["review"]["attempt"]
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     assert operator.cancel(first)["state"] == "CANCELLATION_IN_PROGRESS"
     cloud.state = "RUNNING"
     assert operator.refresh()["state"] == "CANCELLATION_IN_PROGRESS"
@@ -472,9 +536,10 @@ def test_cancel_reconnect_and_retry(pair):
     assert retry["review"]["job_id"] == request["review"]["job_id"]
     assert retry["review"]["predecessor"] == first != retry["review"]["attempt"]
     cloud.state = "RUNNING"
-    operator.submit(retry["review_sha256"])
+    operator.submit(approval(operator, retry))
     with pytest.raises(ValueError):
         operator.cancel(first)
+    assert Decimal(operator.budget()["committed"]) == Decimal("2.50")
     assert cloud.calls.count("cancel") == 1
     assert [r["state"] for r in operator.history()] == ["CANCELLED", "RUNNING"]
 
@@ -483,19 +548,20 @@ def test_active_upload_blocks_replacement(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
     other = BatchOperator(operator.journal, run=cloud)
+    approved = approval(operator, request)
 
     def paused(*args, **kwargs):
         response = cloud(*args, **kwargs)
         if cloud.calls[-1] == "stage":
             assert other.current()["state"] == "STAGING"
             with pytest.raises(ValueError, match="busy"):
-                other.submit(request["review_sha256"])
+                other.submit(approved)
             with pytest.raises(ValueError, match="busy"):
                 other.retry(request["review"]["attempt"])
         return response
 
     operator.run = paused
-    assert operator.submit(request["review_sha256"])["state"] == "RUNNING"
+    assert operator.submit(approved)["state"] == "RUNNING"
     assert cloud.calls == ["stage", "submit", "describe"]
     assert len(other.history()) == 1
 
@@ -503,6 +569,7 @@ def test_active_upload_blocks_replacement(pair):
 def test_interrupted_upload_releases_journal_for_retry(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
+    approved = approval(operator, request)
 
     def interrupted(*args, **kwargs):
         cloud(*args, **kwargs)
@@ -510,7 +577,7 @@ def test_interrupted_upload_releases_journal_for_retry(pair):
 
     operator.run = interrupted
     with pytest.raises(KeyboardInterrupt):
-        operator.submit(request["review_sha256"])
+        operator.submit(approved)
     other = BatchOperator(operator.journal, run=cloud)
     assert other.current()["state"] == "STAGING"
     successor = other.retry(request["review"]["attempt"])
@@ -524,7 +591,7 @@ def test_refresh_and_cancel_exclude_each_other_through_followup_poll(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
     attempt = request["review"]["attempt"]
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     other = BatchOperator(operator.journal, run=cloud)
     observed = []
 
@@ -551,7 +618,7 @@ def test_rename_failure_leaves_receipt_unchanged_and_allows_retrieval(pair, tmp_
     request = operator.prepare(SWEEP, **TARGET)
     attempt = request["review"]["attempt"]
     cloud.state = "SUCCEEDED"
-    before = operator.submit(request["review_sha256"])
+    before = operator.submit(approval(operator, request))
     destination = tmp_path / "failed"
 
     def fail_rename(path, target):
@@ -575,7 +642,7 @@ def test_retrieval_rejects_wrong_incomplete_or_unsafe_results(pair, tmp_path):
     request = operator.prepare(SWEEP, **TARGET)
     attempt = request["review"]["attempt"]
     cloud.state = "SUCCEEDED"
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     with pytest.raises(ValueError):
         operator.retry(attempt)
     with pytest.raises(ValueError):
@@ -599,7 +666,7 @@ def test_training_archive_needs_complete_verified_report(pair, tmp_path):
     request = operator.prepare(yaml.safe_load(example.read_text(encoding="utf-8")), **TARGET)
     attempt = request["review"]["attempt"]
     cloud.state = "SUCCEEDED"
-    operator.submit(request["review_sha256"])
+    operator.submit(approval(operator, request))
     for fault in ["incomplete", "checksum", "attempt", "manifest", "seed", "policy",
                   "model", "recording", "pointer", "validation"]:
         cloud.fault = fault

@@ -51,7 +51,7 @@ For offline dataset inspection from Python, install `junctionrl==0.3.0` without 
 
 ## Investigate a recorded decision
 
-With the GUI installation you can save evidence from a recorded run and review a proposed comparison offline. Choose the experiment extra as well if you want the workbench to train and evaluate the approved variants on your CPU. The [notebook lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/research.md) follows one request from the signal trace to a cited report. The built-in agent uses local rules and requires no hosted account.
+The [notebook lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/research.md) follows a decision from the signal trace to a cited report. The GUI extra lets you save evidence and review a proposal using the offline comparison helper. Add the experiment extra to train and evaluate the approved variants on your CPU. The helper uses local rules. You supply your own client if you want an external AI agent to operate JunctionRL.
 
 ## Review a Batch job without a cloud account
 
@@ -63,9 +63,9 @@ junctionrl-gui --workspace my-study --batch-preview
 
 In **Review & jobs**, choose **Review Batch**. The [workbench lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/gui.md#6-preview-one-google-batch-job-offline) includes fictional project and storage identifiers, so you can practise checking a job without giving the workbench credentials. Preview saves the plan locally. You can find it again under **Local jobs → Batch history**.
 
-Live Batch controls require a separate `--batch-live` launch and an authenticated Google Cloud CLI on the machine running the workbench. Review [permissions, billing and storage](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/deployment.md) with the project administrator first. You can complete the introductory lessons without this step.
+Leave **Settings → Cloud → Allow cloud spending** off for these lessons. A new workspace starts with spending off and a limit of zero. The preview session stays offline even if another operator changes those settings.
 
-The Python operator completed a live synthetic collection and verified the downloaded archive. Browser submission remains experimental and has been tested with simulated provider responses.
+Live Google Batch execution is experimental. The current spending controls have been exercised with simulated provider responses. An earlier Python build completed one live synthetic collection. Before considering a live session, read the [deployment guide](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/deployment.md) and the [operator's spending controls](https://github.com/ACabrejas/JunctionRL/blob/v0.3.0/docs/cloud-budget.md).
 
 ## Install from source
 

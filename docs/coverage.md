@@ -20,6 +20,8 @@ Module names below are relative to `junctionrl`. For example, `junction_env` cor
 
 | Operation and manual chapter | Modules | Acceptance check |
 | --- | --- | --- |
+| [Operate an approved study](study.md) | `study`, `study_catalog`, `study_results` | `test_study.py`, `test_study_catalog.py`, `test_study_results.py`, `test_gui_inspect.py` check discovery, approval, coverage and paired comparisons |
+| [Control cloud spending](cloud-budget.md) | `deployment.budget`, `deployment.journals`, `deployment.study` | `test_cloud_budget.py`, `test_cloud_study.py`, `test_study_workspace.py` check the operator switch, spending commitments and agreement across clients |
 | [Design a study and inspect results](gui.md) | `gui`, `gui.__main__`, `gui.app`, `gui.adapter`, `gui.draft_store`, `gui.execution`, `gui.runner`, `gui.deploy`, `gui.batch`, `gui.evidence` | `test_gui_installed.py`, `test_gui_runner.py`, `test_gui_deploy.py`, `test_gui_batch.py`, `test_batch_acceptance.py`, `test_batch_evidence.py` check the local server, job lifecycle, offline export and Batch review |
 | [Investigate a recorded decision](research.md) | `gui.notebook`, `gui.research_plan`, `gui.research_agent`, `gui.investigation`, `gui.completion`, `gui.research_metrics` | `test_research_notebook.py`, `test_research_agent.py`, `test_research_investigation.py`, `test_research_worker.py`, `test_research_metrics.py`, `test_research_completion.py` check citations, review history, execution, paired measurements and recovery |
 | [Prepare a scheduler job](deployment.md) | `deployment`, `deployment.__main__`, `deployment.batch`, `deployment.slurm`, `deployment.runner`, `deployment.operator` | `test_deployment.py`, `test_deployment_batch.py`, `test_deployment_slurm.py`, `test_deployment_operator.py` check the resolved plan and provider recipes |
@@ -55,6 +57,7 @@ Use `--help` on a command or subcommand for the installed arguments.
 | Under `junctionrl` | Input and result |
 | --- | --- |
 | `algorithms` | Registry, accepted settings and supported environment kinds |
+| `study` | Discover installed capabilities, preview a request, operate one approved study and inspect results as JSON |
 | `check-config` | Read training YAML and print the normalized settings and package version |
 | `train`, `resume` | Start from YAML or continue a run directory from its committed checkpoints |
 | `validate-checkpoints` | Score saved policies on the reserved validation traffic |

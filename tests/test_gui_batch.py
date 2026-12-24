@@ -10,6 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from junctionrl.deployment import budget
 from junctionrl.experiments.config import normalize
 from junctionrl.gui.batch import dispatch, verified_archive
 from junctionrl.gui.execution import canonical, capabilities, starter
@@ -44,8 +45,17 @@ def ids(receipt):
     return dict(jobId=receipt["review"]["job_id"], attemptId=receipt["review"]["attempt"])
 
 
+def quoted(server, receipt):
+    workspace = server.batch_root.parent
+    if not budget.read(workspace)["enabled"]:
+        budget.configure(workspace, enabled=True, currency="EUR", limit="100")
+    budget.quote(workspace, review_sha256=receipt["review_sha256"], currency="EUR",
+                 amount="1.25", assumptions="Simulated gross cost for this attempt.")
+    return dispatch(server, "current", {"jobId": ids(receipt)["jobId"]})
+
+
 def submit(server, receipt):
-    return dispatch(server, "submit", dict(ids(receipt), approved_sha256=receipt["review_sha256"]))
+    return dispatch(server, "submit", dict(ids(receipt), approved_sha256=receipt["budget"]["approval"]))
 
 
 def test_concurrent_prepare_reopens_one_review(server, preview):
@@ -109,13 +119,13 @@ def test_rejects_stale_study_and_browser_overrides(server, preview):
 
 
 def test_provider_gate_and_exact_fields(server, preview):
-    receipt = dispatch(server, "prepare", preview)
+    receipt = quoted(server, dispatch(server, "prepare", preview))
     key = ids(receipt)
     with pytest.raises(ValueError, match="Approval"):
         dispatch(server, "submit", dict(key, approved_sha256="wrong"))
     assert not server.batch_run.calls
     server.batch_run = None
-    for action, extra in (("submit", dict(approved_sha256=receipt["review_sha256"])),
+    for action, extra in (("submit", dict(approved_sha256=receipt["budget"]["approval"])),
                           ("refresh", {}), ("cancel", {}), ("retrieve", dict(archive=ARCHIVE))):
         with pytest.raises(ValueError, match="disabled"):
             dispatch(server, action, dict(key, **extra))
@@ -127,7 +137,7 @@ def test_provider_gate_and_exact_fields(server, preview):
 
 
 def test_recovery_cancellation_and_fresh_approval(server, preview):
-    receipt = dispatch(server, "prepare", preview)
+    receipt = quoted(server, dispatch(server, "prepare", preview))
     key = ids(receipt)
     job = dict(jobId=key["jobId"])
     cloud = server.batch_run
@@ -144,17 +154,17 @@ def test_recovery_cancellation_and_fresh_approval(server, preview):
     assert dispatch(server, "cancel", key)["state"] == "CANCELLATION_IN_PROGRESS"
     cloud.state = "CANCELLED"
     assert dispatch(server, "refresh", key)["state"] == "CANCELLED"
-    successor = dispatch(server, "retry", key)
+    successor = quoted(server, dispatch(server, "retry", key))
     assert successor["review"]["predecessor"] == key["attemptId"]
     snapshot = cloud.calls.copy()
     for action in ("refresh", "cancel", "retry", "retrieve", "submit"):
         extra = {"archive": ARCHIVE} if action == "retrieve" else {}
         if action == "submit":
-            extra["approved_sha256"] = successor["review_sha256"]
+            extra["approved_sha256"] = successor["budget"]["approval"]
         with pytest.raises(ValueError, match="Stale"):
             dispatch(server, action, dict(key, **extra))
     with pytest.raises(ValueError, match="Approval"):
-        dispatch(server, "submit", dict(ids(successor), approved_sha256=receipt["review_sha256"]))
+        dispatch(server, "submit", dict(ids(successor), approved_sha256=receipt["budget"]["approval"]))
     assert dispatch(server, "prepare", preview) == successor
     history = dispatch(server, "history", job)["attempts"]
     assert [r["state"] for r in history] == ["CANCELLED", "PREPARED"]
@@ -162,7 +172,7 @@ def test_recovery_cancellation_and_fresh_approval(server, preview):
 
 
 def test_busy_and_falsey_transport(server, preview):
-    receipt = dispatch(server, "prepare", preview)
+    receipt = quoted(server, dispatch(server, "prepare", preview))
     cloud = server.batch_run
 
     class Transport:
@@ -185,13 +195,13 @@ def test_transport_errors_are_private(server, preview):
 
     server.batch_run = denied
     with pytest.raises(ValueError, match="access") as exc:
-        submit(server, dispatch(server, "prepare", preview))
+        submit(server, quoted(server, dispatch(server, "prepare", preview)))
     assert "secret" not in str(exc.value)
 
 
 @pytest.mark.parametrize("damage", ["missing", "swapped", "rewritten"])
 def test_binding_rejects_missing_or_replaced_journal(server, preview, damage):
-    receipt = dispatch(server, "prepare", preview)
+    receipt = quoted(server, dispatch(server, "prepare", preview))
     path, = server.batch_root.glob("*/job.sqlite")
     if damage == "missing":
         path.unlink()
@@ -217,7 +227,7 @@ def test_binding_rejects_missing_or_replaced_journal(server, preview, damage):
 def test_download_recovery_verification_and_no_overwrite(server, preview, monkeypatch):
     cloud = server.batch_run
     cloud.state = "SUCCEEDED"
-    key = ids(submit(server, dispatch(server, "prepare", preview)))
+    key = ids(submit(server, quoted(server, dispatch(server, "prepare", preview))))
     data = dict(key, archive=ARCHIVE)
     for name in ("../" + ARCHIVE, "gs://bucket/" + ARCHIVE, "other.tar.gz"):
         with pytest.raises(ValueError):
@@ -248,7 +258,7 @@ def test_download_recovery_verification_and_no_overwrite(server, preview, monkey
 def test_interrupted_retrieval_allows_explicit_retry(server, preview, monkeypatch, interrupt):
     cloud = server.batch_run
     cloud.state = "SUCCEEDED"
-    key = ids(submit(server, dispatch(server, "prepare", preview)))
+    key = ids(submit(server, quoted(server, dispatch(server, "prepare", preview))))
     data = dict(key, archive=ARCHIVE)
     destination = server.batch_root / "downloads" / key["jobId"] / key["attemptId"]
     rename = Path.rename
@@ -284,7 +294,7 @@ def test_interrupted_retrieval_allows_explicit_retry(server, preview, monkeypatc
 
 
 def test_linked_journal_rejected(server, preview):
-    receipt = dispatch(server, "prepare", preview)
+    receipt = quoted(server, dispatch(server, "prepare", preview))
     path, = server.batch_root.glob("*/job.sqlite")
     (server.batch_root / "alias").hardlink_to(path)
     with pytest.raises(ValueError, match="Unsafe"):
@@ -295,7 +305,7 @@ def test_linked_journal_rejected(server, preview):
 def test_missing_binding_does_not_block_other_job_cancellation(server, preview):
     dispatch(server, "prepare", preview)
     binding, = server.batch_root.glob("*/*.sha256")
-    second = dispatch(server, "prepare", dict(preview, variant=1))
+    second = quoted(server, dispatch(server, "prepare", dict(preview, variant=1)))
     submit(server, second)
     binding.unlink()
     listing = dispatch(server, "list", {})
@@ -309,7 +319,7 @@ def test_missing_binding_does_not_block_other_job_cancellation(server, preview):
 def test_linked_download_rejected_before_provider(server, preview):
     cloud = server.batch_run
     cloud.state = "SUCCEEDED"
-    key = ids(submit(server, dispatch(server, "prepare", preview)))
+    key = ids(submit(server, quoted(server, dispatch(server, "prepare", preview))))
     destination = server.batch_root / "downloads" / key["jobId"] / key["attemptId"]
     destination.mkdir(parents=True)
     source = server.batch_root / "evidence"

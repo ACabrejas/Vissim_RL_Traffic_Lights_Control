@@ -1,0 +1,113 @@
+'use strict';
+// node --test tests/gui-study.cjs. Synthetic jobs, all HTTP traffic intercepted.
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const gui=path.join(__dirname,'../src/junctionrl/gui');
+const origin='http://127.0.0.1:43210';
+const job={id:'a'.repeat(32),attemptId:'b'.repeat(32),definitionId:'c'.repeat(64),studyId:'d'.repeat(64),
+  attempt:2,variant:2,total:2,state:'completed',stage:'report',results:['v1','v2']};
+const normal={...job,id:'e'.repeat(32),studyId:undefined,state:'failed'};
+const metrics=['mean_queue_vehicles','arrived'];
+const plan={schemaVersion:1,studyId:job.studyId,target:'local',question:'Queue <img src=x> & arrivals?',
+  workload:{learners:4,episodes:8,workers:1,seconds:864,recordingBytes:0},metrics,
+  changes:[{variant:2,fields:['algorithm.name']}],warnings:[],
+  definition:{definitionId:job.definitionId,variants:['ppo','dqn'].map(name=>({label:name,config:{
+    algorithm:{name},environment:{kind:'junction'},training:{episodes:2,policy_seeds:[8,3],traffic_seeds:[7,1]},
+    validation:{traffic_seeds:[4,9]},evaluation:{traffic_seeds:[6,5]}
+  }}))}};
+function summary(mean){return {mean,min:mean-1,max:mean+1,learnerMeans:[mean-1,mean+1]}}
+const results={schemaVersion:1,studyId:job.studyId,jobId:job.id,attemptId:job.attemptId,state:'completed',complete:true,
+  units:{mean_queue_vehicles:'vehicles',arrived:'vehicles'},limitations:['Not confidence limits.'],
+  variants:[1,2].map(variant=>({variant,verified:true,coverage:{verified:4,expected:4},
+    attemptId:variant===1?'f'.repeat(32):job.attemptId,policySeeds:[8,3],trafficSeeds:[6,5],
+    citations:[{path:'v'+variant+'/evaluation.json',sha256:'1'.repeat(64)}],
+    metrics:{mean_queue_vehicles:summary(7-variant),arrived:summary(200+variant)}})),
+  comparisons:[{left:1,right:2,differences:{mean_queue_vehicles:summary(-1),arrived:summary(1)}}]};
+
+test('Local jobs inspects only the selected external study on explicit request',async t=>{
+  const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':undefined,
+    args:['--disable-gpu','--disable-background-networking']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage();
+  page.setDefaultTimeout(4000);
+  const unexpected=[],requests=[];
+  let response={plan,results};
+  page.on('pageerror',e=>unexpected.push(e.message));
+  await page.route('**/*',route=>{
+    const req=route.request(),url=new URL(req.url()),p=url.pathname;
+    if(url.origin===origin&&req.method()==='GET'){
+      if(p==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8">
+        <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="jobs.css">
+        <main><div id="toolbar"></div><div id="view"></div></main>
+        <script>function esc(v){const s=document.createElement('span');s.textContent=v??'';return s.innerHTML}</script>
+        <script src="jobs.js"></script><script>Jobs.show()</script>`});
+      if(['/style.css','/jobs.css','/jobs.js'].includes(p))return route.fulfill({path:path.join(gui,p)});
+      if(p==='/jobs')return route.fulfill({json:[job,normal]});
+      for(const row of [job,normal]){
+        if(p==='/jobs/'+row.id)return route.fulfill({json:row});
+        if(p==='/logs/'+row.id)return route.fulfill({json:{stdout:'Synthetic output'}});
+      }
+    }
+    if(url.origin===origin&&p==='/study/inspect'&&req.method()==='POST'){
+      requests.push(req.postDataJSON());
+      return route.fulfill({json:response});
+    }
+    unexpected.push(req.url());
+    return route.abort();
+  });
+  await page.goto(origin);
+  const inspect=page.locator('#jobStudy'),dialog=page.locator('#studyDetails');
+  const close=()=>dialog.locator('#dismissRun').click();
+  await inspect.waitFor();
+  assert.equal(requests.length,0);
+  await inspect.click();
+  const table=dialog.locator('table');
+  await table.waitFor();
+  assert.match(await table.innerText(),/vehicles.*learners/);
+  assert.match(await table.innerText(),/4 \/ 4/);
+  assert.match(await table.innerText(),/V2 − V1\s+-1/);
+  assert.equal(await dialog.locator('img').count(),0);
+  await dialog.locator('select').selectOption('arrived');
+  assert.match(await table.innerText(),/201/);
+  assert.deepEqual(requests,[{jobId:job.id}]);
+  await dialog.getByText('Variants, ordered seeds and workload').click();
+  for(const text of ['8, 3','7, 1','4, 9','6, 5',job.studyId,'algorithm.name','Not confidence limits.'])
+    assert.ok((await dialog.innerText()).includes(text));
+  await dialog.getByText('V1 · Evidence and learner means').click();
+  for(const text of ['v1/evaluation.json','1'.repeat(64),'f'.repeat(32)])
+    assert.ok((await dialog.innerText()).includes(text));
+  await page.setViewportSize({width:390,height:844});
+  assert.ok(await dialog.locator('.job-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
+  await close();
+  response={plan,results:{...results,complete:false,variants:[results.variants[0],
+    {variant:2,verified:false,exclusion:'Report unavailable'}]}};
+  await inspect.click();
+  await dialog.getByText('Excluded · Report unavailable').waitFor();
+  assert.doesNotMatch(await table.innerText(),/V2 − V1/);
+  await close();
+  response={plan,results:{...results,comparisons:[]}};
+  await inspect.click();
+  assert.doesNotMatch(await table.innerText(),/V2 − V1/);
+  await close();
+  response={plan,results:null,error:'Verification unavailable'};
+  await inspect.click();
+  await dialog.getByText('Verification unavailable').waitFor();
+  assert.ok((await dialog.innerText()).includes(job.studyId));
+  await close();
+  response={plan,results:{...results,attemptId:'stale'}};
+  await inspect.click();
+  await dialog.getByText(/attempt differs/).waitFor();
+  assert.equal(await table.count(),0);
+  await close();
+  job.state='failed';
+  await page.locator('#jobsRefresh').click();
+  await page.getByText(/approved study ID and current attempt/).waitFor();
+  assert.equal(await page.locator('#jobRecover').isVisible(),false);
+  assert.equal(await inspect.isVisible(),true);
+  await page.locator('[data-job-id="'+normal.id+'"]').click();
+  await page.locator('#jobRecover').waitFor();
+  assert.equal(await inspect.isVisible(),false);
+  assert.deepEqual(unexpected,[]);
+});

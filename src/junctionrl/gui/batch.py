@@ -1,14 +1,15 @@
 """Workbench adapter for one reviewed Batch variant per trusted local journal."""
-from copy import deepcopy
 from hashlib import sha256
-import json
 from pathlib import Path
 import re
-import stat
 import subprocess
 from tempfile import TemporaryDirectory
 
-from ..deployment import operator as batch_operator
+from ..deployment import budget, operator as batch_operator
+from ..deployment.journals import (
+    InvalidJournal as _Invalid, binding_digest as _binding, check as _check,
+    digest as _digest, exists as _exists, folders as _folders, open_job as _read,
+)
 from .execution import validated
 from .runner import _lease
 
@@ -24,48 +25,10 @@ _FIELDS = {
 _ARCHIVE = r"artifacts-[0-9a-f]{32}\.tar\.gz"
 
 
-class _Invalid(ValueError):
-    """Only adapter-authored messages may cross the HTTP boundary."""
-
-
-def _check(ok, message="Invalid Batch journal. Check the workspace."):
-    if not ok:
-        raise _Invalid(message)
-
-
-def _exists(path, *, directory=False):
-    """Reject links, including Windows junctions and linked regular files."""
-    try:
-        info = path.lstat()
-    except FileNotFoundError:
-        return False
-    linked = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
-    valid = stat.S_ISDIR(info.st_mode) if directory else (
-        stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
-    _check(valid and not linked, "Unsafe Batch workspace path.")
-    return True
-
-
 def _directory(path):
     path.mkdir(exist_ok=True)
     _check(_exists(path, directory=True))
     return path
-
-
-def _digest(value):
-    return sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
-
-
-def _binding(key, review):
-    """Pin the entire recipe across retries, excluding only attempt-specific fields."""
-    fixed = deepcopy(review)
-    attempt = fixed.pop("attempt")
-    fixed.pop("predecessor")
-    job = fixed["job"]
-    variables = job["taskGroups"][0]["taskSpec"]["environment"]["variables"]
-    _check(job["labels"].pop("junctionrl-attempt") == attempt)
-    _check(variables.pop("JUNCTIONRL_RUN_ID") == attempt)
-    return _digest([key, fixed])
 
 
 def _prepare(root, data):
@@ -84,7 +47,7 @@ def _prepare(root, data):
         with TemporaryDirectory(dir=root) as temporary:
             draft = Path(temporary) / "job"
             draft.mkdir()
-            operator = batch_operator.BatchOperator(draft / "job.sqlite")
+            operator = batch_operator.BatchOperator(draft / "job.sqlite", workspace=root.parent)
             receipt = operator.prepare(config, **target, workers=1,
                                        definition_id=definition, variant=variant)
             review = receipt["review"]
@@ -96,39 +59,6 @@ def _prepare(root, data):
                 if not _exists(folder, directory=True):
                     raise
     return folder
-
-
-def _folders(root):
-    for folder in root.iterdir():
-        if re.fullmatch("[a-f0-9]{64}", folder.name):
-            _check(_exists(folder, directory=True))
-            yield folder
-
-
-def _identity(folder):
-    path, = folder.glob("*.sha256")
-    _check(_exists(path) and re.fullmatch("[a-f0-9]{32}", path.stem))
-    return path.stem, path.read_text(encoding="ascii")
-
-
-def _read(folder, run):
-    job, binding = _identity(folder)
-    path = folder / "job.sqlite"
-    _check(_exists(path))
-    for suffix in (".lock", "-journal", "-wal", "-shm"):
-        _exists(folder / (path.name + suffix))
-    operator = batch_operator.BatchOperator(path, run=run)
-    receipts = operator.history()
-    _check(receipts)
-    previous = None
-    for receipt in receipts:
-        review = receipt["review"]
-        _check(review["job_id"] == job and review["predecessor"] == previous
-               and re.fullmatch("jr-[0-9a-f]{32}", review["attempt"])
-               and _digest(review) == receipt["review_sha256"]
-               and _binding(folder.name, review) == binding)
-        previous = review["attempt"]
-    return operator, receipts
 
 
 def _destination(root, review, *, create=False):
@@ -163,7 +93,7 @@ def _verified(root, receipt):
 
 
 def _view(root, receipt):
-    return dict(receipt, local_verified=_verified(root, receipt) is not None)
+    return dict(receipt, local_verified=_verified(root, receipt) is not None, budget=batch_operator.allowance(root.parent, receipt))
 
 
 def verified_archive(server, job_id, attempt_id):
@@ -188,15 +118,16 @@ def _command(root, folder, run, action, data):
         _check(review["job_id"] == data["jobId"] and review["attempt"] == attempt,
                "Stale Batch attempt. Reopen the current job.")
         if action == "submit":
-            _check(latest["state"] == "PREPARED" and
-                   data["approved_sha256"] == latest["review_sha256"],
-                   "Approval must match the pending review.")
+            allowance = operator.budget()
+            _check(allowance["allowed"] and data["approved_sha256"] == allowance["approval"],
+                   "Approval must match the pending review and current cloud budget.")
             return operator.submit(data["approved_sha256"])
         if action == "refresh":
             return operator.refresh()
         if action == "cancel":
             return operator.cancel(attempt)
         if action == "retry":
+            _check(budget.read(root.parent)["enabled"], "Cloud spending is off.")
             return operator.retry(attempt)
         name = data["archive"]
         _check(latest["state"] == "SUCCEEDED" and isinstance(name, str)
@@ -224,8 +155,7 @@ def _dispatch(server, action, data):
     if action in {"submit", "refresh", "cancel", "retrieve"}:
         _check(callable(transport) or (transport is None and getattr(server, "batch_live", False) is True),
                "Batch provider operations are disabled.")
-    # BatchOperator falls back to subprocess.run for falsey callables.
-    run = None if transport is None else lambda *args, **kwargs: transport(*args, **kwargs)
+    run = transport
     server.batch_root.parent.mkdir(parents=True, exist_ok=True)
     root = _directory(server.batch_root)
     if action == "prepare":

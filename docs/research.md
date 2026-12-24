@@ -4,7 +4,9 @@ At 36 seconds the controller asks for stage 7. At 45 seconds stage 7 turns green
 
 This lesson uses the **Notebook** in the [graphical workbench](gui.md). You will record what happened, decide how to measure the wait and prepare one local study. You can stop after reviewing the proposal. If you choose to run the study, the workbench returns the measurements and a separate interpretation to your note. You decide whether to investigate further.
 
-The built-in agent uses local rules. It can prepare one decision interval comparison and comment on its verified measurements. It does not need a model download, a hosted account or a connection to a scheduler. Your written question records the purpose of the study. The settings you select determine what can actually run.
+The **offline comparison helper** uses fixed rules to prepare one decision interval comparison and summarise verified measurements. Your written question records the purpose. Your settings determine what runs. This workflow needs no AI model, hosted account or scheduler.
+
+For planning and interpretation by an external AI agent, use the [study interface](study.md). To inspect its local results in the same workspace, open **Local jobs → Inspect study**.
 
 [Open an example note](gui/research-note.png) or [inspect the comparison screen](gui/research-plan.png). The screenshots use three learner seeds. This lesson uses two, so the preview will show a smaller training budget.
 
@@ -110,13 +112,13 @@ Enter the **Reviewer** name and choose **Preview plan**. This reads the saved se
 
 1. Check the saved revision, interval order and all four seed lists. Expand **Definition and provenance** to inspect the exact settings in each variant.
 2. Check the CPU workload. Two intervals × two learner seeds give four learner runs. At six episodes each, expect 24 requested training episodes and 2,592 simulated seconds. The four learner datasets together have a 4,000,000-byte allowance. Checkpoints, logs, validation and evaluation require additional resources. A learning algorithm may finish a rollout beyond the requested episode count. Simulated seconds do not predict elapsed time on your machine.
-3. Under **Local agent access**, expand **Inspect the exact request**. Check the question, hypothesis, intended test, uncertainty, selected citations, base revision and proposed change. Remove unwanted evidence from the entry before proceeding. After a run the agent receives the question, measurement definition, reference, coverage, findings, limitations and citation identifiers for its interpretation.
+3. Under **Offline comparison helper**, expand **Inspect the exact request**. Check the question, hypothesis, intended test, uncertainty, selected citations, base revision and proposed change. Remove unwanted evidence from the entry before proceeding. After a run the helper summarises verified measurements and coverage with citations.
 
 ### Propose only
 
 Choose **Propose only** to review a suggestion without launching anything. Read the rationale, expected outcome and uncertainty. Compare the settings in **Comparison before and after**. Follow the source decisions if the justification depends on a recorded event.
 
-- To ask for clarification, enter a reason such as *Explain which observations you would exclude before pairing* and choose **Request correction**. Review the revised proposal and expand **Review history** to see the earlier one. A correction cannot change the authorised settings. For a different study, edit and save the draft in Designer.
+- To add a standard coverage explanation, enter a reason such as *Explain which observations you would exclude before pairing* and choose **Request correction**. Review the revised proposal and expand **Review history** to see the earlier one. The reason stays in the history. Every correction for this comparison adds the same explanation and leaves the authorised settings unchanged. For a different study, edit and save the draft in Designer.
 - To close the proposal without changing a draft, enter a reason and choose **Reject**.
 - To keep it, choose **Accept as new draft**. The original stays in **Saved studies**. Repeating acceptance does not create a second copy.
 
@@ -145,7 +147,7 @@ Matching seed numbers alone cannot establish that vehicles took the same routes.
 
 For a complete pair, read **Alternative minus baseline**. The workbench calculates a mean for each learner at each interval and subtracts the nine-second result from the six-second result for that learner. It gives each learner equal weight in the final mean. A negative difference means a lower value at six seconds. Look for differences in sign between learners. One learner cannot tell you how the result varies with training seed.
 
-Expand **Measurements and coverage** to check the numbers. Match the identifiers in **Agent interpretation** with **Source files and hashes**. Use **Job and attempts** to identify the study and worker attempts behind the report. The interpretation is a reading of the measurements. It cannot change the observations or authorise another job. Return to the note to append your own conclusion and any contrary evidence.
+Expand **Measurements and coverage** to check the numbers. Match the identifiers in **Rule-based commentary** with **Source files and hashes**. Use **Job and attempts** to identify the study and worker attempts behind the report. The interpretation is a reading of the measurements. It cannot change the observations or authorise another job. Return to the note to append your own conclusion and any contrary evidence.
 
 ## Recovering your work
 

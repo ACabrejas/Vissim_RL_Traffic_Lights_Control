@@ -2,6 +2,7 @@
 window.Workbench=(()=>{
   const icons={
     jobs:'M5 4h14v16H5zM9 8l6 4-6 4z',
+    settings:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3',
     notebook:'M6 3h14v18H6zM3 7h5M3 12h5M3 17h5M11 8h6M11 12h5',
     studies:'M3 6h7l2 2h9v12H3zM3 10h18',
     library:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -21,7 +22,7 @@ window.Workbench=(()=>{
     menu:'M3 5h18M3 12h18M3 19h18'
   };
   const icon=(key,w=18)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
-  const nav={library:'Experiments',compare:'Compare',studies:'Saved studies',notebook:'Notebook',jobs:'Local jobs',data:'Recordings',report:'Reports',inspect:'Run overview',decisions:'Decisions',design:'Designer',plan:'Review & jobs'};
+  const nav={library:'Experiments',compare:'Compare',studies:'Saved studies',notebook:'Notebook',jobs:'Local jobs',data:'Recordings',report:'Reports',settings:'Settings',inspect:'Run overview',decisions:'Decisions',design:'Designer',plan:'Review & jobs'};
   const tabsByName=['inspect','decisions','design','plan'];
   const tabHash=['overview','decisions','designer','review'];
   const read=(k,defaultValue)=>{try{return JSON.parse(localStorage.getItem('jr:'+k))??defaultValue}catch{return defaultValue}};
@@ -148,6 +149,7 @@ window.Workbench=(()=>{
       if(jobRows&&refs.some(r=>!jobRows.has(r.index)))jobRows=null;
       chosen=refs.map(r=>r.index);persist('selection',slugList());
     }
+    if(key==='settings'){resetView('settings');return window.WorkspaceSettings.show()}
     if(key==='notebook'&&window.Research){resetView('notebook');return Research.show()}
     if(page==='jobs'){resetView('jobs');return window.Jobs.show(query.get('monitor'))}
     if(page==='library')return library();
@@ -572,7 +574,8 @@ window.Workbench=(()=>{
       ['compare','Read traffic results','Each traffic seed is one planned demand draw. A learner seed identifies independent training. More traffic draws do not give you more trained policies. Use a fixed-time or queue controller as the reference. Inspect admissions and unfinished traffic when interpreting delay.'],
       ['inspect','Trace a checkpoint','Training records the evolving policy. Validation measures saved snapshots on reserved traffic. Final evaluation uses its own held-out draws. Selecting an earlier snapshot does not change the checkpoint used in the final panel.'],
       ['decisions','Explain a signal','Play or scrub saved intervals, then enlarge and pan the stage diagrams. Minimum green and clearance can delay a request. Queue bars show before and after snapshots for the entire decision. Approach totals follow the installed catalogue lane order when dimensions agree. The recording contains no vehicle trajectories.'],
-      ['notebook','Investigate a question','Choose Cite interval in Decisions to collect training evidence. Add another interval to cite a later signal. Save a note and select a saved study for review. Propose only leaves execution under your control. Run and report requires separate confirmation for one local job. Reopen Local jobs to check progress or recover an interrupted attempt.'],
+      ['settings','Cloud spending','Allow cloud spending is off by default. Turning it on and saving a limit never approves a job. Turning it off blocks new spending, including credit-funded attempts. Use the live session to check or cancel existing jobs.'],
+      ['notebook','Investigate a question','Choose Cite interval in Decisions to collect training evidence. Add another interval to cite a later signal. Save a note and select a saved study for review. Propose only uses a fixed comparison helper. An external AI client operates through the study interface. Run and report requires separate confirmation for one local job. Reopen Local jobs to check progress or recover an interrupted attempt.'],
       ['studies','Reopen saved work','The list includes locally saved drafts matching the current run collection. Open a draft to edit or review it. Newer unsaved work stays in the current tab. Drafts remain separate from the experiment data.'],
       ['design','Prepare a study','Fork the active run, set the scenario and controller, then compare one factor in Study. Keep traffic splits disjoint. Use Save draft for persistent local work. More contains import, export and reset. For transfer, use Review &amp; jobs → Export definition. Check definition file can open it as a separate draft. A proposal can edit a draft but cannot start execution.'],
       ['plan','Check planned workloads','Simulated seconds describe traffic exposure. Real elapsed time and total disk usage are unknown until measured. Checkpoint validation and automatic final validation are counted separately. Review & jobs shows the planned workload. Choose Run locally and confirm to start. Reopen Local jobs for progress and recovery.']
@@ -592,5 +595,5 @@ window.Workbench=(()=>{
       <h3>Metric glossary</h3>${glossary.map(([name,body])=>'<details><summary>'+name+'</summary><p>'+body+'</p></details>').join('')}`;
     $('#dismiss').onclick=()=>dialog.close();dialog.showModal();dialog.scrollTop=0;
   }
-  return {start,beginRun,onTab,bindComparisonURL,jobs,evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
+  return {start,beginRun,onTab,bindComparisonURL,jobs,settings:()=>navigate('settings'),evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
 })();

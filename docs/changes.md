@@ -2,9 +2,19 @@
 
 ## JunctionRL 0.3.0
 
+### Working with an external agent
+
+You can give an AI client with terminal or Python access a research question and ask it to prepare a study. The [study interface](study.md) returns the available methods, normalised configurations, workload and an identifier for review. If you change a parameter, ask for a fresh preview. Approve the identifier for the version you intend to run. Your client can follow the job and explain its verified measurements. You choose whether to start another study.
+
+The agent runs in your own client. Give it access only to the files you are willing to share. Keep control of command permissions there, particularly when a client can run arbitrary programs.
+
+### Cloud settings on upgrade
+
+New workspaces and workspaces without a valid setting start with **Allow cloud spending** off. This includes accounts with credits. You can still review a job, check its history or stop a running job. Read [the budget guide](cloud-budget.md) before enabling spending. The experimental Batch operator checks the current setting and the remaining allowance when you submit an approved attempt.
+
 ### From a decision to a study
 
-The [workbench notebook](research.md) lets you save a question beside the recorded intervals that prompted it. You can return to the original observations after appending a correction. The built-in comparison agent uses local rules to prepare an interval comparison and explain the measurements.
+The [workbench notebook](research.md) lets you save a question beside the recorded intervals that prompted it. You can return to the original observations after appending a correction. Its offline comparison helper uses fixed rules to compare decision intervals. It works without an AI client.
 
 **Propose only** is the default. Accepting a proposal saves a new draft and leaves the original intact. **Run and report** authorises a single local CPU investigation. It takes the reviewed settings through training, validation, evaluation and reporting. A further study requires a new instruction. Google Batch and Slurm retain their separate [deployment procedures](deployment.md).
 

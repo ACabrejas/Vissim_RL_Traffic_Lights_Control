@@ -456,7 +456,7 @@ window.Designer=(()=>{
       <details class="d-pad"><summary>Proposal format · revision ${d.revision}</summary><pre>${esc(JSON.stringify(sample,null,2))}</pre></details>
       <div id="proposalPreview" aria-live="polite"></div></div>`;
     if(window.Research){
-      panel.insertAdjacentHTML('afterbegin',`<div class="box d-block"><div class="head"><h2>Local agent proposals</h2>
+      panel.insertAdjacentHTML('afterbegin',`<div class="box d-block"><div class="head"><h2>Offline comparison helper</h2>
         <button id="openNotebook">Open Notebook →</button></div>
         <p class="sub">Save your study before choosing it in Notebook. Open a note to plan a comparison or review an existing investigation.</p></div>`);
       $('#openNotebook').onclick=()=>Workbench.notebook();

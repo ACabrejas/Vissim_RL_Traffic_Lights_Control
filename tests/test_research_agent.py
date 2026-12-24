@@ -1,4 +1,4 @@
-"""Comparison agent contract. No model, simulator or running server."""
+"""Offline comparison helper contract. No model, simulator or running server."""
 from copy import deepcopy
 from pathlib import Path
 from runpy import run_path
@@ -95,6 +95,19 @@ def summary():
                 coverage=dict(complete=True, matched=4, expected=4, variants=[{}, {}]),
                 findings=dict(description="Submit a job", meanDifference=-1, differences=[-3, 1]),
                 citations=[{"id": "source-1"}, {"id": "source-2"}])
+
+
+def test_fixed_rules_and_legacy_attribution(request_data):
+    proposed = agent.propose(request_data)
+    measured = agent.commentary(summary())
+    assert proposed["author"] == measured["author"] == "JunctionRL offline comparison helper"
+    assert proposed == agent.propose(dict(request_data, question="A different question?"))
+    assert agent.propose(request_data, "One") == agent.propose(request_data, "Two")
+    legacy = "JunctionRL comparison agent"
+    old_plan = dict(proposed, author=legacy)
+    old_text = dict(measured, author=legacy)
+    assert agent.validate_proposal(request_data, old_plan)["author"] == legacy
+    assert agent.validate_commentary(summary(), old_text)["author"] == legacy
 
 
 def test_commentary_has_evidence_and_no_actions(request_data):

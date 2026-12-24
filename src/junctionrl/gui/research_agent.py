@@ -1,4 +1,4 @@
-"""Local comparison agent. The only outputs are a draft change and cited prose.
+"""Offline comparison helper. The only outputs are a draft change and cited prose.
 
 The Workbench resolves evidence and pins the study before calling this module.
 No model, filesystem, launcher or scheduler is needed to interpret the inputs.
@@ -9,7 +9,9 @@ import re
 
 from .adapter import validate_config
 
-_AUTHOR = "JunctionRL comparison agent"
+_AUTHOR = "JunctionRL offline comparison helper"
+# Existing v1 investigations retain their recorded attribution.
+_AUTHORS = (_AUTHOR, "JunctionRL comparison agent")
 _FACTOR = "environment.decision_s"
 _METRICS = {"response": ("training", "seconds"), "timeLoss": ("evaluation", "vehicle-seconds")}
 
@@ -69,7 +71,7 @@ def validate_proposal(request, proposal):
     comparison, refs = _scope(request)
     _fields(proposal, "schemaVersion author rationale expectedOutcome uncertainty citationIds comparison")
     _require(type(proposal["schemaVersion"]) is int and proposal["schemaVersion"] == 1 and
-             proposal["author"] == _AUTHOR, "Unknown proposal version or author.")
+             proposal["author"] in _AUTHORS, "Unknown proposal version or author.")
     _require(all(isinstance(proposal[k], str) and 0 < len(proposal[k].strip()) <= 4000
                  for k in ("rationale", "expectedOutcome", "uncertainty")), "Invalid proposal text.")
     _require(proposal["citationIds"] == refs, "Proposal cites different evidence.")
@@ -131,7 +133,7 @@ def propose(request, correction=""):
 def validate_commentary(summary, response):
     """Only measured evidence can be cited. No actions are part of this exchange."""
     _fields(response, "author text citationIds")
-    _require(response["author"] == _AUTHOR and isinstance(response["text"], str)
+    _require(response["author"] in _AUTHORS and isinstance(response["text"], str)
              and 0 < len(response["text"].strip()) <= 4000, "Invalid interpretation.")
     _require(response["citationIds"] == _ids(summary["citations"], "id"),
              "Interpretation cites different evidence.")

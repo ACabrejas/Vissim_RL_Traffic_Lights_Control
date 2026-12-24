@@ -164,7 +164,7 @@ def _learner_errors(params):
     return errors
 
 
-def validate_config(config):
+def validate_config(config, *, junction_only=True):
     """Normalize an in-memory draft. No file access, model resolution or execution."""
     errors, warnings = [], []
     try:
@@ -184,7 +184,7 @@ def validate_config(config):
         return dict(config=None, errors=errors or [_issue(_error_path(message, config), message)], warnings=[])
 
     env, algo, training = (resolved[key] for key in ("environment", "algorithm", "training"))
-    if env["kind"] != "junction":
+    if junction_only and env["kind"] != "junction":
         errors.append(_issue("environment.scenario", "Choose a catalogue junction in this designer."))
     elif "stage_indices" in env:
         stages = JUNCTIONS[env["scenario"]].stages
@@ -208,7 +208,7 @@ def validate_config(config):
                 if params[key] == 1:
                     errors.append(_issue("algorithm.parameters." + key,
                                          "PPO advantage normalization requires more than one sample."))
-    if not errors:
+    if not errors and env["kind"] == "junction":
         duration, interval = env["duration_s"], env.get("decision_s", 3)
         decisions = (duration + interval - 1) // interval
         if duration % interval:

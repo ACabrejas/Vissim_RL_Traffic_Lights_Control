@@ -23,6 +23,8 @@ Once you have followed a single decision you can take several routes through the
 | I have… | Where to begin | What to check afterwards |
 | --- | --- | --- |
 | A signal that changed later than expected | [Cite the request and the green](research.md) in the workbench notebook. Review a proposed comparison or authorise one local investigation. | Check how often a request went unserved before interpreting the average wait. |
+| A question you have discussed with an AI agent | Ask your agent to [preview a study](study.md) and show you the ordered settings. | Check the traffic draws, measurements and destination before approving a run. |
+| An estimate for Google Batch | Check [the spending controls](cloud-budget.md) in the workspace that will run the study. | Changing the budget leaves each proposed submission awaiting your approval. |
 | A junction plan | Match its turns to the [available stage groups](junctions.md) and choose [demand](experiments.md). | Check [clearance and service](stages.md) and the number of vehicles able to enter. |
 | An idea for a controller | [Implement a rule](first-contribution.md) and decide which [observations](observations.md) it may use. | Compare its decisions with a rule that has the same information. |
 | A question about learning | Choose a [reward](rewards.md) and [method](methods.md), then write an [experimental design](design.md). | Check [validation and traffic outcomes](reports.md) alongside the [optimisation traces](diagnostics.md). |
