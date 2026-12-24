@@ -26,3 +26,11 @@
   #batchDialog h2{font-size:19px}
   #batchDialog .job-actions{flex-wrap:wrap}
 }
+#batchDialog[data-mode="live"] header{background:#fff7e6;border-bottom-color:#e8ce95}
+#batchDialog[data-mode="live"] header small,#batchDialog[data-mode="live"] header p{color:#794200}
+#batchDialog .batchRisk{background:#fff4df;border-left:4px solid #b96000;color:#613600;padding:10px 12px;margin:10px 0}
+#batchDialog .batchConsent{display:flex;gap:10px;align-items:flex-start;margin-top:14px;cursor:pointer}
+#batchDialog #batchCost{width:18px;height:18px;flex:none;margin:2px 0;accent-color:#006c61}
+#batchDialog #batchMatch{font:14px/1.5 Consolas,monospace}
+#batchDialog[data-mode="live"] #batchConfirm:not(:disabled){color:white;background:#963f14;border-color:#963f14}
+#batchDialog #batchConfirm:disabled{opacity:.55;cursor:not-allowed}

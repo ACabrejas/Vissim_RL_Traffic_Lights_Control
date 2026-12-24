@@ -1,10 +1,23 @@
 'use strict';
-// Receipts are workspace records. Only a deliberate action may contact the injected transport.
+// Receipts are workspace records. Only a deliberate action may contact a provider.
 window.Batch = (() => {
-  const capabilities = fetch('/batch-capabilities', {cache:'no-store'})
-    .then(response => response.ok ? response.json() : null)
-    .then(value => value?.enabled === true && typeof value.live === 'boolean' ? value : null)
-    .catch(() => null);
+  async function readMode() {
+    try {
+      const response = await fetch('/batch-capabilities', {cache:'no-store', redirect:'error'});
+      if (!response.ok) return null;
+      const flags = await response.json();
+      if (flags?.enabled !== true || typeof flags.live !== 'boolean' ||
+          typeof flags.simulated !== 'boolean' || (flags.live && flags.simulated)) return null;
+      if (flags.live) {
+        if (typeof flags.session !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(flags.session)) return null;
+      } else if ('session' in flags) return null;
+      return {live:flags.live, simulated:flags.simulated, session:flags.session};
+    } catch {
+      return null;
+    }
+  }
+  const capabilities = readMode();
+  let modeChanged = false;
 
   async function historyButton(host) {
     const mode = await capabilities;
@@ -41,15 +54,17 @@ window.Batch = (() => {
 
   function show(mode, definition, valid) {
     if (document.getElementById('batchDialog')) return;
-    const simulated = mode.simulated === true && mode.live === false;
+    const {live, simulated, session} = mode;
+    const interactive = live || simulated;
     const dialog = document.createElement('dialog');
     dialog.id = 'batchDialog';
+    dialog.dataset.mode = live ? 'live' : simulated ? 'simulated' : 'preview';
     dialog.className = 'job-modal';
     dialog.setAttribute('aria-labelledby','batchTitle');
     dialog.innerHTML = `<header>
-      <div class="job-row"><small>GOOGLE CLOUD BATCH · ${simulated ? 'SIMULATION' : 'OFFLINE'}</small><button id="batchClose">Close</button></div>
+      <div class="job-row"><small>GOOGLE CLOUD BATCH · ${live ? 'LIVE' : simulated ? 'SIMULATION' : 'OFFLINE'}</small><button id="batchClose">Close</button></div>
       <h2 id="batchTitle"></h2>
-      <p>${mode.live ? 'Live transport detected. Provider actions are disabled in this prototype.' :
+      <p>${live ? 'Live mode. Submission can incur charges. Closing the Workbench does not stop a job.' :
         simulated ? 'Test mode uses a simulated transport. No cloud charges.' :
         'Offline preview only. Submission, status checks, cancellation and downloads are unavailable.'}</p>
       </header>
@@ -91,17 +106,31 @@ window.Batch = (() => {
     }
 
     async function post(action, data) {
+      const current = await readMode();
+      if (modeChanged || !current || current.live !== live ||
+          current.simulated !== simulated || current.session !== session) {
+        modeChanged = true;
+        throw Error('Batch session changed or unavailable. Reload the Workbench.');
+      }
+      if (!dialog.open) throw Error('Dialog closed.');
       let response, body;
       try {
+        const headers = {'Content-Type':'application/json'};
+        if (live) headers['X-JunctionRL-Batch-Session'] = session;
         response = await fetch('/batch/' + action, {
-          method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(data)
+          method:'POST', redirect:'error', headers,
+          body:JSON.stringify(data)
         });
         body = await response.json();
       } catch {
         throw Error('Connection lost. The outcome is unknown.');
       }
+      if (response.status === 409) modeChanged = true;
       if (!response.ok || body.error) throw Error(body.error || 'Batch request unavailable.');
-      if (body.live !== mode.live) throw Error('Batch mode changed. Reload the Workbench.');
+      if (body.live !== live || ('simulated' in body && body.simulated !== simulated)) {
+        modeChanged = true;
+        throw Error('Batch mode changed. Check the attempt after reloading the Workbench.');
+      }
       return body;
     }
 
@@ -116,9 +145,12 @@ window.Batch = (() => {
       } catch (e) {
         if (!dialog.open) return;
         notice.textContent = '';
-        error.textContent = e.message + ' Reopen history to check the saved state.';
+        error.textContent = modeChanged ? e.message : e.message + ' Reopen history to check the saved state.';
         actions.replaceChildren();
-        if (q('#batchForm')) prepareButton();
+        if (modeChanged) {
+          q('#batchReload').hidden = true;
+          page.replaceChildren();
+        } else if (q('#batchForm')) prepareButton();
       } finally {
         busy = false;
         page.inert = actions.inert = q('#batchReload').disabled = false;
@@ -189,6 +221,7 @@ window.Batch = (() => {
       q('#batchCurrent').replaceChildren();
       const {attempts} = await post('history', {jobId});
       const receipt = await post('current', {jobId});
+      if (receipt.review.job_id !== jobId) throw Error('Saved job mismatch.');
       if (dialog.open) detail(receipt, attempts);
     }
     q('#batchReload').onclick = history;
@@ -202,7 +235,7 @@ window.Batch = (() => {
         'CANCEL_FAILED','CANCEL_UNCERTAIN'].includes(state);
       const verified = state === 'SUCCEEDED' && receipt.local_verified === true;
       const guidance = {
-        PREPARED:simulated ? 'Review the exact inputs before confirming. No upload has started.' : 'Review saved locally. Nothing has been uploaded.',
+        PREPARED:interactive ? 'Review the exact inputs before confirming. No upload has started.' : 'Review saved locally. Nothing has been uploaded.',
         STAGING:'An upload may still be active. Check the writer and staged objects before starting over.',
         SUBMISSION_UNKNOWN:'Submission outcome unknown. Refresh this attempt to reconcile it. Do not resubmit.',
         CANCEL_UNCERTAIN:'Cancellation outcome unknown. Refresh before acting again.',
@@ -214,22 +247,24 @@ window.Batch = (() => {
         SUCCEEDED:verified ? 'Verified locally. Import only evidence from a source you trust.' :
           'Scheduler finished. Retrieve the archive to verify the results locally.'
       };
-      const content = `
-        <div class="job-row"><h3>Variant ${esc(r.variant)} · ${esc(config.algorithm.name.toUpperCase())}</h3>
-          <b class="batchState">${esc(status(state))}</b></div>
-        <p class="batchNotice">${esc(!simulated && !verified && state !== 'PREPARED' ? 'Saved state only. Reopen history to see updates recorded in this workspace.' : guidance[state] || (active ?
-          'Closing this window leaves the job running. Refresh to check progress.' : 'Actions unavailable for this state.'))}</p>
-        ${simulated && state === 'SUCCEEDED' && !verified ? `<label>Archive basename from the attempt log
-          <input id="batchArchive" autocomplete="off" spellcheck="false" placeholder="artifacts-…tar.gz" value="${esc(receipt.archive || '')}"></label>
-          <small>Use artifacts- followed by 32 lowercase hexadecimal digits and .tar.gz. Omit the folder.</small>` : ''}
-        ${verified ? '<code class="job-path">SHA-256 '+esc(receipt.archive_sha256)+'</code>' : ''}
-        <dl class="batchGrid">${field('Project',r.project)}${field('Region',r.region)}${field('Bucket',r.bucket)}
+      const resources = `<dl class="batchGrid">${field('Project',r.project)}${field('Region',r.region)}${field('Bucket',r.bucket)}
           ${field('Machine',policy.instances[0].policy.machineType)}
           ${field('Task resources',spec.computeResource.cpuMilli/1000+' CPU · '+spec.computeResource.memoryMib+' MiB')}
           ${field('Task limit',spec.maxRunDuration)}</dl>
         <dl class="batchFull">${field('Service account',policy.serviceAccount.email)}
-          ${field('Image',spec.runnables[0].container.imageUri)}</dl>
-        <p>Offline review incurs no charges. Live costs are unknown and require separate approval.</p>
+          ${field('Image',spec.runnables[0].container.imageUri)}</dl>`;
+      const content = `
+        <div class="job-row"><h3>Variant ${esc(r.variant)} · ${esc(config.algorithm.name.toUpperCase())}</h3>
+          <b class="batchState">${esc(status(state))}</b></div>
+        <p class="batchNotice">${esc(!interactive && !verified && state !== 'PREPARED' ? 'Saved state only. Reopen history to see updates recorded in this workspace.' : guidance[state] || (active ?
+          'Closing this window leaves the job running. Refresh to check progress.' : 'Actions unavailable for this state.'))}</p>
+        ${interactive && state === 'SUCCEEDED' && !verified ? `<label>Archive basename from the attempt log
+          <input id="batchArchive" autocomplete="off" spellcheck="false" placeholder="artifacts-…tar.gz" value="${esc(receipt.archive || '')}"></label>
+          <small>Use artifacts- followed by 32 lowercase hexadecimal digits and .tar.gz. Omit the folder.</small>` : ''}
+        ${verified ? '<code class="job-path">SHA-256 '+esc(receipt.archive_sha256)+'</code>' : ''}
+        ${resources}
+        <p>${live ? 'Check the approved budget before submission. No price estimate or spending limit is enforced here.' :
+          'Offline review incurs no charges. Live costs require separate approval.'}</p>
         ${science(config)}
         <dl class="batchFull">${field('Attempt / Batch job ID',r.attempt)}
           ${field('Last provider observation',receipt.provider_observed_at ? receipt.provider_state+' · '+receipt.provider_observed_at : 'None recorded')}
@@ -252,6 +287,12 @@ window.Batch = (() => {
 
       function execute(action, extra = {}) {
         run('Checking attempt…', async () => {
+          if (live && (action === 'submit' || action === 'cancel')) {
+            const latest = await post('current', {jobId:r.job_id});
+            if (latest.state !== state || latest.review_sha256 !== digest ||
+                JSON.stringify(latest.review) !== JSON.stringify(r))
+              throw Error('The reviewed attempt has changed. No action sent.');
+          }
           const result = await post(action, {jobId:r.job_id, attemptId:r.attempt, ...extra});
           if (!dialog.open) return;
           if (action === 'open') {
@@ -262,11 +303,41 @@ window.Batch = (() => {
             location.reload();
             return;
           }
+          if (result.review.job_id !== r.job_id || (action === 'retry' ?
+              result.review.predecessor !== r.attempt || result.review.attempt === r.attempt :
+              result.review.attempt !== r.attempt || result.review_sha256 !== digest))
+            throw Error('Unexpected attempt returned.');
           const prior = attempts.filter(a => a.review.attempt !== r.attempt);
           if (result.review.attempt !== r.attempt) prior.push(receipt);
           detail(result, [...prior, result]);
         });
       }
+      function confirmLive(action) {
+        const submit = action === 'submit';
+        const section = q('#batchCurrent') || page;
+        actions.replaceChildren();
+        section.innerHTML = `<h3>${submit ? 'Submit a live job' : 'Cancel a live job'} · Variant ${esc(r.variant)}</h3>
+          <p class="batchRisk">${submit ?
+            'This uploads the reviewed files and requests paid compute. Check your budget for compute, storage, logs and data transfer. The task timeout does not cap charges.' :
+            'Cancellation can discard unfinished work. Charges can continue until the job stops and retained storage may still cost money.'}</p>
+          ${resources}
+          <dl class="batchFull">${field('Review SHA-256',digest)}${field('Attempt / Batch job ID',r.attempt)}</dl>
+          <label>Enter the exact attempt ID to ${submit ? 'submit' : 'cancel'}
+            <input id="batchMatch" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+          <label class="batchConsent"><input type="checkbox" id="batchCost" autocomplete="off">
+            ${submit ? 'I have spending approval for this project, resource allocation and attempt.' :
+              'I am authorized to cancel this attempt and understand the potential costs and loss of work.'}</label>`;
+        page.parentElement.scrollTop = 0;
+        const match = q('#batchMatch'), cost = q('#batchCost');
+        const ready = () => match.value === r.attempt && cost.checked;
+        button('Back','Back', () => detail(receipt,attempts), false);
+        const confirm = button('Confirm',submit ? 'Submit live job' : 'Confirm cancellation', () => {
+          if (ready()) execute(action, submit ? {approved_sha256:digest} : {});
+        });
+        confirm.disabled = true;
+        match.oninput = cost.onchange = () => { confirm.disabled = !ready(); };
+      }
+
       function confirmAction(action, text, label, extra) {
         actions.replaceChildren();
         notice.textContent = text + ' ' + r.attempt;
@@ -278,14 +349,22 @@ window.Batch = (() => {
           'Do you trust this source? Import recorded evidence without loading models and reopen Experiments. Save any draft first. Attempt',
           'Trust and import'));
       }
-      if (!simulated) return;
+      if (!interactive) return;
+      if (live && (!/^jr-[a-f0-9]{32}$/.test(r.attempt) || !/^[a-f0-9]{64}$/.test(digest) ||
+          !/^[a-f0-9]{32}$/.test(r.job_id) || !r.project || !r.region || !r.bucket ||
+          !policy.instances[0].policy.machineType || !policy.serviceAccount.email ||
+          !spec.runnables[0].container.imageUri || !spec.computeResource.cpuMilli ||
+          !spec.computeResource.memoryMib || !spec.maxRunDuration))
+        throw Error('Incomplete Batch review. Live actions disabled.');
       if (state === 'PREPARED') {
-        button('Submit','Simulate submission', () => confirmAction('submit',
+        if (live) button('Submit','Review live submission…', () => confirmLive('submit'));
+        else button('Submit','Simulate submission', () => confirmAction('submit',
           'Confirm this simulated submission. No spending is authorized. Attempt', 'Confirm submission',
           {approved_sha256:digest}));
       }
       if (active || pending) button('Refresh','Refresh status', () => execute('refresh'));
-      if (active) button('Cancel','Cancel attempt', () => confirmAction('cancel',
+      if (active && live) button('Cancel','Cancel attempt…', () => confirmLive('cancel'), false);
+      else if (active) button('Cancel','Cancel attempt', () => confirmAction('cancel',
         'Request cancellation of this attempt?', 'Confirm cancellation'), false);
       if (['FAILED','CANCELLED'].includes(state)) {
         button('Retry','Prepare retry', () => confirmAction('retry',

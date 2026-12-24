@@ -76,7 +76,7 @@ window.Workbench=(()=>{
       <nav aria-label="Workbench"><h3>Workspace</h3>${Object.keys(nav).slice(0,6).map(button).join('')}
       <div class="wb-focus"><h3>Active run</h3><b>${esc(alg(item))}</b><span>${esc(pretty(env(item).scenario))} · Seed ${esc(item?.learner.seed??'—')}</span></div>
       ${tabsByName.map(button).join('')}</nav>
-      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.2.2.dev0</small></div>`;
+      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.2.2</small></div>`;
     $('#crumb').innerHTML=`<div><button id="menu" aria-label="Toggle navigation" aria-controls="rail" aria-expanded="false">${icon('menu')}</button>
       <button id="home">Workspace</button><span class="wb-slash">/</span><b>${nav[key]}</b></div>
       <div><span class="wb-local"><i></i> Local · Source runs read only</span><button data-manual aria-label="Help and shortcuts" data-tip="Field guide and shortcuts (?)">${icon('info',20)}</button></div>`;

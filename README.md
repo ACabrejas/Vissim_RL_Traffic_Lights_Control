@@ -22,7 +22,7 @@
 Start with a [Python 3.11 virtual environment](docs/install.md#prepare-python) on Windows or Linux. The following commands install the published release with SUMO and PyTorch, then open the workbench in your browser. The example runs on a CPU and needs no source checkout.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.2.1"
+python -m pip install "junctionrl[gui,experiment]==0.2.2"
 junctionrl-gui --workspace my-study
 ```
 
@@ -56,7 +56,7 @@ When both finish, open **Experiments**, select the learners from both variants a
 
 ## Reproduce a study from YAML
 
-This separate [four-episode example](examples/configs/recorded-junction.yaml) records the measurements needed to check a reward calculation. Download the [0.2.1 source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.1.zip), open a terminal beside `pyproject.toml` and use the environment installed above. Choose a fresh run directory.
+This separate [four-episode example](examples/configs/recorded-junction.yaml) records the measurements needed to check a reward calculation. Download the [0.2.2 source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.2.zip), open a terminal beside `pyproject.toml` and use the environment installed above. Choose a fresh run directory.
 
 ```sh
 junctionrl check-config --config examples/configs/recorded-junction.yaml
@@ -99,9 +99,19 @@ The [reward catalogue](docs/reward-reference.md) gives worked examples for 66 de
 | Run several experiments | [Parallel sweeps](docs/sweeps.md) · [Resource estimates](docs/performance.md) · [Google Batch and Slurm exports](docs/deployment.md) |
 | Present a result | [Read the report](docs/reports.md) · [Watch a policy in SUMO](docs/watch.md) · [Make a film](docs/films.md) |
 
-**Deployment.** The released workbench runs studies locally and exports scheduler files. The experimental Python Batch operator has been tested with simulated provider responses. Live scheduler verification is pending.
+### Before sending a job to a cluster
 
-**Development branch only.** From this checkout, install `python -m pip install ".[gui,experiment]"` in a separate environment. Run `junctionrl-gui --workspace my-study --batch-preview` to [review one Batch job offline](docs/gui.md#6-preview-one-google-batch-job-offline). Preparing a review saves the plan locally. Browser submission remains disabled.
+The workbench runs locally by default. You can export a ZIP for Google Cloud Batch or Slurm without a cloud account. To [review one Batch job offline](docs/gui.md#6-preview-one-google-batch-job-offline), stop the workbench and reopen the same workspace with the preview flag.
+
+```sh
+junctionrl-gui --workspace my-study --batch-preview
+```
+
+Select **Review Batch** and compare the seeds, worker size and destination with your study. The review stays in the workspace. [Live browser controls](docs/gui.md#7-use-google-batch-with-explicit-approval) are experimental and require a separate `--batch-live` launch. Uploading an image, storing files and running a job can incur charges.
+
+The [Python Batch operator](docs/deployment.md) completed one live collection job in London and verified the downloaded archive. The check covered 12 seconds of synthetic traffic at `protected_cross`. Remote training remains unverified. Tests of browser submission used simulated provider responses.
+
+## Compatibility and project history
 
 **Simulator support.** SUMO supports the complete workflow. [UXsim](docs/uxsim.md) provides selected teaching examples. The [Vissim adapter](docs/vissim.md) requires a licensed Windows installation and has been checked with simulated COM objects.
 

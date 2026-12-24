@@ -7,6 +7,7 @@ from http.server import ThreadingHTTPServer
 from io import BytesIO
 import json
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 from threading import Thread
@@ -14,7 +15,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from junctionrl.gui.app import Handler, initialize
+from junctionrl.gui.app import Handler, initialize, main
 
 pytest.importorskip("yaml")
 
@@ -111,11 +112,9 @@ def no_processes(monkeypatch):
 
 
 @contextmanager
-def session(workspace, transport, enabled=True):
+def session(workspace, transport, enabled=True, *, live=False):
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
-        initialize(server, [], workspace)
-        assert server.batch_enabled is server.batch_live is False
-        server.batch_enabled = enabled
+        initialize(server, [], workspace, batch_preview=enabled and not live, batch_live=live)
         server.batch_run = transport
         worker = Thread(target=server.serve_forever, args=(0.02,))
         worker.start()
@@ -129,10 +128,13 @@ def session(workspace, transport, enabled=True):
 class Client:
     def __init__(self, server):
         self.server = server
+        self.headers = {}
 
     def request(self, path, body=None, *, status=200, **headers):
         conn = HTTPConnection("127.0.0.1", self.server.server_port, timeout=10)
         fields = {"Content-Type": "application/json", "Origin": f"http://127.0.0.1:{conn.port}"}
+        if path.startswith("/batch/"):
+            fields.update(self.headers)
         try:
             conn.request("GET" if body is None else "POST", path,
                          None if body is None else json.dumps(body), {**fields, **headers})
@@ -143,10 +145,10 @@ class Client:
             if response.status in (403, 404):
                 return
             data = json.loads(raw)
-            if response.status == 400:
+            if response.status in (400, 409):
                 assert data["error"]
             elif path.startswith("/batch/"):
-                assert data["live"] is False
+                assert data["live"] is self.server.batch_live
             return data
         finally:
             conn.close()
@@ -183,6 +185,88 @@ def approval(receipt):
 
 def prepare(client):
     return client.batch("prepare", definition=client.study(), variant=2, target=TARGET)
+
+
+@pytest.mark.parametrize("flags,enabled,live", [
+    ([], False, False), (["--batch-preview"], True, False), (["--batch-live"], True, True),
+])
+def test_cli_batch_startup(tmp_path, monkeypatch, flags, enabled, live):
+    started = []
+
+    def inspect(server):
+        assert server.server_address[0] == "127.0.0.1"
+        assert server.batch_run is None
+        assert bool(server.batch_session) is live
+        started.append((server.batch_enabled, server.batch_live))
+
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", inspect)
+    monkeypatch.setattr("junctionrl.deployment.operator._gcloud", lambda: pytest.fail("CLI on startup"))
+    main(["--workspace", str(tmp_path), "--no-browser", *flags])
+    assert started == [(enabled, live)]
+
+
+@pytest.mark.parametrize("flags", [["--batch-preview", "--batch-live"], ["--batch-l"]])
+def test_live_requires_exact_exclusive_option(monkeypatch, flags):
+    monkeypatch.setattr(ThreadingHTTPServer, "serve_forever", lambda server: pytest.fail("Unexpected server"))
+    with pytest.raises(SystemExit) as error:
+        main(["--no-browser", *flags])
+    assert error.value.code == 2
+
+
+def test_live_rejects_stale_modes_before_dispatch(tmp_path, monkeypatch):
+    transport = Transport()
+    monkeypatch.setattr("junctionrl.deployment.operator._gcloud", lambda: "gcloud")
+    monkeypatch.setattr(subprocess, "run", transport)
+    header = "X-JunctionRL-Batch-Session"
+    with session(tmp_path, None) as preview:
+        receipt = prepare(preview)
+        assert "session" not in preview.request("/batch-capabilities")
+    with session(tmp_path, transport) as simulated:
+        assert prepare(simulated) == receipt
+        assert "session" not in simulated.request("/batch-capabilities")
+
+    with session(tmp_path, None, live=True) as api:
+        mode = api.request("/batch-capabilities")
+        token = mode["session"]
+        assert re.fullmatch(r"[A-Za-z0-9_-]{43}", token)
+        assert mode == dict(enabled=True, live=True, simulated=False, session=token)
+        assert api.request("/batch-capabilities") == mode
+        # An otherwise valid approval cannot promote an old tab to live mode.
+        api.request("/batch/list", {}, status=409)
+        api.request("/batch/prepare", dict(definition=api.study(), variant=1, target=TARGET), status=409)
+        api.request("/batch/submit", approval(receipt), status=409)
+        api.request("/batch/submit", approval(receipt), status=409,
+                    **{header: token, header.lower(): token})
+        for stale in ("preview", "simulated", "", "live", "x" * 43):
+            api.request("/batch/submit", approval(receipt), status=409, **{header: stale})
+        for action in ("refresh", "cancel", "retry", "retrieve", "open"):
+            api.request("/batch/" + action, ids(receipt), status=409, **{header: "simulated"})
+        api.headers[header] = token
+        assert [ids(r) for r in api.batch("list")["jobs"]] == [ids(receipt)]
+        for headers in ({"Origin": "http://invalid.invalid"}, {"Host": "invalid.invalid"},
+                        {"Content-Type": "text/plain"}):
+            api.request("/batch/submit", approval(receipt), status=403, **headers)
+        assert api.batch("current", jobId=ids(receipt)["jobId"])["state"] == "PREPARED"
+        assert not transport.calls
+
+    with session(tmp_path, None, live=True) as api:
+        api.headers[header] = token
+        api.request("/batch/submit", approval(receipt), status=409)
+        fresh = api.request("/batch-capabilities")["session"]
+        assert fresh != token
+        api.headers[header] = fresh
+        api.reject("submit", **ids(receipt), approved_sha256="0" * 64)
+        assert not transport.calls
+        assert api.batch("submit", **approval(receipt))["state"] == "RUNNING"
+        api.reject("submit", **approval(receipt))
+        assert api.batch("cancel", **ids(receipt))["state"] == "CANCELLED"
+        assert transport.calls == ["stage", "submit", "describe", "cancel", "describe"]
+
+    with session(tmp_path, transport) as simulated:
+        simulated.headers[header] = fresh
+        simulated.request("/batch/retry", ids(receipt), status=409)
+        simulated.headers.clear()
+        assert simulated.batch("current", jobId=ids(receipt)["jobId"])["state"] == "CANCELLED"
 
 
 def test_disabled_and_local_paths(tmp_path):

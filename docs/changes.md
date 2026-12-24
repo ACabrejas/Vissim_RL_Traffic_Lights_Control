@@ -1,12 +1,24 @@
 # Changes and migration
 
-## In development for 0.2.2
+## JunctionRL 0.2.2
 
-Use [Batch preview](gui.md#6-preview-one-google-batch-job-offline) to check which variant, traffic draws and worker resources a proposed job would use. The workbench saves the review locally. Starting the browser without `--batch-preview` keeps the usual local workflow.
+### Upgrading an existing workspace
 
-The [Python Batch operator](deployment.md) records when it last heard from the scheduler. If a connection drops during submission, check that attempt before starting another. Downloads now have size limits and the operator checks the stored object generation before retrieving it. Keep earlier journals with their original workspaces.
+Finish any local training job with the version that started it. If you need to resume it later, keep that Python environment and the original workspace together. Install 0.2.2 in a separate environment and use a fresh workspace for new studies. You can still [inspect a completed run](gui.md#4-inspect-the-result) from its original directory.
 
-Browser submission remains disabled. The automated tests exercise a simulated scheduler.
+Local workflows keep the same commands. Start the workbench with `--batch-preview` to [review a Google Batch job offline](gui.md#6-preview-one-google-batch-job-offline). Choose one CPU variant, then check the traffic draws, worker resources and storage destination. Reopening the same workspace lets you return to that review. The experimental `--batch-live` option enables provider operations, which can incur charges.
+
+### Recovering a submission or download
+
+The [Python Batch operator](deployment.md) records when it last heard from the scheduler. If the connection drops during submission, keep the original journal and check the recorded attempt before starting another. A lost response can leave a running job behind.
+
+Before downloading, the operator checks the size of the stored archive and identifies the exact version of the object it inspected. The workbench verifies the local archive before making its report and recordings available. Keep the original run if you need to resume training. The inspection copy omits model weights and replay buffers.
+
+### What was verified
+
+The Python `BatchOperator` submitted one collection job to Google Cloud Batch in London (`europe-west2`). The worker collected one episode at `protected_cross`, covering 12 seconds of simulated traffic. The operator retrieved the archive and verified it against the reviewed inputs. This exercise used synthetic traffic and did not train a policy.
+
+The [live browser controls](gui.md#7-use-google-batch-with-explicit-approval) remain experimental. Browser submission was tested with simulated provider responses. See the [deployment guide](deployment.md) for the checks required in your own environment.
 
 ## JunctionRL 0.2.1
 
@@ -14,7 +26,7 @@ A comparison can now check whether the controllers received the same scheduled S
 
 Checkpoint validation now follows the list of checkpoints that training committed. If training stopped between saving a model and publishing its checkpoint, a later validation excludes the abandoned model. Where an older run contains two plausible copies for the same episode, check the original run before removing either copy.
 
-The experimental [Batch operator](deployment.md) keeps the reviewed plan and attempt history in a local journal. The offline tests cover cancellation, uncertain submission and checking returned results. Live Google Batch validation is still pending.
+The experimental [Batch operator](deployment.md) introduced a local journal for the reviewed plan and attempt history. Verification in 0.2.1 covered cancellation, uncertain submission and checking returned results through a simulated scheduler.
 
 The [report guide](reports.md) explains how to check a relocated report. New local jobs record the package version used to start them. To resume one after an upgrade, open the workspace with its original package version.
 
@@ -22,7 +34,7 @@ The [report guide](reports.md) explains how to check a relocated report. New loc
 
 The [graphical interface](gui.md) opens in a browser on your own machine. Use it to prepare a study, check the exact training settings, run the variants locally and inspect the recorded results. An existing command-line workflow can continue to use the same YAML files and run directories.
 
-The [deployment guide](deployment.md) explains how to prepare jobs for Google Cloud Batch and Slurm. You can generate the files offline. Submitting them uses your own infrastructure and may incur charges. The release checks cover plan generation and local execution. Live scheduler execution remains unverified.
+The [deployment guide](deployment.md) explains how to prepare jobs for Google Cloud Batch and Slurm. You can generate the files offline. Submitting them uses your own infrastructure and may incur charges. The 0.2.0 release checks covered plan generation and local execution.
 
 The local execution changes were tested as a 0.1.1 candidate and first published in 0.2.0.
 

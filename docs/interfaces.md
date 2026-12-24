@@ -1,6 +1,6 @@
 # Command and Python reference
 
-Run commands from the project checkout after completing [installation](first-run.md). A wheel installation exposes the same commands and Python APIs, whereas files under `examples` ship with the source checkout. Always give a new configuration a fresh output directory so existing checkpoints, manifests and measurements stay isolated and traceable.
+Run the examples from the project checkout after completing [installation](install.md). A wheel installation exposes the same commands and Python APIs. The files under `examples` come with the source archive. Give each new configuration a fresh output directory so that its checkpoints, manifests and measurements stay together.
 
 This chapter maps every public command and Python entry point directly to its inputs, outputs and failure boundaries in `src/junctionrl`. It explains why each interface separates configuration, timing and recorded data so you can inspect an unfamiliar run or wire your own controller without risking silent mismatches.
 
@@ -10,7 +10,7 @@ Every command accepts `--help` to display its exact option names, defaults and p
 
 | Command | Inputs | Result |
 | --- | --- | --- |
-| `junctionrl-gui` | See [the workbench](gui.md) | Opens a local browser interface for study design, execution and inspection |
+| `junctionrl-gui` | See [the workbench](gui.md) | Opens the local workbench. Use `--batch-preview` for offline review or `--batch-live` for experimental Google Batch operations. |
 | `junctionrl-deploy` | See [the deployment guide](deployment.md) | Prepares files for a scheduler without submitting a job |
 | `junctionrl check-config` | `--config FILE` | JSON containing the package version and normalized training configuration. Requires PyYAML. |
 | `junctionrl algorithms` | No arguments | JSON listing registered online providers, defaults, parameter names and supported environments |

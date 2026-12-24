@@ -1,6 +1,6 @@
 # Export a CPU job for Google Batch or Slurm
 
-Start with one small experiment that works locally. JunctionRL writes a directory of text files for review. Exporting needs no provider account, upload, scheduler client or simulator process. Only a separate operator submission can allocate machines. Keep all inputs, results and credentials on approved systems.
+Start with one small experiment that works locally. Export and preview are local operations. Neither needs a cloud account, upload, scheduler client or simulator process. **Live Google Batch controls are experimental.** Choose one submission route per job. The Workbench, Python operator and manual commands can each start a separate billable job.
 
 ## Prepare a bundle
 
@@ -51,13 +51,39 @@ JSON sweeps use the core sweep planner, including its count-based seed allocatio
 - Inspect `plan.json` for the package version, required extra, worker count, input digest and resolved settings. Confirm the expected tasks and resources. Keep `run.sh`, `plan.json` and the selected `config.yaml` or `sweep.json` together with unchanged UTF-8 bytes and LF endings. Regenerate the bundle for scientific changes.
 - Review scripts before execution. Their SHA-256 checks detect accidental changes to the plan and input. They cannot authenticate a script from another person. Use trusted inputs and pinned software. Keep passwords, keys and tokens out of all bundle files.
 - The worker checks package version, resolved settings, seeds and a fresh output path before it starts. The recipes require CPU settings. The exporter cannot verify scheduler policy, memory sufficiency, model convergence, dependencies, or all simulator-specific settings. Linux sweeps use headless TraCI. These recipes do not provide Windows-only replay or counterfactual generation.
-- Both scheduler limits start at **15 minutes for the entire job**. Allow for staging and final copies. Review the actual time limit, memory, storage, image, network and logging costs, eligible credits and their expiry before submitting. A timeout or a budget alert cannot guarantee zero cost. If no extra spending is permitted and coverage is uncertain, stop after local export.
+- The templates request a 15-minute Batch task timeout or a 15-minute Slurm allocation. Allow for staging and final copies. Provisioning, teardown and retained storage can extend beyond the Batch timeout. If extra spending is prohibited and credit coverage is uncertain, stop at local preview.
 
 ## Google Cloud Batch
 
+### What has been tested
+
+A Windows operator using the Python interface ran the single collection example below on Google Batch in London. The development build at `856dc61` collected four transitions in 12 simulated seconds. After reconnecting, the operator downloaded the results and verified the input files, attempt identifier and dataset. This exercise tested one successful submission. Browser submission, cancellation and recovery were checked with simulated provider responses. Allow time for VM startup and shutdown when estimating the cost of even a short simulation.
+
+### Choose the operating mode
+
+Ordinary Workbench sessions keep Batch controls off. ZIP export remains available. For a local review, start the Workbench with the GUI extra installed and a trusted private workspace.
+
+```sh
+junctionrl-gui --workspace my-study --batch-preview
+```
+
+Choose **Review Batch** for one CPU training variant, then **Prepare review**. Check the ordered seeds, worker identity, image digest, resource request and reviewed files. The journal stays under the workspace's `batch` directory. Preview cannot contact Batch or check permissions, prices or credit balances. For the single 12-second **collection** example, use the [Python operator](#track-a-single-batch-job-from-python). The GUI training variant is a different workload and needs its own approval.
+
+Only an authorised operator should start a live session. Complete the access and cost checks below first. Use a trusted machine and keep the loopback server private. Local processes may be able to access it.
+
+```sh
+junctionrl-gui --workspace my-study --batch-live
+```
+
+These flags are mutually exclusive. `--batch-live` enables provider commands for this session using the server's active Google Cloud CLI identity. Starting the Workbench, preparing a review and opening history do not submit or poll. This switch applies only to the Workbench. Python and manual commands have independent access to the provider.
+
+Follow the [Workbench confirmation and recovery steps](gui.md#7-use-google-batch-with-explicit-approval). Verify **LIVE**, the exact attempt ID, review SHA-256 and spending approval before submission. The Workbench enforces no financial cap. Closing it leaves the remote job running. Reopen **Batch history** in the same workspace and explicitly refresh the original attempt after a disconnect. Never resubmit to resolve an uncertain status.
+
+After `SUCCEEDED`, find the exact `artifacts-<32 lowercase hex digits>.tar.gz` basename in that attempt's logs. The suffix is independent of the job ID. **Retrieve and verify** transfers the archive to the server workspace and can incur charges. **Import evidence** is a separate trust decision for training results. It leaves models unopened. Check collection sweeps directly using the [cleanup checklist](#clean-up-one-attempt).
+
 ### Check your access before staging files
 
-You can export a job and [review a variant in the browser](gui.md#6-preview-one-google-batch-job-offline) without signing in. For a real deployment, install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and open a fresh terminal. On Windows, use `gcloud.cmd` if PowerShell blocks the script launcher.
+For a real deployment, install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install) and open a fresh terminal. On Windows, ensure `gcloud.cmd` is on PATH. Keep account credentials out of forms, bundles and journals.
 
 On your own workstation, run the following commands. Replace `PROJECT_ID` with the project that will own the job. If your organisation manages sign-in, use its instructions in place of `gcloud auth login`.
 
@@ -77,7 +103,9 @@ Use an authorised project with billing, Batch, Compute Engine and Logging enable
 
 Use a dedicated VM service account. Grant Batch Agent Reporter and Logs Writer on the project, object read and write permissions scoped to the staging bucket, and Artifact Registry Reader for a private image. The operator needs job creation, permission to act as that account, and access for staging and retrieval. Check [Batch prerequisites](https://docs.cloud.google.com/batch/docs/get-started) and [storage mounts](https://docs.cloud.google.com/batch/docs/create-run-job-storage) against local policy.
 
-The following commands illustrate **manual operations that can incur charges**. Set shell variables to approved values. Use a fresh job ID starting with a letter, using lowercase letters, digits and hyphens. Use the bare bucket name and a registry image pinned by digest. Authenticate through the site's normal Google Cloud CLI process. In the extracted directory edit only `job.json`.
+### Manual submission alternative
+
+Skip this section if using the Workbench or Python operator. These **manual operations can incur charges** and bypass the journal, transfer preflight and archive verification. Set shell variables to approved values. Use a fresh job ID starting with a letter, using lowercase letters, digits and hyphens. Use the bare bucket name and a registry image pinned by digest. Authenticate through the site's normal Google Cloud CLI process. In the extracted directory edit only `job.json`.
 
 | Placeholder | Replace with |
 | --- | --- |
@@ -93,7 +121,7 @@ set -eu
 : "${PROJECT:?}" "${REGION:?}" "${BUCKET:?}" "${JOB:?}"
 INPUT=$(python -c 'import json; print(json.load(open("plan.json"))["input"])')
 PREFIX="gs://$BUCKET/runs/$JOB"
-gcloud storage cp run.sh plan.json "$INPUT" "$PREFIX/" --project="$PROJECT"
+gcloud storage cp --if-generation-match=0 run.sh plan.json "$INPUT" "$PREFIX/" --project="$PROJECT"
 gcloud batch jobs submit "$JOB" --location="$REGION" --project="$PROJECT" --config=job.json
 gcloud batch jobs describe "$JOB" --location="$REGION" --project="$PROJECT"
 ```
@@ -110,7 +138,7 @@ Check the transfer, inspect member paths and extract trusted archives into a fre
 
 ### Track a single Batch job from Python
 
-The experimental operator below automates the manual steps above. Choose one route for each job. Submitting the same configuration through both routes would start two jobs. The Python interface has been tested with a simulated Google Cloud CLI. Live Batch execution still needs independent validation.
+The experimental Python operator stages files, submits a job and tracks an attempt in a local journal. It does not provision the project, approve spending, continuously monitor the job or remove cloud resources.
 
 The following example prepares a small, synthetic collection job on your computer. Set the five environment variables to the proposed target names. Use a dedicated service account and a digest-pinned Artifact Registry image. Preparing the job requires no credentials or network access. It writes a local SQLite journal, so choose a private directory on a durable local disk.
 
@@ -161,7 +189,7 @@ Keep one journal per logical job on a local disk. A second operator can read a j
 
 A complete report can still be missing the model required to reproduce it. The operator checks that each learner has a checkpoint pointer, model and state. If you requested training recordings, it also checks for the expected recording files. For a sweep, the operator checks the plan, task receipts, collection episodes and evaluation reports. For a single training job it checks the validation files and report checksums, compares the manifest with the reviewed configuration and checks the held-out learners, reference controllers, traffic seed order and scheduled demand.
 
-The development operator checks the stored object size and pins the object generation before downloading. It accepts up to 1 GB compressed and 4 GB expanded per archive, with at most 100,000 members and 64 MiB of parsed metadata. Plan space for the archive and the evidence you intend to open. Track the total across jobs separately. If a job will exceed these limits, split the study before submission or arrange a separate reviewed transfer.
+The operator requires a known object size and generation before downloading. It checks free space, pins that generation and verifies the received length. It accepts up to 1 GB compressed and 4 GB expanded per archive, with at most 100,000 members and 64 MiB of parsed result metadata. The expanded limit includes tar headers and padding. Plan space for the archive and the evidence you intend to open. Track the total across jobs separately. If a job will exceed these limits, split the study before submission or arrange a separate reviewed transfer.
 
 Keep the remote copy until you have checked a trusted local copy. File presence alone cannot establish that an episode is readable or that a model loads. Open the report, run [the report check](reports.md) and [inspect the recorded episodes](collection.md). If you need to reuse a model, check it in a compatible environment with the original package version. Only load models from a source you trust.
 
@@ -171,7 +199,14 @@ Use a clean checkout and record its revision with the image build, for example `
 
 For the synthetic job above, allow one E2 standard VM with two vCPUs, a single worker requesting one CPU and 3 GiB, one 12-second simulated episode, no task retries and a 900-second task limit. The task limit excludes provisioning, retention and cleanup time. Before authorising any upload, estimate the cost of the VM, boot disk, image storage, bucket operations, retained output, logs and network transfers in the chosen region. Establish the applicable credits, expiry, maximum allowed charges and the person responsible for cleanup. If coverage is uncertain under a zero-spend requirement, stop at the offline preview.
 
-After the run, verify the result locally and reconcile the job state and charges. Inventory the exact attempt prefix, job record, VM and disks, registry digest and retained logs. Remove only trial resources approved for deletion. Confirm that compute has stopped and record any remaining retention costs. A cancellation exercise or a second submission needs its own allowance. Keep the journal, cost record and result digest for audit.
+[Batch](https://cloud.google.com/batch/pricing) adds no scheduling fee. The underlying resources can still incur charges. Check regional rates and [credit scope and expiry](https://docs.cloud.google.com/billing/docs/how-to/resolve-issues) on the linked account. Include registry storage from the time of upload, any image scans, external addresses, FUSE requests and downloads. Record the approved gross amount and a wall-clock stop time. A [budget alert](https://docs.cloud.google.com/billing/docs/how-to/budgets) cannot stop a job. Each extra attempt or cancellation exercise needs its own allowance.
+
+### Clean up one attempt
+
+1. Record the project, region, attempt ID and exact object prefix before staging. On failure, check for partial uploads even if no job was created. If submission or cancellation is uncertain, reconcile that ID before deleting anything. Verify the job is terminal and check that its VM and disks have been released.
+2. Preserve the journal and archive digest. For the one-episode example, check `results/summary.json`, `results/task-check/result.json` and the dataset under `results/task-check/data/`. Confirm exactly one complete episode with the reviewed seed and 12 simulated seconds. Collection produces no learner checkpoint. Stop on missing or inconsistent evidence.
+3. Inventory objects under `runs/<attempt-id>/` in the approved bucket. Match each staged input and returned archive to the attempt. Remove only explicitly authorised objects by exact name and generation. Avoid recursive deletion. Escalate unexpected objects or shared resources. Keep the bucket, registry, images, service accounts, permissions and logs unless their removal has separate approval.
+4. Verify what remains, including object versions, [soft-deleted data](https://docs.cloud.google.com/storage/docs/soft-delete), logs and registry layers. Assign responsibility for retained costs. Reconcile gross usage, credits and net charges in [Billing reports](https://docs.cloud.google.com/billing/docs/how-to/reports) after usage posts. Check the project and individual services because job labels can miss costs.
 
 ## Slurm
 

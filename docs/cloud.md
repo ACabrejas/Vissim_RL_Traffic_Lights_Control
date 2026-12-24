@@ -1,8 +1,16 @@
 # Choose between local runs, containers and cloud runtimes
 
-Running an experiment away from your own desk brings extra moving parts, temporary disks and stricter data boundaries. Cloud launch remains unverified in this repository, and no command in JunctionRL contacts a cloud service or transfers files online on your behalf. Start with local sizing in [resource planning](performance.md) so you know whether a laptop or workstation already covers the job before adding a container or a managed notebook runtime.
+Start by timing a short local run. Record how long an episode takes, how many checkpoints you intend to keep and how much space the recordings occupy. Use [resource planning](performance.md) to estimate the size of the full study. If you move it to another machine, decide where the results will survive after the machine stops.
 
-If you already have a training YAML file or a sweep, follow [Prepare a Google Cloud Batch or Slurm job](deployment.md). The scheduler recipes keep the simulation inputs separate from account details, machine allocation and storage. Review the generated files with whoever administers the target system before submitting anything.
+If you already have a training YAML file or a sweep, follow [Prepare a Google Cloud Batch or Slurm job](deployment.md). The scheduler recipes keep the simulation inputs separate from account details, machine allocation and storage.
+
+### What leaves the workstation?
+
+The default workbench runs studies locally. Exporting a deployment ZIP and [previewing one Batch variant](gui.md#6-preview-one-google-batch-job-offline) both write local files. You can compare the seeds and resource requests with the original study before anyone signs in.
+
+For Google Batch, the Python operator and the workbench's experimental `--batch-live` mode use the signed-in Google Cloud CLI. Submission uploads the reviewed configuration, plan and run script to the chosen bucket and requests a job. The worker pulls the container image and writes the result archive to that bucket. Check who can read the storage and how long it will be retained. Compute, image storage and transfers can incur charges.
+
+For Slurm, take the exported files to your cluster and follow the local submission procedure. The workbench cannot check the cluster's queue limits or the lifetime of its scratch directories.
 
 ## Decide where a job belongs
 
@@ -12,9 +20,12 @@ In JunctionRL, both SUMO traffic simulation and the default PPO training configu
 | --- | --- | --- | --- |
 | Local Windows | In-process `libsumo` | Benchmarks and replay verified on Python 3.11.5 with `libsumo` 1.29.0 | Local disk |
 | Local Linux or Docker | Separate `traci` process | Container recipe shipped in `Dockerfile` based on `python:3.12-slim-bookworm` | Host bind mount at `/work` |
+| Google Batch with the supplied CPU image | Separate `traci` process | One live collection through the Python operator. Browser submission tested with simulated responses. | Cloud Storage bucket and local attempt journal |
 | Google Colab CPU runtime | Separate `traci` process | Unverified cloud launch with manual opt-in notebook cells | Temporary runtime disk |
 
-This comparison highlights two practical deployment boundaries. First, verified deterministic replay and counterfactual branching require Windows with in-process `libsumo` 1.29.0, as documented in [replay and branching](reconstruction.md). Running those commands on Linux `traci` stops with a `RuntimeError`. Second, moving a run between platforms or simulator backends should always be recorded beside your evaluation results because floating-point behaviour and backend defaults can differ across hosts.
+The [Batch check](deployment.md) collected one synthetic episode in London (`europe-west2`) and verified its archive after download. The 12 seconds refer to simulated traffic. Provisioning, image transfer and shutdown add wall time and can affect the bill. For a training study, estimate these costs separately from the time spent learning.
+
+Verified [deterministic replay and counterfactual branching](reconstruction.md) require Windows with in-process `libsumo` 1.29.0. Running those commands on Linux `traci` stops with a `RuntimeError`. When moving a run between platforms, record the simulator backend beside the evaluation results. Floating-point behaviour and backend defaults can differ across hosts.
 
 ## Understand the repository container
 

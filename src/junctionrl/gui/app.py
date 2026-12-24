@@ -4,6 +4,7 @@ from threading import RLock
 from .execution import validated, prepare, starter
 import json
 import re
+from secrets import token_urlsafe
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -41,12 +42,15 @@ def configure_runs(server, roots):
     server.seeds = [seed for _, seed in pairs] or [None]
 
 
-def initialize(server, roots, workspace):
+def initialize(server, roots, workspace, *, batch_preview=False, batch_live=False):
+    if batch_preview and batch_live:
+        raise ValueError("Choose either Batch preview or live mode.")
     server.library = workspace / "drafts"
     server.jobs_root = workspace / "jobs"
     server.batch_root = workspace / "batch"
-    server.batch_enabled = False
-    server.batch_live = False
+    server.batch_enabled = batch_preview or batch_live
+    server.batch_live = batch_live
+    server.batch_session = token_urlsafe(32) if batch_live else None
     server.batch_run = None
     server.guard = RLock()
     server.pending = {}
@@ -143,7 +147,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if self.path.startswith("/batch/"):
                 if not self.server.batch_enabled:
-                    return self.reply({"error": "Batch preview is disabled."}, 404)
+                    return self.reply({"error": "Batch is disabled."}, 404)
+                # A tab may outlive a restart on the same port. Check the
+                # original startup session before dispatching any live action.
+                expected = [self.server.batch_session] if self.server.batch_live else []
+                if (self.headers.get_all("X-JunctionRL-Batch-Session", []) != expected
+                        or (self.server.batch_live and self.server.batch_run is not None)):
+                    return self.reply({"error": "Batch session changed. Reload the Workbench."}, 409)
                 result = _batch_action(self.server, self.path[7:], data)
                 return self.reply({**result, "live": self.server.batch_live})
             if self.path in ("/prepare", "/submit", "/deploy"):
@@ -204,8 +214,11 @@ class Handler(BaseHTTPRequestHandler):
                 from .runner import jobs
                 return self.reply(jobs(self.server.jobs_root))
             elif path == "/batch-capabilities":
-                return self.reply({"enabled": self.server.batch_enabled, "live": self.server.batch_live,
-                                   "simulated": callable(self.server.batch_run)})
+                mode = dict(enabled=self.server.batch_enabled, live=self.server.batch_live,
+                            simulated=not self.server.batch_live and callable(self.server.batch_run))
+                if self.server.batch_live:
+                    mode["session"] = self.server.batch_session
+                return self.reply(mode)
             elif match := re.fullmatch(r"/(jobs|logs)/([a-zA-Z0-9_-]{1,64})",path):
                 from . import runner
                 op = runner.status if match[1] == "jobs" else runner.logs
@@ -283,14 +296,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(allow_abbrev=False)
     parser.add_argument("runs", nargs="*", type=Path, default=[])
     parser.add_argument("--choose", action="store_true")
     parser.add_argument("--collection", action="store_true", help="Choose a directory of saved runs")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--no-browser", action="store_true")
-    parser.add_argument("--batch-preview", action="store_true",
-                        help="Review Google Batch plans offline. Provider commands remain disabled.")
+    batch = parser.add_mutually_exclusive_group()
+    batch.add_argument("--batch-preview", action="store_true",
+                       help="Review Google Batch plans offline. Provider commands remain disabled.")
+    batch.add_argument("--batch-live", action="store_true",
+                       help="Enable Google Batch commands for this session. Actions can incur charges.")
     parser.add_argument("--workspace", type=Path, default=Path.home() / "JunctionRL", help="Local jobs and drafts")
     args = parser.parse_args(argv)
     if args.choose or args.collection:
@@ -311,8 +327,8 @@ def main(argv=None):
             args.runs = [Path(directory)]
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         try:
-            initialize(server, args.runs, args.workspace.expanduser().resolve())
-            server.batch_enabled = args.batch_preview
+            initialize(server, args.runs, args.workspace.expanduser().resolve(),
+                       batch_preview=args.batch_preview, batch_live=args.batch_live)
         except ValueError as exc:
             parser.error(str(exc))
         url = f"http://127.0.0.1:{server.server_port}/"

@@ -77,7 +77,7 @@ Choose **Export deployment plan**, select Google Cloud Batch or Slurm and a vari
 
 ## 6. Preview one Google Batch job offline
 
-This development build can show the exact plan for one CPU training variant. You can check the traffic and policy seeds, machine size and destination before asking for access to a cloud project. Preview works without a Google login. The published 0.2.1 workbench supports ZIP export only.
+The Workbench can show the exact plan for one CPU training variant. You can check the traffic and policy seeds, machine size and destination before asking for access to a cloud project. Preview works without a Google login. Without a Batch option, the Workbench keeps the local controls and offline ZIP export available.
 
 Start the workbench with the preview option enabled.
 
@@ -96,6 +96,29 @@ junctionrl-gui --workspace my-study --batch-preview
 | Region | `us-central1` |
 | Bucket name | `trial-local-directory` |
 | Service account email | `worker@trial-local.iam.gserviceaccount.com` |
-| Container image | `us-central1-docker.pkg.dev/trial-local/repo/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` |
+| Container image | Copy the complete image reference below. |
 
-Preview does not check project permissions, credits, prices or whether the named image exists. See the [deployment guide](deployment.md) before considering a real job. Submission and monitoring from the browser remain disabled in this build.
+```text
+us-central1-docker.pkg.dev/trial-local/repo/demo@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+```
+
+Preview does not check project permissions, credits, prices or whether the named image exists. See the [deployment guide](deployment.md) before considering a real job.
+
+## 7. Use Google Batch with explicit approval
+
+**Live mode can incur charges.** The experimental browser controls were tested with simulated provider responses. Review the [deployment guide](deployment.md) first. Use a trusted private workspace and a configured local Google Cloud CLI with an authorized account. Confirm the account, project, permissions, worker identity and budget with the project owner. Keep the fictional preview values out of live jobs. The Workbench neither estimates prices nor enforces a spending cap.
+
+Start a separate live session only when authorized. Choose one of `--batch-live` and `--batch-preview` per launch.
+
+```sh
+junctionrl-gui --workspace my-study --batch-live
+```
+
+1. Check the **LIVE** banner. Choose **Review Batch** and prepare one CPU variant, or open **Local jobs → Batch history** in the same workspace. Opening the window, reading history and preparing the review use local records only.
+2. Check the YAML, ordered seeds, project, region, bucket, service account, pinned image, machine, CPU, memory and task duration. Obtain spending approval for this exact review digest and attempt. Include compute, disks, storage, logs and transfers. A time limit cannot bound the total bill.
+3. Choose **Review live submission**. Check the details again, enter the displayed attempt ID exactly and acknowledge the spending approval. **Submit live job** uploads the reviewed files and requests execution. **Back** discards the confirmation.
+4. Reopen **Batch history** and choose **Refresh status** to contact Batch. The last provider observation can be older than the saved receipt. Closing a tab or stopping the Workbench leaves the job running. If the session changes, reload and reopen the saved attempt. If submission is uncertain, refresh the original attempt and reconcile it with an administrator before considering another submission.
+5. To stop active work, choose **Cancel attempt**, match the ID, acknowledge possible costs and lost work, then choose **Confirm cancellation**. Refresh until the provider confirms the outcome. Retained storage can still incur charges. After confirmed cancellation or failure, **Prepare retry** creates a new review. It starts from the beginning and needs fresh spending approval and confirmation.
+6. After scheduler success, copy the exact `artifacts-…tar.gz` basename from that attempt's log into **Archive basename** and choose **Retrieve and verify**. Downloads can incur transfer costs. Check the displayed SHA-256. Save any draft before choosing **Import evidence**. Use **Trust and import** only for a trusted source. The Workbench reloads **Experiments** with the recorded evidence and leaves models unopened.
+
+If an action fails, reopen history before acting again. Do not reset or copy an uncertain journal to force a retry. Check remaining resources and charges with the project owner. Slurm remains available through offline ZIP export.
