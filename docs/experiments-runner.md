@@ -53,6 +53,35 @@ Keeping validation separate from held-out test traffic prevents optimistic repor
 
 The separate `evaluate` command consumes `evaluation.traffic_seeds`. For each held-out seed it runs every final policy checkpoint alongside both the fixed and queue baselines using identical scenario, demand and duration settings. It checks that all controllers observed the exact same `scheduled` vehicle count on every seed, stopping with a runtime error if demand diverges. Freeze your configuration, choose your checkpoint selection rule and define your comparison protocol before inspecting `evaluation.json`. For reporting conventions on full studies, see [reporting requirements](agents.md#report-learned-controller-performance).
 
+## Compare two decision intervals locally
+
+The two files below use the same traffic and policy seeds. One controller requests a stage every nine seconds, the other every six. Over 108 seconds they make 12 and 18 decisions respectively. The six-step PPO rollout ends exactly at the episode boundary in both cases. Six episodes are enough to check the files and seed assignments. They tell you little about policy quality.
+
+From the source directory, check both files before you start. With JunctionRL and PyYAML installed, this step works without SUMO. Each command writes a JSON object to standard output. Its `version` is the installed JunctionRL version and `config` contains the settings returned by the training loader, including defaults. This checks the configuration only. It creates no run and cannot establish that the selected device or training libraries are available.
+
+```sh
+junctionrl check-config --config examples/configs/matched-9s.yaml
+junctionrl check-config --config examples/configs/matched-6s.yaml
+```
+
+Use the experiment extra for the remaining commands. Give each variant a new or empty directory. Stop at the first failure.
+
+```sh
+junctionrl train --config examples/configs/matched-9s.yaml --run runs/matched-9s
+junctionrl validate-checkpoints --run runs/matched-9s
+junctionrl evaluate --run runs/matched-9s
+junctionrl report --run runs/matched-9s
+
+junctionrl train --config examples/configs/matched-6s.yaml --run runs/matched-6s
+junctionrl validate-checkpoints --run runs/matched-6s
+junctionrl evaluate --run runs/matched-6s
+junctionrl report --run runs/matched-6s
+```
+
+In each directory, compare `manifest.json` with the configuration you checked. Policies 11, 12 and 13 each see traffic seeds 101 through 106 in order. Training scores the final policies on seed 23. The checkpoint command uses that same seed at episodes 2, 4 and 6, giving nine rows in `checkpoint-validation.json`. Only evaluation uses seeds 24 and 25. Each entry in `evaluation.json` should contain all three policies and the fixed and queue controllers. Open `summary.md` to read the report.
+
+If training stops after it writes the manifest, wait for the process to exit and run `junctionrl resume --run runs/matched-9s` (or use the six-second directory). Resume reads the saved settings and each policy's latest committed checkpoint. A policy without a checkpoint starts from the beginning. Then run the three remaining commands. If a later command failed, repeat that command directly. Exit code 0 means success. The CLI returns 2 for usage and handled input or runtime errors. Treat any other nonzero code as a failure too and retain standard error for diagnosis.
+
 ## Read the saved files and check storage
 
 Every completed run directory contains the files listed below. Paths under `policies/<policy seed>/` repeat once per learner seed in `training.policy_seeds`.

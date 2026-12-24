@@ -17,6 +17,8 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
 
     commands.add_parser("algorithms", help="list online methods, supported environments and parameters")
+    check = commands.add_parser("check-config", help="normalize training YAML without starting SUMO")
+    check.add_argument("--config", type=Path, required=True, help="path to the training YAML file")
     train = commands.add_parser(
         "train", help="start training from a YAML configuration",
         description="Create a run and train the learners listed in the configuration. "
@@ -55,12 +57,20 @@ def main(argv=None):
         from .experiments.algorithms import capabilities
         print(json.dumps(capabilities(), indent=2))
         return
-    run = args.run
-    if run is None:
-        run = Path("runs") / args.config.stem
-    run = run.expanduser().resolve()
-
     try:
+        if args.command == "check-config":
+            from importlib.metadata import version
+            from .experiments.config import load_config
+
+            result = {"version": version("junctionrl"), "config": load_config(args.config)}
+            print(json.dumps(result, indent=2, allow_nan=False))
+            return
+
+        run = args.run
+        if run is None:
+            run = Path("runs") / args.config.stem
+        run = run.expanduser().resolve()
+
         with redirect_stdout(sys.stderr):
             if args.command == "collect":
                 from .collection import collect

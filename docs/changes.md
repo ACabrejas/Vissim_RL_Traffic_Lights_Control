@@ -1,5 +1,9 @@
 # Changes and migration
 
+## JunctionRL 0.1.1
+
+Use [two matched local runs](experiments-runner.md#compare-two-decision-intervals-locally) to check explicit seeds from training through evaluation. The new `junctionrl check-config` command reads training YAML and prints the normalized settings and installed package version before you start a simulator. Count-based sweeps are unchanged.
+
 ## JunctionRL 0.1.0
 
 JunctionRL brings the Python tools developed for traffic signal control into a single installable package. The earlier research project was called MLforFlowOptimisation. Its Vissim experiments established the original use case. SUMO now supplies the road models for the worked examples, so you can follow the main route through the manual without a commercial simulator licence.
