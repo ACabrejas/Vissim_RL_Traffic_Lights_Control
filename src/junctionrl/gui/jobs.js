@@ -1,0 +1,238 @@
+'use strict';
+// Local monitor. The server owns execution and persists all state beyond this page.
+window.Jobs=(()=>{
+  let selected=null;
+  const stages=['train','validate-checkpoints','evaluate','report'];
+  const title={train:'Training',resume:'Resuming', 'validate-checkpoints':'Checkpoints',evaluate:'Evaluation',report:'Report'};
+  const running=s=>['queued','running','cancelling'].includes(s);
+  const label=s=>s?String(s).slice(0,1).toUpperCase()+String(s).slice(1):'Unknown';
+  const short=id=>String(id||'').slice(0,12);
+  const stamp=v=>Number.isFinite(Date.parse(v))?new Date(v).toLocaleString():'—';
+  const badge=s=>'<span class="job-badge" data-state="'+esc(s)+'">'+esc(label(s))+'</span>';
+  const field=(key,v)=>'<div><small>'+esc(key)+'</small><b>'+esc(v)+'</b></div>';
+  async function request(path,data){
+    const response=await fetch(path,data===undefined?{cache:'no-store'}:{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+    });
+    const body=await response.json();
+    if(!response.ok||body.error)throw Error(body.error||'Request failed.');
+    return body;
+  }
+  function modal(id,heading,body,cta,submit){
+    const d=document.createElement('dialog');
+    d.id=id;d.className='job-modal';d.setAttribute('aria-labelledby','jobHeading');
+    d.innerHTML=`<header><small>LOCAL EXECUTION</small><h2 id="jobHeading">${esc(heading)}</h2></header>
+      <div class="job-body">${body}</div>
+      <footer><div role="alert" class="job-error"></div><div class="job-actions">
+      <button id="dismissRun" autofocus>Back</button>
+      <button class="primary" id="${id==='jobConfirm'?'confirmRun':'confirmJobAction'}" disabled>${esc(cta)}</button></div></footer>`;
+    document.body.append(d);
+    const cancel=d.querySelector('#dismissRun'),accept=d.querySelector('.primary');
+    const disconnect=()=>d.close();
+    const error=message=>{d.querySelector('.job-error').textContent=message};
+    window.addEventListener('popstate',disconnect);
+    d.onclose=()=>{window.removeEventListener('popstate',disconnect);d.remove()};
+    cancel.onclick=disconnect;
+    accept.onclick=async()=>{
+      if(accept.disabled)return;
+      accept.disabled=true;cancel.disabled=true;d.oncancel=e=>e.preventDefault();
+      try{
+        await submit();
+        d.close();
+      }catch(e){
+        error(e.message);
+        cancel.disabled=false;d.oncancel=null;
+      }
+    };
+    d.showModal();
+    return {dialog:d,body:d.querySelector('.job-body'),accept,error};
+  }
+  async function prepare(doc,result,name,valid){
+    if(document.getElementById('jobConfirm'))return;
+    let plan;
+    const {dialog,body,accept,error}=modal('jobConfirm','Run this study locally?',
+      '<p role="status">Checking the local environment and preparing YAML…</p>','Confirm and run',async()=>{
+        if(!valid())throw Error('The draft changed. Return to review and check it again.');
+        let job;
+        try{job=await request('/submit',{jobId:plan.jobId,definition:doc})}
+        catch(e){throw Error(e.message+' Check Jobs before submitting again.')}
+        selected=job.id||plan.jobId;
+        if(dialog.open)Workbench.jobs();
+      });
+    try{
+      plan=await request('/prepare',{definition:doc});
+      if(!dialog.open)return;
+      if(!valid()||plan.definitionId!==doc.definitionId||!Array.isArray(plan.yaml)||plan.yaml.length!==doc.variants.length)
+        throw Error('The prepared settings differ from this review. Reopen the draft.');
+      const s=result.summary;
+      body.innerHTML=`<div class="job-row"><b>${esc(name)}</b><span class="job-badge">CPU · serial</span></div>
+        <div class="job-fields">${field('Variants',plan.yaml.length)}${field('Learner runs',Planner.num(s.runs))}
+        ${field('Episodes',Planner.num(s.episodes))}${field('Training time',Planner.num(s.seconds)+' sim s')}</div>
+        <p>Each variant trains, checks saved policies, evaluates held-out traffic and writes a report. Closing this tab leaves the job running. Check disk space before starting.</p>
+        <small>New output directory</small><code class="job-path">${esc(plan.output)}</code>
+        <small>Definition · ${esc(short(doc.definitionId))} · JunctionRL ${esc(doc.packageVersion)}</small>
+        ${result.warnings.map(w=>'<p class="job-warning">'+esc(w.message)+'</p>').join('')}
+        <h3>Validated configurations</h3>
+        ${plan.yaml.map((yaml,i)=>'<details><summary>'+esc(doc.variants[i].label)+' · YAML</summary><pre tabindex="0">'+esc(yaml)+'</pre></details>').join('')}`;
+      if(plan.ready===true&&plan.jobId)accept.disabled=false;
+      else error(plan.reason||'Local execution is unavailable.');
+    }catch(e){body.textContent='Unable to prepare this study.';error(e.message)}
+  }
+  function show(){
+    const view=document.querySelector('#view');
+    document.querySelector('#toolbar').innerHTML=`<div class="wb-head"><div><h1>Local jobs</h1>
+      <p>Runs continue when this tab closes. Reopen a job here to check its status.</p></div>
+      <div class="wb-tools"><button id="jobsRefresh">Refresh</button></div></div>`;
+    view.innerHTML=`<section class="job-workspace">
+      <div class="job-connection" role="status"></div>
+      <div class="job-layout"><section class="box job-sidebar"><h2>Job history</h2>
+        <div id="jobList" aria-label="Recorded local jobs">Reading jobs…</div></section>
+      <div class="job-detail" hidden>
+        <section class="box">
+          <div class="job-row"><h2 id="jobTitle"></h2><div id="jobStatus" role="status"></div></div>
+          <div class="job-fields" id="jobMetrics"></div>
+          <ol id="jobSteps"></ol>
+          <p id="jobMessage"></p>
+          <div role="alert" class="job-error" id="jobResultError"></div>
+          <div class="job-actions"><button hidden id="jobResults" class="primary">Open results</button>
+            <button hidden id="jobRecover" class="primary">Recover</button>
+            <button hidden id="jobCancel">Cancel job</button></div>
+          <details><summary>Execution details</summary><dl id="jobMeta"></dl></details>
+        </section>
+        <section class="box job-logbox">
+          <div class="job-row"><h2>Process logs</h2><div class="job-actions">
+            <button data-stream="stdout" aria-pressed="true">Output</button>
+            <button data-stream="stderr" aria-pressed="false">Errors</button></div></div>
+          <small>Latest output · Follow by scrolling to the end</small>
+          <pre id="jobLog" tabindex="0" aria-label="Recent job log"></pre>
+        </section>
+      </div>
+      <section class="box" id="jobEmpty" hidden><h2>No local jobs yet</h2>
+        <p>Open a study, review the variants and choose Run locally.</p>
+        <button id="jobStudies">Saved studies →</button></section>
+      </div></section>`;
+    const node=view.firstElementChild,el=s=>node.querySelector(s);
+    let timer,sequence=0,stream='stdout',logs={},job,known='',activeId=null;
+    const active=()=>node.isConnected;
+    const notice=message=>{el('.job-connection').textContent=message};
+    el('#jobStudies').onclick=()=>document.querySelector('[data-nav="studies"]')?.click();
+    function drawLog(){
+      const pre=el('#jobLog'),atEnd=pre.scrollHeight-pre.scrollTop-pre.clientHeight<15;
+      const text=logs[stream]||'No '+(stream==='stderr'?'error':'standard')+' output yet.';
+      if(pre.textContent!==text)pre.textContent=text;
+      if(atEnd)pre.scrollTop=pre.scrollHeight;
+      for(const b of node.querySelectorAll('[data-stream]'))b.setAttribute('aria-pressed',b.dataset.stream===stream);
+    }
+    for(const b of node.querySelectorAll('[data-stream]'))b.onclick=()=>{stream=b.dataset.stream;drawLog();el('#jobLog').scrollTop=el('#jobLog').scrollHeight};
+    function list(rows){
+      const rendered=rows.map(j=>`<button data-job-id="${esc(j.id)}" aria-pressed="${j.id===selected}">
+        <span class="job-row"><b>${esc(short(j.id))}</b>${badge(j.state)}</span>
+        <small>${esc(title[j.stage]||label(j.stage))} · Variant ${esc(j.variant)} / ${esc(j.total)}</small>
+        <small>${esc(stamp(j.createdAt))}</small></button>`).join('')||'<p class="sub">No saved jobs</p>';
+      if(rendered===known)return;
+      const focused=document.activeElement?.dataset.jobId;
+      known=rendered;el('#jobList').innerHTML=rendered;
+      for(const b of node.querySelectorAll('[data-job-id]')){
+        if(b.dataset.jobId===focused)b.focus({preventScroll:true});
+        b.onclick=()=>{selected=b.dataset.jobId;refresh()};
+      }
+    }
+    function draw(j){
+      job=j;
+      const state=j.state;
+      el('#jobTitle').textContent='Job '+short(j.id);
+      if(el('#jobStatus').textContent!==label(state))el('#jobStatus').innerHTML=badge(state);
+      el('#jobMetrics').innerHTML=field('Variant',j.variant+' / '+j.total)+field('Current stage',title[j.stage]||label(j.stage))+
+        field('Attempt',j.attempt)+field('Updated',stamp(j.updatedAt));
+      const pos=stages.indexOf(j.stage==='resume'?'train':j.stage);
+      el('#jobSteps').innerHTML=stages.map((key,i)=>{
+        const done=state==='completed'||pos>i;
+        return '<li class="'+(done?'done':pos===i?'now':'')+'">'+(done?'✓ ':i+1+' · ')+title[key]+'</li>';
+      }).join('');
+      el('#jobMessage').textContent=[j.progress,j.message].filter(Boolean).join(' · ');
+      el('#jobCancel').hidden=!['queued','running'].includes(state);
+      el('#jobRecover').hidden=!['failed','cancelled','interrupted'].includes(state);
+      el('#jobResults').hidden=!j.results?.length;
+      el('#jobMeta').innerHTML=[['Job ID',j.id],['Attempt ID',j.attemptId],['Definition',j.definitionId],['Created',stamp(j.createdAt)],
+        ['Exit code',j.exitCode],['Available results',j.results?.join(', ')]].map(([key,value])=>'<dt>'+key+'</dt><dd>'+esc(value??'—')+'</dd>').join('');
+      el('.job-detail').hidden=false;
+    }
+    async function refresh(){
+      clearTimeout(timer);
+      if(!active())return;
+      const ticket=++sequence;
+      let busy=true;
+      try{
+        const rows=await request('/jobs');
+        if(ticket!==sequence||!active())return;
+        busy=rows.some(r=>running(r.state));
+        if(!rows.some(j=>j.id===selected))selected=rows[0]?.id;
+        list(rows);
+        el('#jobEmpty').hidden=!!selected;
+        if(selected!==activeId){
+          el('.job-detail').hidden=true;job=null;logs={};stream='stdout';activeId=selected;
+          el('#jobLog').textContent='';
+          el('#jobResultError').textContent='';
+        }
+        if(!selected){notice('');return}
+        const id=encodeURIComponent(selected);
+        const status=await request('/jobs/'+id);
+        if(ticket!==sequence||!active())return;
+        draw(status);notice('');
+        const tail=await request('/logs/'+id);
+        if(ticket!==sequence||!active())return;
+        logs=tail;drawLog();
+      }catch(e){
+        if(ticket===sequence&&active())notice('Refresh unavailable. Displayed data may be stale. '+e.message);
+      }finally{
+        if(ticket===sequence&&active())timer=setTimeout(refresh,busy?2000:10000);
+      }
+    }
+    function confirmAction(key){
+      const j=job,stop=key==='cancel';
+      if(!j||j.id!==selected||document.getElementById('jobAction'))return;
+      const {id:jobId,attemptId}=j;
+      if(!attemptId){notice('Attempt ID unavailable. Refresh the job before continuing.');return}
+      const {accept}=modal('jobAction',stop?'Cancel this job?':'Recover this job?',
+        `<p>Job ${esc(short(j.id))} · Variant ${esc(j.variant)} · ${esc(title[j.stage]||label(j.stage))}</p>
+         <p>Attempt ${esc(j.attempt)} <code>${esc(attemptId)}</code></p>
+         <p>${stop?'This stops the local process. Progress since the last saved checkpoint may be lost. Existing files stay on disk.':'This starts another local CPU attempt using the saved configuration. Training uses the available checkpoint. A failed later stage is retried directly.'}</p>`,
+        stop?'Confirm cancellation':'Start recovery',async()=>{
+          try{
+            if(!active()||jobId!==selected||attemptId!==job?.attemptId||
+               (stop?!['queued','running'].includes(job?.state):j.state!==job?.state))
+              throw Error('The job or attempt has changed.');
+            await request('/'+key,{jobId,attemptId});
+          }catch(error){
+            throw Error(error.message+' Return to the monitor and check the current attempt before trying again.');
+          }finally{
+            if(active())refresh();
+          }
+        });
+      accept.classList.toggle('job-danger',stop);
+      accept.disabled=false;
+    }
+    el('#jobCancel').onclick=()=>confirmAction('cancel');
+    el('#jobRecover').onclick=()=>confirmAction('recover');
+    el('#jobResults').onclick=async e=>{
+      if(!job||job.id!==selected)return;
+      const {id:jobId,attemptId}=job;
+      const b=e.currentTarget;b.disabled=true;
+      const current=()=>active()&&selected===jobId&&job?.attemptId===attemptId;
+      el('#jobResultError').textContent='';
+      try{
+        const result=await request('/results',{jobId});
+        if(!current())return;
+        if(!Array.isArray(result.indices)||!result.indices.length||result.indices.some(i=>!Number.isSafeInteger(i)||i<0))
+          throw Error('No readable learner rows returned. Check the result directories.');
+        history.replaceState(null,'','/?job='+encodeURIComponent(jobId)+'#library');
+        location.reload();
+      }catch(error){
+        if(current())el('#jobResultError').textContent='Cannot open results. '+error.message;
+      }finally{b.disabled=false}
+    };
+    document.querySelector('#jobsRefresh').onclick=refresh;
+    refresh();
+  }
+  return {prepare,show};
+})();

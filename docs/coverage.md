@@ -20,6 +20,8 @@ Module names below are relative to `junctionrl`. For example, `junction_env` cor
 
 | Operation and manual chapter | Modules | Acceptance check |
 | --- | --- | --- |
+| [Design a study and inspect results](gui.md) | `gui`, `gui.__main__`, `gui.app`, `gui.adapter`, `gui.draft_store`, `gui.execution`, `gui.runner`, `gui.deploy` | `test_gui_installed.py`, `test_gui_runner.py`, `test_gui_deploy.py` check the local server, job lifecycle and offline export |
+| [Prepare a scheduler job](deployment.md) | `deployment`, `deployment.__main__`, `deployment.batch`, `deployment.slurm`, `deployment.runner` | `test_deployment.py`, `test_deployment_batch.py`, `test_deployment_slurm.py` check the resolved plan and provider recipes |
 | [Time a request](timing.md) and [schedule stages](stages.md) | `control`, `plans`, `stages` | `test_control.py`, `test_plans.py`, `test_stages.py` cover holds, clearances and forced changes |
 | [Build traffic](experiments.md) and [serve pedestrians](pedestrians.md) | `demand`, `fleet`, `pedestrians`, `pedestrian_network` | `test_traffic_profiles.py`, `test_pedestrians.py` check schedules, vehicle classes and crossing service |
 | [Choose a simulator](interfaces.md) and [launch SUMO](first-run.md) | `simulators`, `simulators.sumo`, `sumo`, `sumo_tools` | `test_simulator_api.py`, `test_sumo.py` check capabilities and simulator control |
@@ -44,12 +46,15 @@ Use `--help` on a command or subcommand for the installed arguments.
 | Installed command | Entry point | Purpose |
 | --- | --- | --- |
 | `junctionrl` | `junctionrl.cli:main` | Manage an experiment or a dataset |
+| `junctionrl-gui` | `junctionrl.gui:main` | Open the local workbench |
+| `junctionrl-deploy` | `junctionrl.deployment:main` | Export scheduler files for review |
 | `junctionrl-compare` | `junctionrl.experiment:main` | Compare controllers on a two-stage layout |
 | `junctionrl-corridor` | `junctionrl.corridor_run:main` | Run the corridor comparison |
 
 | Under `junctionrl` | Input and result |
 | --- | --- |
 | `algorithms` | Registry, accepted settings and supported environment kinds |
+| `check-config` | Read training YAML and print the normalized settings and package version |
 | `train`, `resume` | Start from YAML or continue a run directory from its committed checkpoints |
 | `validate-checkpoints` | Score saved policies on the reserved validation traffic |
 | `evaluate`, `report` | Run the final paired evaluation, then build summaries and plots |
@@ -135,7 +140,8 @@ The following inventory covers the direct build and optional dependencies declar
 | SUMO | `eclipse-sumo`, `sumo-data`, `traci`, Windows `libsumo` 1.29.0, EPL-2.0 OR GPL-2.0-or-later |
 | Environment | `gymnasium` 1.4.0, MIT. `numpy` 2.4.6 includes BSD-3-Clause, 0BSD, MIT, Zlib and CC0-1.0 labels |
 | Online providers | `stable-baselines3` 2.9.2 and `sb3-contrib` 2.9.2, MIT |
-| Experiment | `PyYAML` 6.0.5, MIT. `tensorboard` 2.22.0, Apache-2.0. `psutil` 7.2.2, BSD-3-Clause |
+| GUI and deployment planning | `PyYAML` 6.0.5, MIT. Browser assets are included with the wheel. |
+| Experiment | PyYAML plus `tensorboard` 2.22.0, Apache-2.0. `psutil` 7.2.2, BSD-3-Clause |
 | Batch | `torch` 2.16.0 has a composite licence expression. Retain the selected wheel's licence and third-party notices |
 | Films | `pillow` 13.0.0, MIT-CMU. `imageio-ffmpeg` 0.8.2, BSD-2-Clause. Inspect the actual FFmpeg build separately |
 | Simulator adapters | `uxsim` 1.16.0, MIT. Windows `pywin32` was absent from the inspection environment. Vissim itself is a separately licensed PTV product |

@@ -10,6 +10,9 @@ Every command accepts `--help` to display its exact option names, defaults and p
 
 | Command | Inputs | Result |
 | --- | --- | --- |
+| `junctionrl-gui` | See [the workbench](gui.md) | Opens a local browser interface for study design, execution and inspection |
+| `junctionrl-deploy` | See [the deployment guide](deployment.md) | Prepares files for a scheduler without submitting a job |
+| `junctionrl check-config` | `--config FILE` | JSON containing the package version and normalized training configuration. Requires PyYAML. |
 | `junctionrl algorithms` | No arguments | JSON listing registered online providers, defaults, parameter names and supported environments |
 | `junctionrl train` | `--config FILE` and optional `--run RUN` | Resolved `manifest.json`, per-policy directories and `validation.json` |
 | `junctionrl resume` | `--run RUN` | Continues training from the last committed checkpoint in each policy directory |

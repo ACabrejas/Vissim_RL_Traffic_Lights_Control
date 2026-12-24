@@ -1,0 +1,28 @@
+#deploy-dialog {
+  box-sizing:border-box;color:var(--ink);width:min(570px,calc(100vw - 24px));max-height:92vh;
+  padding:clamp(16px,3vw,26px);border:0;border-radius:14px;box-shadow:0 25px 95px #08273d47;
+  overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere
+}
+#deploy-dialog::backdrop{background:#051b2c8c}
+#deploy-dialog [hidden]{display:none}
+#deploy-dialog :is(header,.deploy-head,footer){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#deploy-dialog header{margin-bottom:9px}
+#deploy-dialog header small{color:var(--teal);font-weight:700;letter-spacing:.11em}
+#deploy-dialog h2{font-size:23px}
+#deploy-close{font-size:22px;padding:0;line-height:1;width:36px;height:36px}
+#deploy-dialog :is(p,dt){color:var(--muted)}
+#deploy-dialog .deploy-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:17px 0}
+#deploy-dialog label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+#deploy-dialog select{min-width:0;width:100%;height:39px;padding:6px 9px}
+#deploy-dialog section{padding:13px 16px;background:#f1f6f8;border-radius:9px}
+#deploy-dialog :is(code,.deploy-hint,dl,#deploy-config,#deploy-status,li){font-size:13px}
+#deploy-dialog code{color:var(--muted)}
+#deploy-dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 0;border-top:1px solid #d2e2e8;padding-top:10px;max-height:148px;overflow:auto}
+#deploy-dialog dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
+#deploy-dialog .deploy-hint{margin:12px 0}
+#deploy-result ul{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:7px 0 0;padding:0}
+#deploy-result li{padding:3px 7px;border-radius:4px;background:#e4f5ef;color:#095c52}
+#deploy-dialog #deploy-status.deploy-error{color:#852914;background:#fff0eb;padding:10px}
+#deploy-dialog footer{justify-content:flex-end;margin-top:12px}
+#deploy-dialog footer :is(a,button){padding:9px 15px;font-size:14px}
+@media(max-width:510px){#deploy-dialog .deploy-grid{grid-template-columns:1fr;gap:8px}#deploy-dialog footer :is(a,button){justify-content:center;width:100%}}

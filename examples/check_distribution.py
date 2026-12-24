@@ -2,15 +2,36 @@
 import argparse
 from configparser import ConfigParser
 from email import message_from_bytes
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import re
 import tarfile
 import zipfile
 
 
+PACKAGE_FILES = {
+    "junctionrl/experiments/dashboard.html",
+    "junctionrl/online.py",
+    "junctionrl/batch_learning.py",
+    "junctionrl/data/single_cross.net.xml",
+    "junctionrl/deployment/__init__.py",
+    "junctionrl/deployment/batch.py",
+    "junctionrl/deployment/runner.py",
+    "junctionrl/deployment/slurm.py",
+    "junctionrl/gui/__init__.py",
+    "junctionrl/gui/app.js",
+    "junctionrl/gui/guide.html",
+    "junctionrl/gui/mark.svg",
+    "junctionrl/gui/workbench.css",
+    "junctionrl/gui/workbench.html",
+    "junctionrl/gui/workbench.js",
+    "rl_tsc/__init__.py",
+}
+
+
 def check_public_files(names):
     for name in names:
-        parts = Path(name).parts
-        if (set(parts) & {"runs", ".local-history", ".git", "__pycache__", ".ipynb_checkpoints"}
+        parts = PurePosixPath(name).parts
+        if (set(parts) & {"runs", "private", ".local-history", ".git", "__pycache__", ".ipynb_checkpoints"}
                 or name.endswith((".pyc", ".pth", ".pt", ".zip", ".episode", ".inpx", ".layx"))):
             raise ValueError(f"Unexpected local file in distribution: {name}")
 
@@ -20,33 +41,49 @@ def check(directory):
     (sdist,) = directory.glob("junctionrl-*.tar.gz")
     with zipfile.ZipFile(wheel) as archive:
         names = set(archive.namelist())
-        expected = {"junctionrl/experiments/dashboard.html", "junctionrl/online.py",
-                    "junctionrl/batch_learning.py", "rl_tsc/__init__.py",
-                    "junctionrl/data/single_cross.net.xml"}
-        if expected - names or {name for name in names if name.startswith("rl_tsc/")} != {"rl_tsc/__init__.py"}:
-            raise ValueError(f"Check wheel resources and compatibility imports: {expected - names}")
+        if PACKAGE_FILES - names:
+            raise ValueError(f"Missing wheel resources: {sorted(PACKAGE_FILES - names)}")
+        if {name for name in names if name.startswith("rl_tsc/")} != {"rl_tsc/__init__.py"}:
+            raise ValueError("The wheel must contain only the rl_tsc compatibility import")
         check_public_files(names)
         metadata_name, = (name for name in names if name.endswith(".dist-info/METADATA"))
         metadata = message_from_bytes(archive.read(metadata_name))
-        if metadata["Name"] != "junctionrl" or any(req.lower().startswith("rl-tsc")
-                                                    for req in metadata.get_all("Requires-Dist", [])):
-            raise ValueError("Wheel metadata must describe JunctionRL and its optional dependencies")
+        requirements = metadata.get_all("Requires-Dist", [])
+        if metadata["Name"] != "junctionrl" or any(req.lower().startswith("rl-tsc") for req in requirements):
+            raise ValueError("The wheel must describe JunctionRL without depending on rl-tsc")
+        if any(not re.search(r";.*\bextra\s*==", req) for req in requirements):
+            raise ValueError("The core wheel must remain dependency-free")
+        for extra in ("gui", "deploy"):
+            yaml_requirement = rf"pyyaml\b[^;]*;\s*extra\s*==\s*['\"]{extra}['\"]"
+            if extra not in metadata.get_all("Provides-Extra", []) or not any(
+                re.fullmatch(yaml_requirement, req, re.IGNORECASE) for req in requirements
+            ):
+                raise ValueError(f"The {extra} extra must provide PyYAML for configuration editing")
         scripts = ConfigParser()
         scripts.read_string(archive.read(metadata_name.replace("METADATA", "entry_points.txt")).decode())
         primary = {"junctionrl": "junctionrl.cli:main", "junctionrl-compare": "junctionrl.experiment:main",
                    "junctionrl-corridor": "junctionrl.corridor_run:main"}
-        if dict(scripts["console_scripts"]) != primary | {name.replace("junctionrl", "rl-tsc", 1): entry
-                                                          for name, entry in primary.items()}:
-            raise ValueError("Wheel entry points must include all primary commands and aliases")
+        aliases = {name.replace("junctionrl", "rl-tsc", 1): entry for name, entry in primary.items()}
+        commands = {"junctionrl-gui": "junctionrl.gui:main", "junctionrl-deploy": "junctionrl.deployment:main"}
+        if dict(scripts["console_scripts"]) != primary | aliases | commands:
+            raise ValueError("The wheel must include the primary commands, aliases, GUI and deployment commands")
     with tarfile.open(sdist) as archive:
         names = {n.split("/", 1)[-1] for n in archive.getnames()}
         check_public_files(names)
-        expected = {"examples/verify_container.py", "docs/reward-reference.md",
-                    "docs/install.md", "examples/films/__main__.py",
-                    "examples/configs/recorded-junction.yaml", "tests/test_dashboard.py",
-                    "src/junctionrl/experiments/dashboard.html", "src/rl_tsc/__init__.py"}
+        expected = {
+            "docs/deployment.md",
+            "docs/gui.md",
+            "docs/gui/overview.png",
+            "docs/install.md",
+            "docs/reward-reference.md",
+            "examples/configs/recorded-junction.yaml",
+            "examples/films/__main__.py",
+            "examples/verify_container.py",
+            "tests/test_dashboard.py",
+        }
+        expected.update(f"src/{name}" for name in PACKAGE_FILES)
         if expected - names:
-            raise ValueError(f"Check nested examples and source contents: {expected - names}")
+            raise ValueError(f"Missing source archive files: {sorted(expected - names)}")
 
 
 if __name__ == "__main__":

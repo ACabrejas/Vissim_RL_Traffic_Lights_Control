@@ -10,11 +10,11 @@ JunctionRL lets you compare signal controllers under the same scheduled traffic,
 
 The five junctions above have 3, 4, 8, 10 and 12 vehicle stages. The [network guide](docs/junctions.md) shows which turning movements receive green together. The toolkit also includes four simpler crossings and four corridors. Each of the 13 layouts accepts [pedestrian demand and mixed traffic](docs/pedestrians.md).
 
-[Download v0.1.0 and the PDF manual](https://github.com/ACabrejas/JunctionRL/releases/tag/v0.1.0) | [Read the manual online](https://acabrejas.github.io/JunctionRL/)
+[Download v0.2.0 and the PDF manual](https://github.com/ACabrejas/JunctionRL/releases/tag/v0.2.0) | [Read the manual online](https://acabrejas.github.io/JunctionRL/)
 
 ## Quick start
 
-Use Python 3.11 for the examples. Download the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.1.0.zip) and extract it, or clone the repository. Open a terminal in the directory containing `pyproject.toml`.
+Use Python 3.11 for the examples. Download the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.0.zip) and extract it, or clone the repository. Open a terminal in the directory containing `pyproject.toml`.
 
 ```sh
 python -m venv .venv

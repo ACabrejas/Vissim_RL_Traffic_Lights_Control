@@ -16,6 +16,7 @@ nav:
   - Getting started:
       - The traffic behind a decision: docs/foundations.md
       - Installation options: docs/install.md
+      - Graphical workbench: docs/gui.md
       - Your first experiment: docs/first-run.md
       - Working in a notebook: docs/notebook.md
       - Watching a controller: docs/watch.md
@@ -56,6 +57,7 @@ nav:
       - Estimating resources: docs/performance.md
       - Parallel experiments: docs/sweeps.md
       - Remote training: docs/cloud.md
+      - Google Cloud Batch and Slurm: docs/deployment.md
   - Other simulators:
       - Vissim COM: docs/vissim.md
       - UXsim replay: docs/uxsim.md

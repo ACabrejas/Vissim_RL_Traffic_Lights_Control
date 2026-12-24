@@ -1,0 +1,555 @@
+'use strict';
+window.Workbench=(()=>{
+  const icons={
+    jobs:'M5 4h14v16H5zM9 8l6 4-6 4z',
+    studies:'M3 6h7l2 2h9v12H3zM3 10h18',
+    library:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+    compare:'M3 20h18M5 16V9m7 7V4m7 12v-5',
+    data:'M4 6c0-5 16-5 16 0s-16 5-16 0v12c0 5 16 5 16 0V6M4 12c0 5 16 5 16 0',
+    inspect:'M14 14l6 6M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0',
+    design:'M3 7h4m4 0h10M3 17h10m4 0h4M11 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M17 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
+    plan:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12l2 2 5-4M8 17h8',
+    report:'M6 3h8l5 5v13H6zM14 3v6h5M9 13h7M9 17h5',
+    decisions:'M3 12h4l3-8 4 16 3-8h4',
+    info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M9.5 9a2.5 2.5 0 1 1 4 2c-1 .7-1.5 1.2-1.5 2.5M12 17v.1',
+    arrow:'M4 12h15M13 6l6 6-6 6',
+    open:'M13 4h7v7M20 4L10 14M9 5H4v15h15v-5',
+    check:'M5 12l4 4 10-10',
+    bookmark:'M6 3h12v18l-6-4-6 4z',
+    filter:'M3 5h18M6 12h12M9 19h6',
+    menu:'M3 5h18M3 12h18M3 19h18'
+  };
+  const icon=(key,w=18)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
+  const nav={library:'Experiments',compare:'Compare',studies:'Saved studies',jobs:'Local jobs',data:'Recordings',report:'Reports',inspect:'Run overview',decisions:'Decisions',design:'Designer',plan:'Review & jobs'};
+  const tabsByName=['inspect','decisions','design','plan'];
+  const tabHash=['overview','decisions','designer','review'];
+  const read=(k,defaultValue)=>{try{return JSON.parse(localStorage.getItem('jr:'+k))??defaultValue}catch{return defaultValue}};
+  const persist=(k,v)=>{try{localStorage.setItem('jr:'+k,JSON.stringify(v))}catch{toast('Browser settings unavailable in this session.')}};
+  const alg=r=>String(r?.learner?.algorithm||r?.name||'Unknown').replaceAll('_',' ').toUpperCase();
+  const env=r=>r?.config?.environment||{};
+  const pretty=v=>typeof v==='string'?title(v):typeof v==='object'&&v?'Custom':'—';
+  const tag=(v,t='')=>`<span class="wb-tag ${t}">${esc(v)}</span>`;
+  const short=r=>r.source.slice(0,16);
+  let items=[],chosen=[],current=0,section='',request=0,toastTimer,reader=0;
+  let filter={text:'',status:'',reward:'',demand:'',scenario:'',sort:'default',pinned:false,page:0};
+  const stars=new Set(read('stars',[]));
+  const usable=r=>r?.config?.environment&&r.learner?.algorithm;
+  const complete=r=>usable(r)&&r.final.length&&!r.errors.length;
+  const byKey=key=>items.find(r=>short(r)===key);
+  const fromQuery=()=>new URLSearchParams(location.search);
+  const slugList=()=>chosen.map(i=>short(items[i]));
+  const api=async path=>{
+    const response=await fetch(path);
+    if(!response.ok)throw Error('Could not read the saved data. Verify the folder and package format.');
+    return response.json();
+  };
+  function toast(message){
+    const el=$('#toast');el.textContent=message;el.hidden=false;
+    clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3400);
+  }
+  function routeUrl(key,i=current){
+    const url=new URL(location.pathname,location.origin);
+    if(tabsByName.includes(key))url.searchParams.set('run',short(items[i]));
+    if(key==='compare')url.searchParams.set('set',slugList().join(','));
+    url.hash=tabHash[tabsByName.indexOf(key)]||key;
+    return url;
+  }
+  function navigate(key,i=current){
+    if(key==='compare'&&section==='compare')return;
+    if(key==='compare'&&chosen.length<2){
+      if(section!=='library')navigate('library');
+      toast('Select two to six experiments to compare.');return;
+    }
+    if(tabsByName.includes(key)&&!usable(items[i])){
+      navigate('library');toast('Open an experiment with a readable manifest first.');return;
+    }
+    const url=routeUrl(key,i);
+    if(url.href!==location.href)history.pushState(null,'',url);
+    dispatch();
+  }
+  function shell(key){
+    section=key;document.body.classList.remove('menu-open');
+    const item=items[current];
+    const button=k=>`<button data-nav="${k}" ${key===k?'aria-current="page"':''}>${icon(k)}${nav[k]}${k==='compare'?'<span class="wb-count">'+chosen.length+'</span>':''}</button>`;
+    $('#rail').innerHTML=`<div class="wb-logo"><img src="mark.svg" width="31" alt="">JunctionRL</div>
+      <nav aria-label="Workbench"><h3>Workspace</h3>${Object.keys(nav).slice(0,6).map(button).join('')}
+      <div class="wb-focus"><h3>Active run</h3><b>${esc(alg(item))}</b><span>${esc(pretty(env(item).scenario))} · Seed ${esc(item?.learner.seed??'—')}</span></div>
+      ${tabsByName.map(button).join('')}</nav>
+      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.2.0</small></div>`;
+    $('#crumb').innerHTML=`<div><button id="menu" aria-label="Toggle navigation" aria-controls="rail" aria-expanded="false">${icon('menu')}</button>
+      <button id="home">Workspace</button><span class="wb-slash">/</span><b>${nav[key]}</b></div>
+      <div><span class="wb-local"><i></i> Local · Source runs read only</span><button data-manual aria-label="Help and shortcuts" data-tip="Field guide and shortcuts (?)">${icon('info',20)}</button></div>`;
+    $('#home').onclick=()=>navigate('library');
+    $('#menu').onclick=()=>{
+      const opened=document.body.classList.toggle('menu-open');
+      $('#menu').setAttribute('aria-expanded',String(opened));
+      if(opened)$('#rail [aria-current]')?.focus();
+    };
+    document.querySelectorAll('[data-nav]').forEach(b=>b.onclick=()=>navigate(b.dataset.nav));
+    document.querySelectorAll('[data-manual]').forEach(b=>b.onclick=manual);
+    document.title=nav[key]+' · JunctionRL';
+  }
+  function resetView(key){
+    window.Designer?.leave();reader++;request++;
+    $('#toolbar').classList.remove('in-design');$('#toolbar').replaceChildren();
+    $('#alerts').replaceChildren();view.replaceChildren();
+    shell(key);window.scrollTo(0,0);
+  }
+  function beginRun(i){
+    current=i;
+    persist('active',short(items[i]));
+    resetView(tabsByName[Math.max(0,tabHash.indexOf(location.hash.slice(1).split('/')[0]))]);
+    view.innerHTML='<div class="box" role="status">Opening saved run…</div>';
+    return request;
+  }
+  function onTab(k){
+    if(!items.length)return;
+    $('#wb-return')?.remove();
+    if(k===1&&history.state?.fromChart){
+      const back=document.createElement('button');
+      back.id='wb-return';back.textContent='← Return to chart';back.onclick=()=>history.back();
+      $('#alerts').prepend(back);
+    }
+    reader++;
+    if(section!==tabsByName[k]){
+      history.pushState(null,'',routeUrl(tabsByName[k]));
+      shell(tabsByName[k]);window.scrollTo(0,0);
+    }
+  }
+  async function dispatch(){
+    const key=location.hash.slice(1).split('/')[0];
+    const query=fromQuery();
+    const page=tabHash.includes(key)?tabsByName[tabHash.indexOf(key)]:['compare','report','data','studies','library','jobs'].includes(key)?key:items.length===1?(items[0].template?'design':'inspect'):'library';
+    if(page==='compare'&&query.has('set')){
+      const keys=query.get('set').split(',');
+      const refs=keys.map(byKey);
+      if(keys.length<2||keys.length>6||new Set(keys).size!==keys.length||refs.some(r=>!usable(r))){
+        library();toast('The linked comparison is incomplete. Select the runs again.');return;
+      }
+      if(jobRows&&refs.some(r=>!jobRows.has(r.index)))jobRows=null;
+      chosen=refs.map(r=>r.index);persist('selection',slugList());
+    }
+    if(page==='jobs'){resetView('jobs');return window.Jobs.show()}
+    if(page==='library')return library();
+    if(page==='studies')return studies();
+    if(page==='data'||page==='report')return resources(page);
+    if(page==='compare')return chosen.length>=2?comparison():library();
+    const ref=query.get('run'),source=ref?byKey(ref):items[current];
+    if(!source){library();toast('The linked run is unavailable in this collection.');return}
+    if(!ref)history.replaceState(null,'',location.pathname+'?run='+short(source)+(location.hash||(source.template?'#designer':'#overview')));
+    try{await openRun(source.index)}catch(e){failed(e)}
+  }
+  let jobRows=null,jobSummary='';
+  async function start(){
+    try{
+      const jobId=fromQuery().get('job');
+      if(jobId){
+        const res=await fetch('/results',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jobId})});
+        const info=await res.json();
+        if(res.ok){
+          jobRows=new Set(info.indices);
+          jobSummary='Job '+jobId.slice(0,12)+' · '+info.available+' of '+info.total+' variants available';
+        }else{
+          history.replaceState(null,'','/#jobs');
+          toast(info.error||'Cannot reopen job results.');
+        }
+      }
+      names=await api('/runs');
+      let next=0;
+      const pool=async()=>{
+        while(next<names.length){
+          const i=next++;
+          try{items[i]=await api('/catalog/'+i)}
+          catch(e){items[i]={index:i,source:'missing-'+i,name:names[i],config:{},learner:{},errors:[e.message],final:[],recording:{}}}
+          view.textContent='Reading run summaries · '+items.filter(Boolean).length+' / '+names.length;
+        }
+      };
+      await Promise.all(Array.from({length:Math.min(3,names.length)},pool));
+      current=(byKey(read('active',''))||items.find(usable)||items[0]).index;
+      const saved=read('selection',null);
+      chosen=(saved||[]).map(byKey).filter(usable).map(r=>r.index).slice(0,6);
+      if(!saved&&names.length>1){
+        chosen=['ppo','a2c','rainbow'].map(n=>items.find(r=>r.name===n&&usable(r))?.index).filter(Number.isInteger);
+        if(chosen.length<2)chosen=[];
+      }
+      if(jobRows){
+        const valid=items.filter(r=>jobRows.has(r.index)&&usable(r));
+        if(valid.length)current=valid[0].index;
+        chosen=valid.length<=6?valid.map(r=>r.index):[];
+      }
+      document.body.classList.toggle('wb-compact',read('compact',false));
+      $('.wb-skip').onclick=e=>{e.preventDefault();view.focus();view.scrollIntoView({block:'start'})}; window.addEventListener('popstate',dispatch);
+      document.addEventListener('keydown',e=>{
+        if(e.key==='Tab'&&!$('#manual').open&&document.body.classList.contains('menu-open')){
+          const buttons=$('#rail').querySelectorAll('button');
+          if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons[buttons.length-1].focus()}
+          if(!e.shiftKey&&document.activeElement===buttons[buttons.length-1]){e.preventDefault();buttons[0].focus()}
+        }
+        if(e.key==='Escape'&&document.body.classList.contains('menu-open')){
+          document.body.classList.remove('menu-open');$('#menu').setAttribute('aria-expanded','false');$('#menu').focus();
+        }
+        if(e.ctrlKey||e.metaKey||e.altKey||e.target.closest('input,select,textarea,[contenteditable]')||$('#manual').open)return;
+        if(e.key==='?')manual();
+        if(e.key==='/'){e.preventDefault();if(section!=='library')navigate('library');$('#wb-search')?.focus()}
+      });
+      document.addEventListener('click',e=>{
+        if(!e.target.closest('#rail,#menu')){document.body.classList.remove('menu-open');$('#menu')?.setAttribute('aria-expanded','false')}
+      });
+      document.addEventListener('curveepisode',event=>{
+        const {index:i,episode}=event.detail;
+        if(!Number.isInteger(i)||!items[i]||!Number.isInteger(episode)||episode<1)return;
+        const url=routeUrl('decisions',i);
+        url.searchParams.set('episode',episode);url.searchParams.set('step',1);
+        history.replaceState({returnLearner:i},'',location.href);
+        history.pushState({fromChart:true},'',url);dispatch();
+      });
+      await dispatch();
+    }catch(e){failed(e)}
+  }
+  let capabilities;
+  async function prepareRun(i,r){
+    capabilities??=api('/capabilities');
+    const caps=await capabilities;
+    const layout=caps.scenarios[r.config?.environment?.scenario];
+    r.approaches=layout?.approaches||[];
+    r.approachLanes=layout?.approach_lanes||[];
+    if(r.source!==items[i].source)throw Error('This run changed since the library opened. Refresh to reload it.');
+    if(!r.recording?.paged)return;
+    const requested=location.hash==='#decisions'?fromQuery().get('episode'):null;
+    const page=await api('/episode/'+i+'/'+(requested&&r.availableEpisodes?.includes(+requested)?Number(requested):0));
+    if(page.source!==r.source)throw Error('Recording source changed. Reload the library.');
+    for(const k of ['decisions','timing','stages','selectedEpisode','availableEpisodes'])r[k]=page[k];
+    if(page.errors?.length)r.errors=unique([...r.errors,...page.errors]);
+  }
+  async function pageInspector(r,episode=r.selectedEpisode||r.availableEpisodes?.[0]){
+    const seq=++reader, i=current;
+    if(fromQuery().has('episode')&&r.availableEpisodes?.includes(Number(fromQuery().get('episode'))))episode=Number(fromQuery().get('episode'));
+    if(!episode){view.innerHTML='<div class="box">No readable recording is available for this learner.</div>';return}
+    view.innerHTML='<div class="box" role="status">Reading episode '+esc(episode)+'…</div>';
+    try{
+      const first=r.decisions?.[0]?.episode===episode;
+      const page=first?r:await api('/episode/'+i+'/'+episode);
+      if(seq!==reader)return;
+      if(r.source!==page.source)throw Error('The source changed. Refresh the library.');
+      const episodes=r.availableEpisodes||[];
+      const start=Math.max(0,episodes.indexOf(episode)-50);
+      const options=episodes.slice(start,start+101);
+      view.innerHTML=`<div class="wb-paging"><label>Recorded episode <select aria-label="Load recorded episode">${options.map(n=>'<option '+(n===episode?'selected':'')+'>'+esc(n)+'</option>').join('')}</select></label>${episodes.length>101?'<form id="wb-jump"><input required aria-label="Episode number" type="number" min="1" max="'+episodes.at(-1)+'" placeholder="Episode"><button>Go</button></form>':''}<span>${episodes.length} available · one episode loaded</span></div><div id="wb-episode"></div>`;
+      if($('#wb-jump'))$('#wb-jump').onsubmit=e=>{
+        e.preventDefault();const num=Number($('#wb-jump input').value);
+        if(episodes.includes(num))chooseEpisode(num);else toast('This episode has no committed recording.');
+      };
+      $('.wb-paging select').onchange=e=>chooseEpisode(+e.target.value);
+      function chooseEpisode(number){
+        const url=routeUrl('decisions',i);
+        url.searchParams.set('episode',number);
+        history.replaceState(null,'',url);pageInspector(r,number);
+      };
+      if(page.decisions.length)renderInspector($('#wb-episode'),{...r,...page,approaches:r.approaches,selectedEpisode:episode});
+      else $('#wb-episode').textContent=page.errors.join(' ')||'This episode has no readable decisions.';
+    }catch(e){if(seq===reader)view.textContent=e.message}
+  }
+  function top(title,sub,actions=''){
+    $('#toolbar').innerHTML=`<div class="wb-head"><div><h1>${title}</h1><p>${sub}</p></div><div class="wb-tools">${actions}</div></div>`;
+  }
+  function spark(r){
+    const points=r.sparkline||[];
+    if(points.length<2||points.some(v=>!Number.isFinite(v)))return '—';
+    const max=Math.max(...points,1);
+    const path=points.map((v,i)=>(i?'L':'M')+(2+i*96/(points.length-1)).toFixed(2)+' '+(29-26*v/max).toFixed(2)).join(' ');
+    const hint='Training mean queue · '+points.map(v=>v.toFixed(1)).join(' → ')+' vehicles. Each line has its own scale.';
+    return `<svg class="wb-spark" viewBox="0 0 100 32" data-tip="${esc(hint)}" aria-label="${esc(hint)}" role="img"><path d="${path} L98 31H2Z" fill="#e3f5f1"/><path d="${path}" stroke="#047e71" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>`;
+  }
+  function saveComparison(url){
+    persist('lastComparison',{params:url.search,keys:slugList()});
+  }
+  async function continuity(){
+    const host=$('#wb-continuity');
+    const saved=read('lastComparison',null);
+    const refs=Array.isArray(saved?.keys)?saved.keys.map(byKey):[];
+    const resume=refs.length>=2&&refs.length<=6&&refs.every(usable)&&typeof saved.params==='string';
+    const issues=items.filter(r=>!r.template&&(!jobRows||jobRows.has(r.index))&&!complete(r));
+    const url=resume?new URLSearchParams(saved.params):null;
+    const ref=url?.get('ref')||'fixed';
+    const description=resume?refs.map(alg).join(' · ')+' / '+(refs[Number(ref)]?alg(refs[Number(ref)]):pretty(ref))+' / '+(url.get('traffic')==='all'||!url.has('traffic')?'All draws':'Draw '+url.get('traffic')):'';
+    let studies=[];
+    let failed=false;
+    try{
+      const entries=await api('/studies');
+      studies=entries.map(e=>({...e,run:items.find(r=>r.source===e.source)})).filter(e=>e.run).sort((a,b)=>String(b.savedAt).localeCompare(String(a.savedAt)));
+    }catch{failed=true}
+    if(!host.isConnected)return;
+    const latest=studies[0];
+    const card=(id,heading,line,cta)=>`<button id="${id}"><small>${heading}</small><b>${esc(line)}</b><span>${cta} ${icon('arrow',14)}</span></button>`;
+    host.innerHTML=(resume?card('wb-resume','Last comparison',description,'Resume comparison'):'')+
+      (latest?card('wb-recent','Latest saved study',latest.name+' · Rev '+latest.revision,'Review study'):failed?card('wb-recent','Saved studies','Index unavailable','Retry in studies'):'')+
+      (issues.length?card('wb-attention','Needs review',alg(issues[0])+' · '+(issues[0].errors[0]||'No verified evaluation'),'Inspect '+issues.length+' affected'):'');
+    if($('#wb-attention'))$('#wb-attention').onclick=()=>{filter={text:'',sort:'default',page:0,status:'issues',pinned:false};library();$('#wb-search').focus()};
+    if($('#wb-resume'))$('#wb-resume').onclick=()=>{
+      const dest=routeUrl('compare');dest.search=url.toString();dest.searchParams.set('set',saved.keys.join(','));
+      history.pushState(null,'',dest);dispatch();
+    };
+    if($('#wb-recent'))$('#wb-recent').onclick=()=>{
+      if(!latest)return navigate('studies');
+      const dest=routeUrl('plan',latest.run.index);dest.hash+='/'+latest.id;history.pushState(null,'',dest);dispatch();
+    };
+  }
+
+  function library(){
+    resetView('library');
+    if(items.length===1&&items[0].template){
+      top('Experiments','Create a study or reopen results from a local job.');
+      view.innerHTML='<section class="box"><h2>Start with a protected crossing</h2><p>Try six short training episodes with PPO, or choose a different controller in Designer. Nothing runs until you confirm.</p><button class="primary" id="begin">Design study →</button> <button id="reconnect">Local jobs</button></section>';
+      $('#begin').onclick=()=>navigate('design',0);
+      $('#reconnect').onclick=()=>navigate('jobs');return;
+    }
+    const scoped=items.filter(r=>!r.template&&(!jobRows||jobRows.has(r.index)));
+    const n=scoped.length,ready=scoped.filter(complete).length,recorded=scoped.filter(r=>r.recording?.available).length;
+    top('Experiment library',items.every(r=>r.trainingCount<1500)?'Short runs for software checks · Use these results for inspection only.':'Browse saved training runs and compare held-out results.',
+      `<button id="density" aria-pressed="${document.body.classList.contains('wb-compact')}">${icon('menu',16)}Compact</button>
+      <button class="primary" id="wb-compare">Compare runs ${icon('arrow')}</button>`);
+    if(jobRows){
+      $('#alerts').innerHTML='<div class="notice">'+esc(jobSummary)+' · <button id="wb-all-runs">Show entire library</button></div>';
+      $('#wb-all-runs').onclick=()=>{jobRows=null;history.replaceState(null,'','/#library');library()};
+    }
+    $('#density').onclick=()=>{
+      const on=document.body.classList.toggle('wb-compact');
+      persist('compact',on);$('#density').setAttribute('aria-pressed',on);
+    };
+    $('#wb-compare').onclick=()=>navigate('compare');
+    const counters=[['','library','Experiments',n],['ready','check','Ready to inspect',ready],['records','decisions','With recordings',recorded],['issues','info','Needs review',n-ready]];
+    const select=(label,key,list)=>`<select aria-label="${label}" id="wb-${key}"><option value="">${label}</option>${unique(list.filter(v=>typeof v==='string')).map(v=>'<option value="'+esc(v)+'" '+(filter[key]===v?'selected':'')+'>'+esc(pretty(v))+'</option>').join('')}</select>`;
+    view.innerHTML=`<div class="wb-stats">${counters.map(([key,id,label,v])=>`<button data-status="${key}"><span>${icon(id,21)}</span><div><small>${label}</small><b>${v}</b></div></button>`).join('')}</div>
+    <div id="wb-continuity"></div><section class="wb-library">
+      <div class="wb-filters"><label>${icon('inspect',17)}<input type="search" placeholder="Search runs, methods, seeds…" aria-label="Search experiments" id="wb-search" value="${esc(filter.text)}"><kbd>/</kbd></label>
+        ${select('All junctions','scenario',items.map(r=>env(r).scenario))}
+        ${select('All rewards','reward',items.map(r=>env(r).reward))}
+        ${select('All demand','demand',items.map(r=>env(r).demand))}
+        <button id="wb-pinned" data-tip="Show bookmarked runs" aria-label="Bookmarked only" aria-pressed="${filter.pinned}">${icon('bookmark')}</button></div>
+      <div id="wb-tray"></div>
+      <div id="wb-rows"></div>
+      <div id="wb-foot"></div>
+    </section><p class="wb-fine">Training traces use independent scales. Held-out metrics describe saved draws. Check replication and matched demand before interpreting differences.</p>`;
+    continuity();
+    $('#wb-search').oninput=e=>{filter.text=e.target.value;filter.page=0;rows()};
+    for(const k of ['scenario','reward','demand'])$('#wb-'+k).onchange=e=>{filter[k]=e.target.value;filter.page=0;rows()};
+    document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{filter.status=b.dataset.status;filter.page=0;rows()});
+    $('#wb-pinned').onclick=()=>{filter.pinned=!filter.pinned;$('#wb-pinned').setAttribute('aria-pressed',filter.pinned);filter.page=0;rows()};
+    rows();
+  }
+  function matches(r){
+    if(r.template||(jobRows&&!jobRows.has(r.index)))return false;
+    const e=env(r);
+    if(filter.status==='ready'&&!complete(r)||filter.status==='issues'&&complete(r)||filter.status==='records'&&!r.recording?.available)return false;
+    if(filter.pinned&&!stars.has(r.source))return false;
+    if(['scenario','demand','reward'].some(key=>filter[key]&&e[key]!==filter[key]))return false;
+    const text=[r.name,alg(r),r.learner.seed,'seed '+r.learner.seed,e.scenario,e.reward,pretty(e.demand),r.learner.checkpoint,r.started_at].join(' ').replaceAll('_',' ').toLowerCase();
+    return filter.text.trim().toLowerCase().replaceAll('_',' ').split(/\s+/).every(word=>text.includes(word));
+  }
+  const loss=r=>r.final?.length?mean(r.final.map(x=>x.vehicle_time_loss_s)):null;
+  function toggle(i){
+    if(chosen.includes(i))chosen=chosen.filter(v=>v!==i);
+    else if(chosen.length===6)toast('Six runs selected. Remove one to add another.');
+    else chosen.push(i);
+    persist('selection',slugList());rows();
+  }
+  function rows(){
+    const matchesList=items.filter(matches);
+    const sorters={name:(a,b)=>alg(a).localeCompare(alg(b)),loss:(a,b)=>(loss(a)??Infinity)-(loss(b)??Infinity),date:(a,b)=>String(b.started_at).localeCompare(String(a.started_at))};
+    const sorter=sorters[filter.sort.replace('-','')];
+    if(sorter)matchesList.sort((a,b)=>(filter.sort.startsWith('-')?-1:1)*sorter(a,b));
+    const count=matchesList.length, start=filter.page*25, list=matchesList.slice(start,start+25);
+    document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.status===filter.status));
+    $('#wb-compare').disabled=chosen.length<2;
+    $('#wb-compare').innerHTML='Compare'+(chosen.length?' '+chosen.length:' runs')+' '+icon('arrow');
+    $('.wb-count').textContent=chosen.length;
+    $('#wb-tray').innerHTML=`<b>${chosen.length} of 6 selected</b>${chosen.map(i=>`<button data-drop="${i}" aria-label="Remove ${esc(items[i].name)}">${esc(alg(items[i]))}${items[i].learnerCount>1?' · '+esc(items[i].learner.seed):''} <span>×</span></button>`).join('')}${chosen.length?'<button id="clear">Clear</button>':'<span>Select at least two runs to compare.</span>'}<small>${count} of ${jobRows?.size??items.filter(r=>!r.template).length} runs</small>`;
+    if($('#clear'))$('#clear').onclick=()=>{chosen=[];persist('selection',[]);rows()};
+    document.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>toggle(+b.dataset.drop));
+    const sort=(name,label)=>`<button data-sort="${name}">${label} ${filter.sort===name?'↑':filter.sort==='-'+name?'↓':'↕'}</button>`;
+    $('#wb-rows').innerHTML=count?`<table class="wb-table"><thead><tr><th aria-label="Selected"></th><th>${sort('name','Experiment')}</th><th>Junction & demand</th><th>Episodes</th><th>Queue · veh ${help('Training mean queue in vehicles. Each miniature chart uses its own scale. Open Compare for a common axis.')}</th><th>${sort('loss','Held-out loss')} ${help('Mean held-out time loss across saved traffic draws, in vehicle-seconds. This is descriptive, not a ranking.')}</th><th>Evidence</th><th aria-label="Actions"></th></tr></thead><tbody>
+      ${list.map(r=>{
+        const e=env(r),i=r.index,ok=usable(r),star=stars.has(r.source);
+        const status=complete(r)?tag('Ready'):tag('Review','warning');
+        return `<tr class="${chosen.includes(i)?'wb-chosen':''}">
+        <td><input type="checkbox" data-pick="${i}" aria-label="Compare ${esc(r.name)}, learner ${esc(r.learner.seed)}" ${chosen.includes(i)?'checked':''} ${ok?'':'disabled'}></td>
+        <td><button class="wb-link" data-open="${i}">${esc(alg(r))}</button><small>${esc(r.name)} · Seed ${esc(r.learner.seed??'—')}</small></td>
+        <td>${esc(pretty(e.scenario))}<small>${esc(pretty(e.demand))} · ${esc(e.duration_s??'—')} s</small></td>
+        <td>${esc(r.trainingCount??'—')}<small>${esc(e.decision_s??3)} s clock</small></td>
+        <td>${spark(r)}</td><td>${format(loss(r))}<small>veh·s</small></td>
+        <td><span data-tip="${esc(r.errors.join(' ')||'Saved training and evaluation records are available.')}">${status}</span></td>
+        <td><button class="wb-star" data-star="${i}" aria-pressed="${star}" aria-label="Bookmark ${esc(r.name)}, learner ${esc(r.learner.seed)}">${icon('bookmark',17)}</button></td></tr>`;
+      }).join('')}</tbody></table>`:'<div class="wb-empty"><h2>No matching runs</h2><p>Try a different search or remove filters.</p><button id="resetFilters">Clear filters</button></div>';
+    $('#wb-foot').innerHTML=`<span>${count?start+1:0}–${Math.min(count,start+25)} of ${count}</span>${count>25?'<button id="previous">Previous</button><button id="next">Next</button>':''}`;
+    if($('#previous')){
+      $('#previous').disabled=start===0;$('#next').disabled=start+25>=count;
+      $('#previous').onclick=()=>{filter.page--;rows()};$('#next').onclick=()=>{filter.page++;rows()};
+    }
+    if($('#resetFilters'))$('#resetFilters').onclick=()=>{filter={text:'',sort:'default',page:0,status:'',pinned:false};library()};
+    view.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{filter.sort=filter.sort===b.dataset.sort?'-'+b.dataset.sort:b.dataset.sort;rows();$('[data-sort="'+b.dataset.sort+'"]').focus()});
+    view.querySelectorAll('[data-pick]').forEach(b=>b.onchange=()=>{toggle(+b.dataset.pick);$('[data-pick="'+b.dataset.pick+'"]')?.focus({preventScroll:true})});
+    view.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>usable(items[b.dataset.open])?navigate('inspect',+b.dataset.open):toast(items[b.dataset.open].errors.join(' ')));
+    view.querySelectorAll('[data-star]').forEach(b=>b.onclick=()=>{
+      const id=items[b.dataset.star].source;
+      if(stars.has(id))stars.delete(id);else stars.add(id);
+      persist('stars',[...stars]);if(filter.pinned&&list.length===1&&filter.page)filter.page--;
+      rows();$('[data-star="'+b.dataset.star+'"]')?.focus({preventScroll:true});
+    });
+  }
+
+  async function comparison(){
+    resetView('compare');
+    const ticket=request;
+    top('Compare experiments','Matched traffic, training histories and configuration differences.',
+      '<button id="wb-copy">Copy link</button><button class="primary" id="wb-change">Edit selection</button>');
+    $('#wb-change').onclick=()=>navigate('library');
+    $('#wb-copy').onclick=async()=>{
+      try{await navigator.clipboard.writeText(location.href);toast('Local comparison link copied.')}
+      catch{toast('Copy the comparison address from the browser.')}
+    };
+    view.innerHTML='<div class="box" role="status">Reading selected checkpoint histories…</div>';
+    try{
+      const data=await Promise.all(chosen.map(i=>api('/series/'+i)));
+      if(ticket!==request)return;
+      if(data.some(r=>r.source!==items[r.index].source))throw Error('A checkpoint changed. Reload the library before comparing.');
+      const frame=document.createElement('section');
+      view.replaceChildren(frame);
+      renderComparison(frame,data,i=>navigate('inspect',i));
+      bindComparisonURL(frame);
+    }catch(e){if(ticket===request)view.textContent=e.message}
+  }
+  function bindComparisonURL(frame,single=false){
+    const query=fromQuery();
+    const controls={metric:'[data-cmp-metric]',ref:'[data-cmp-ref]',traffic:'[data-cmp-draw]',curve:'.cr-metric',smooth:'.cr-smooth'};
+    const trade=frame.querySelector('.cmp-trade');
+    const phase=query.get('phase');
+    if(trade){
+      const x=frame.querySelector('[data-trade-x]'),y=frame.querySelector('[data-trade-y]');
+      const known=value=>[...x.options].some(opt=>opt.value===value);
+      if(known(query.get('x'))&&known(query.get('y'))&&query.get('x')!==query.get('y')){
+        x.value=query.get('x');y.value=query.get('y');x.dispatchEvent(new Event('change'));
+      }
+      if(query.get('trade')==='1')trade.open=true;
+    }
+    if(phase==='validation')frame.querySelector('[data-phase=validation]')?.click();
+    for(const [param,selector] of Object.entries(controls)){
+      const el=frame.querySelector(selector),val=query.get(param);
+      if(val!==null&&el&&!el.disabled&&Array.from(el.options).some(o=>o.value===val&&!o.disabled)){
+        el.value=val;el.dispatchEvent(new Event('change',{bubbles:true}));
+      }
+    }
+    const chart=frame.querySelector('.cr-card');
+    chart?.restoreView?.(query);
+    const returning=history.state?.returnLearner;
+    if(Number.isInteger(returning)){
+      history.replaceState(null,'',location.href);
+      requestAnimationFrame(()=>{
+        const link=frame.querySelector('[data-cr-episode="'+returning+'"]');
+        if(!link?.isConnected)return;
+        link.focus({preventScroll:true});
+        link.scrollIntoView({block:'center'});
+      });
+    }
+    function save(){
+      if(!frame.isConnected)return;
+      const url=routeUrl(single?'inspect':'compare');
+      for(const [param,selector] of Object.entries(controls)){
+        const el=frame.querySelector(selector);
+        if(el&&!el.disabled&&el.value)url.searchParams.set(param,el.value);
+      }
+      const phase=frame.querySelector('[data-phase][aria-pressed=true]')?.dataset.phase;
+      if(phase)url.searchParams.set('phase',phase);
+      if(trade?.open){
+        url.searchParams.set('trade','1');
+        url.searchParams.set('x',frame.querySelector('[data-trade-x]').value);
+        url.searchParams.set('y',frame.querySelector('[data-trade-y]').value);
+      }
+      chart?.writeView?.(url.searchParams);
+      history.replaceState(null,'',url);
+      if(!single)saveComparison(url);
+    }
+    if(!single)saveComparison(new URL(location.href));
+    frame.addEventListener('curvechange',save);
+    frame.addEventListener('change',save,true);
+    trade?.addEventListener('toggle',save);
+    frame.addEventListener('click',e=>{if(e.target.closest('[data-phase]'))save()});
+  }
+  async function studies(){
+    resetView('studies');
+    const ticket=request;
+    top('Saved studies','To transfer settings, open Review → Portable study → Check definition file. Use the same package version.',
+      '<button id="wb-new" class="primary">Fork active run '+icon('arrow')+'</button>');
+    $('#wb-new').onclick=async()=>{
+      if(!usable(items[current]))return navigate('library');
+      history.pushState(null,'',routeUrl('inspect'));
+      await openRun(current);
+      if(section==='inspect')Designer.fork();
+    };
+    view.innerHTML='<div class="box" role="status">Matching saved drafts to source runs…</div>';
+    try{
+      const records=await api('/studies');
+      if(ticket!==request)return;
+      const entries=records.map(entry=>({...entry,run:items.find(r=>r.source===entry.source)})).filter(e=>e.run);
+      if(!entries.length){
+        view.innerHTML='<div class="box wb-empty"><h2>No saved studies for these runs</h2><p>Fork a run to start a study. To import a portable definition, open Review &amp; jobs on a local reference, then choose Check definition file.</p><button id="chooseSource">Choose a source</button></div>';
+        $('#chooseSource').onclick=()=>navigate('library');return;
+      }
+      view.innerHTML='<div class="wb-files">'+entries.map((e,i)=>`<article class="box">
+        <div class="wb-file-title">${icon('studies',20)}<b>${esc(e.name)}</b></div>
+        <p class="sub">Revision ${esc(e.revision)} · ${esc(new Date(e.savedAt).toLocaleString())}</p>
+        <p>Source · ${esc(alg(e.run))} · Seed ${esc(e.run.learner.seed)}</p>
+        <p>${esc(e.method.toUpperCase())} · ${esc(pretty(e.scenario))} · ${esc(e.variants)} variant${e.variants===1?'':'s'}</p>
+        <div><button data-study="${i}" class="primary">Review</button><button data-edit="${i}">Edit draft</button></div>
+      </article>`).join('')+'</div><p class="wb-fine">If this tab has newer unsaved edits, opening the study preserves those changes.</p>';
+      view.querySelectorAll('[data-study],[data-edit]').forEach(button=>button.onclick=()=>{
+        const entry=entries[+(button.dataset.study??button.dataset.edit)];
+        const url=routeUrl(button.hasAttribute('data-edit')?'design':'plan',entry.run.index);
+        url.hash+='/'+entry.id;history.pushState(null,'',url);dispatch();
+      });
+    }catch{if(ticket===request)view.textContent='Cannot read the saved study index. Source runs are unchanged.'}
+  }
+  function resources(key){
+    resetView(key);
+    const data=key==='data';
+    top(nav[key],data?'Recorded training experience by learner. Open an episode to check its stored measurements.':'Open the original report for the current checkpoint and held-out traffic.');
+    view.innerHTML=`<div class="wb-files">${items.map(r=>{
+      const x=r.recording||{},enabled=data?x.available:r.report;
+      const context=esc(alg(r))+' · Seed '+esc(r.learner.seed??'—');
+      const description=data?`${esc(x.profile||'No profile')} · ${x.episodeCount||0} saved episodes · ${format((x.bytes||0)/1024)} KiB`:
+        esc(r.learner.checkpoint||'Missing checkpoint')+' · '+r.final.length+' held-out draws';
+      return `<article class="box"><div class="wb-file-title">${icon(data?'decisions':'report',20)}<b>${context}</b></div>
+        <p class="sub">${esc(r.name)} · ${esc(pretty(env(r).scenario))}</p><p>${description}</p>
+        <div>${enabled?(data?'<button data-review="'+r.index+'">Inspect decisions →</button>':'<a class="action" rel="noopener" target="_blank" href="/report/'+r.index+'">'+(r.learnerCount>1?'Shared report':'Source report')+' ↗</a>'):tag('Unavailable','warning')}
+        ${data&&x.paged?tag('Episode paging'):''}</div>
+        ${r.errors.length?'<details><summary>Evidence notes</summary><p>'+r.errors.map(esc).join('<br>')+'</p></details>':''}</article>`;
+    }).join('')}</div>`;
+    view.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>navigate('decisions',+b.dataset.review));
+  }
+  function manual(){
+    const dialog=$('#manual');
+    const sections=[
+      ['library','Find and compare runs','Search by algorithm, folder, learner seed, scenario or reward. Select two to six rows, then Compare. Check the actual traffic seeds and configuration differences before interpreting a chart. A bookmark stays in this browser on this port.'],
+      ['compare','Read traffic results','Each traffic seed is one planned demand draw. A learner seed identifies independent training. More traffic draws do not give you more trained policies. Use a fixed-time or queue controller as the reference. Inspect admissions and unfinished traffic when interpreting delay.'],
+      ['inspect','Trace a checkpoint','Training records the evolving policy. Validation measures saved snapshots on reserved traffic. Final evaluation uses its own held-out draws. Selecting an earlier snapshot does not change the checkpoint used in the final panel.'],
+      ['decisions','Explain a signal','Play or scrub saved intervals, then enlarge and pan the stage diagrams. Minimum green and clearance can delay a request. Queue bars show before and after snapshots for the entire decision. Approach totals follow the installed catalogue lane order when dimensions agree. The recording contains no vehicle trajectories.'],
+      ['studies','Reopen saved work','The list includes locally saved drafts matching the current run collection. Open a draft to edit or review it. Newer unsaved work stays in the current tab. Drafts remain separate from the experiment data.'],
+      ['design','Prepare a study','Fork the active run, set the scenario and controller, then compare one factor in Study. Keep traffic splits disjoint. Use Save draft for persistent local work. More contains import, export and reset. For transfer, use Review &amp; jobs → Export definition. Check definition file can open it as a separate draft. A proposal can edit a draft but cannot start execution.'],
+      ['plan','Check planned workloads','Simulated seconds describe traffic exposure. Real elapsed time and total disk usage are unknown until measured. Checkpoint validation and automatic final validation are counted separately. Review & jobs shows the planned workload. Choose Run locally and confirm to start. Reopen Local jobs for progress and recovery.']
+    ];
+    const glossary=[
+      ['Time loss · veh·s','Total vehicle time lost relative to unobstructed travel. Compare equivalent demand, horizons and admissions. Lower is better.'],
+      ['Mean queue · veh','Average number of queued vehicles during the episode. The library sparkline samples this measure separately for each run.'],
+      ['Arrived / admitted / due','Trips completed, vehicles admitted to the network, and scheduled departures. A low arrival count can hide unfinished trips.'],
+      ['Return','Sum of the training rewards for an episode. Reward definitions and time aggregation can differ. Compare traffic outcomes first.'],
+      ['Paired difference','Subtract the reference from the learner for each matched traffic draw. The chosen metric determines whether a positive or negative difference favours the learner.'],
+      ['Uncertainty','A tiny fixture with one learner cannot establish a reliable advantage. Inspect individual seeds, coverage and the evaluation protocol.']
+    ];
+    dialog.innerHTML=`<div class="wb-help-top"><h2 id="help-heading">Field guide</h2><button id="dismiss" aria-label="Close field guide">×</button></div>
+      <p><a class="wb-how" target="_blank" rel="noopener" href="/guide">Open illustrated walkthrough ↗</a></p>
+      <p class="sub">Use <kbd>/</kbd> to search, <kbd>?</kbd> for help and <kbd>Esc</kbd> to close.</p>
+      ${sections.map(([id,name,body])=>`<details ${id===section?'open':''}><summary>${name}</summary><p>${body}</p></details>`).join('')}
+      <h3>Metric glossary</h3>${glossary.map(([name,body])=>'<details><summary>'+name+'</summary><p>'+body+'</p></details>').join('')}`;
+    $('#dismiss').onclick=()=>dialog.close();dialog.showModal();dialog.scrollTop=0;
+  }
+  return {start,beginRun,onTab,bindComparisonURL,jobs:()=>navigate("jobs"),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
+})();

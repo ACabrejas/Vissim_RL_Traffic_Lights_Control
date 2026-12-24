@@ -6,7 +6,7 @@ Choose the smallest installation that will let you complete your first task. A *
 
 ## Prepare Python
 
-Use Python 3.11 for the lessons. Start in a short, writable directory. If you are working from the [source](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.1.0.zip), extract it first and open a terminal beside `pyproject.toml`. Close any environment from the former `rl-tsc` package before you begin. The two distributions provide some of the same commands.
+Use Python 3.11 for the lessons. Start in a short, writable directory. If you are working from the [source](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.0.zip), extract it first and open a terminal beside `pyproject.toml`. Close any environment from the former `rl-tsc` package before you begin. The two distributions provide some of the same commands.
 
 In Windows PowerShell, run the following commands.
 
@@ -24,6 +24,30 @@ python3.11 -m venv .venv
 
 The virtual environment keeps this project's libraries together. When you return to the project in a new terminal, repeat the activation command. You only need to create the environment once.
 
+## Install from PyPI
+
+Choose one of the following commands in the activated environment. To design experiments in a browser, compare saved runs and export deployment plans, install the small graphical interface.
+
+```sh
+python -m pip install "junctionrl[gui]==0.2.0"
+junctionrl-gui
+```
+
+To run the experiments here too, include the training libraries. This option installs SUMO and PyTorch. Allow more time for the download.
+
+```sh
+python -m pip install "junctionrl[gui,experiment]==0.2.0"
+```
+
+On a machine used only to prepare Google Cloud Batch or Slurm jobs, use the deployment extra. It lets you read a training file and prepare a job without installing a simulator or signing in to a cloud account.
+
+```sh
+python -m pip install "junctionrl[deploy]==0.2.0"
+junctionrl-deploy --help
+```
+
+For offline dataset inspection from Python, install `junctionrl==0.2.0` without extras. The [manual](https://acabrejas.github.io/JunctionRL/) includes the browser and command-line workflows. Use a separate environment for the release if you also maintain a development checkout.
+
 ## Install from source
 
 For the complete introductory lesson, run the command below. An editable installation makes changes in this source directory visible the next time Python starts.
@@ -39,11 +63,11 @@ The word inside the brackets selects optional libraries. You can replace `experi
 If you already have the wheel, choose one of the commands below instead. Run it from the directory containing the wheel, or give the path to the file. The first command is enough to inspect a dataset. The second includes SUMO and the training libraries.
 
 ```sh
-python -m pip install junctionrl-0.1.0-py3-none-any.whl
+python -m pip install junctionrl-0.2.0-py3-none-any.whl
 ```
 
 ```sh
-python -m pip install "junctionrl-0.1.0-py3-none-any.whl[experiment]"
+python -m pip install "junctionrl-0.2.0-py3-none-any.whl[experiment]"
 ```
 
 The training installation downloads PyTorch and can take considerably longer. The example runs on a CPU. To follow a lesson with a wheel, extract the matching source archive and run the example commands beside `pyproject.toml`. Skip the editable installation in the lesson. This keeps Python pointed at the installed wheel.

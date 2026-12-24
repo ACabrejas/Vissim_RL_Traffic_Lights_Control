@@ -1,6 +1,12 @@
 # Changes and migration
 
-## JunctionRL 0.1.1
+## JunctionRL 0.2.0
+
+The [graphical interface](gui.md) opens in a browser on your own machine. Use it to prepare a study, check the exact training settings, run the variants locally and inspect the recorded results. An existing command-line workflow can continue to use the same YAML files and run directories.
+
+The [deployment guide](deployment.md) explains how to prepare jobs for Google Cloud Batch and Slurm. You can generate the files offline. Submitting them uses your own infrastructure and may incur charges. The release checks cover plan generation and local execution. Live scheduler execution remains unverified.
+
+The local execution changes were tested as a 0.1.1 candidate and first published in 0.2.0.
 
 Use [two matched local runs](experiments-runner.md#compare-two-decision-intervals-locally) to check explicit seeds from training through evaluation. The new `junctionrl check-config` command reads training YAML and prints the normalized settings and installed package version before you start a simulator. Count-based sweeps are unchanged.
 
@@ -15,7 +21,7 @@ The release includes thirteen SUMO layouts, pedestrian and vehicle demand, conve
 The distribution was called `rl-tsc` and Python code used `rl_tsc`. The new distribution, import and main command are all `junctionrl`. The public repository starts a new history at version 0.1.0. If you have a checkout of the earlier project, keep it for your existing work and clone the release into a separate directory. Merging the two histories can bring old simulation files back into your working tree.
 
 ```sh
-git clone https://github.com/ACabrejas/JunctionRL.git JunctionRL-0.1
+git clone https://github.com/ACabrejas/JunctionRL.git JunctionRL-0.2
 ```
 
 Keep the working environment for your earlier experiments until you have verified the new installation. Installing both distributions into one environment can leave two packages claiming the same import paths and console scripts. Instead, create a fresh virtual environment in the new source directory and follow [the installation steps](first-run.md). If you need to reuse an environment, remove the previous distribution with `python -m pip uninstall rl-tsc` before installing JunctionRL. Check the environment with `python -m pip check`.

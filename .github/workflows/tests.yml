@@ -101,9 +101,16 @@ jobs:
           image_id="$(docker image inspect --format '{{.Id}}' junctionrl:ci)"
           printf 'Git SHA %s\nImage ID %s\n' "$source_sha" "$image_id"
           docker image inspect --format 'Linux image size {{.Size}} bytes' junctionrl:ci
-          python examples/verify_container.py junctionrl:ci
+          python examples/verify_container.py junctionrl:ci --demo-run "$RUNNER_TEMP/junctionrl-linux-demo"
           printf '### Linux container verification passed\n\n- Git SHA `%s`\n- Image ID `%s`\n' \
             "$source_sha" "$image_id" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the verified synthetic Linux demo run
+        uses: actions/upload-artifact@v4
+        with:
+          name: junctionrl-linux-demo
+          path: ${{ runner.temp }}/junctionrl-linux-demo
+          if-no-files-found: error
+          retention-days: 1
 
   package:
     strategy:
@@ -138,7 +145,31 @@ jobs:
           rl-tsc-compare --help
           junctionrl-corridor --help
           rl-tsc-corridor --help
+          junctionrl-gui --help
+          junctionrl-deploy --help
           python -m rl_tsc.watch --help
+      - name: Install the artifact's optional GUI and deployment planning dependencies
+        shell: bash
+        run: |
+          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          python -m pip install "${artifacts[0]}[gui,deploy]"
+          python -m pip check
+      - name: Check installed GUI resources and export offline deployment bundles
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -c "from importlib.resources import files; assert files('junctionrl.gui').joinpath('workbench.html').is_file()"
+          output="$(mktemp -d)"
+          config="${{ github.workspace }}/examples/configs/recorded-junction.yaml"
+          for target in batch slurm; do
+            bundle="$output/$target"
+            junctionrl-deploy --config "$config" --target "$target" --out "$bundle"
+            test -s "$bundle/plan.json"
+            test -s "$bundle/config.yaml"
+            sh -n "$bundle/run.sh"
+          done
+          test -s "$output/batch/job.json"
+          bash -n "$output/slurm/job.sbatch"
       - name: Install the artifact's simulator extra and run a short comparison
         shell: bash
         run: |

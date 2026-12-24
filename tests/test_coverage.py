@@ -59,15 +59,18 @@ def test_command_routes(capsys):
     primary = {name: target for name, target in declared.items() if name.startswith("junctionrl")}
     documented = dict(re.findall(r"^\| `([\w-]+)` \| `([\w.:]+)` \|", reference, re.M))
     assert {name: target for name, target in documented.items() if name.startswith("junctionrl")} == primary
-    assert declared == primary | {name.replace("junctionrl", "rl-tsc", 1): module
-                                  for name, module in primary.items()}
+    # Only commands shipped under the original package name have aliases.
+    assert declared == primary | {"rl-tsc" + suffix: primary["junctionrl" + suffix]
+                                  for suffix in ("", "-compare", "-corridor")}
     for entry in declared.values():
         module, function = entry.split(":")
-        path = (ROOT / "src").joinpath(*module.split(".")).with_suffix(".py")
+        base = (ROOT / "src").joinpath(*module.split("."))
+        path = base / "__init__.py" if base.is_dir() else base.with_suffix(".py")
         assert function in {n.name for n in ast.parse(path.read_bytes()).body if isinstance(n, ast.FunctionDef)}
-    modules = {"junctionrl." + ".".join(p.relative_to(PACKAGE).with_suffix("").parts)
+    modules = {"junctionrl." + ".".join(p.relative_to(PACKAGE).with_suffix("").parts).removesuffix(".__main__")
                for p in PACKAGE.rglob("*.py") if "__main__" in p.read_text(encoding="utf8")}
-    assert modules == ({entry.split(":")[0] for entry in declared.values()}
+    # The detached GUI worker runs as a script and has no public command.
+    assert modules == ({"junctionrl.gui.runner"} | {entry.split(":")[0] for entry in declared.values()}
                        | set(re.findall(r"python -m (junctionrl[.\w]+)", reference)))
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["--help"])

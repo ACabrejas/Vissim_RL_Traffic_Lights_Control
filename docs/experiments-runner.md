@@ -53,6 +53,8 @@ Keeping validation separate from held-out test traffic prevents optimistic repor
 
 The separate `evaluate` command consumes `evaluation.traffic_seeds`. For each held-out seed it runs every final policy checkpoint alongside both the fixed and queue baselines using identical scenario, demand and duration settings. It checks that all controllers observed the exact same `scheduled` vehicle count on every seed, stopping with a runtime error if demand diverges. Freeze your configuration, choose your checkpoint selection rule and define your comparison protocol before inspecting `evaluation.json`. For reporting conventions on full studies, see [reporting requirements](agents.md#report-learned-controller-performance).
 
+When you specify a range with `start` and `count`, the training loader expands it before writing the manifest. Each range is limited to one million entries to avoid allocating an unbounded list during validation. Explicit lists retain the order you supply.
+
 ## Compare two decision intervals locally
 
 The two files below use the same traffic and policy seeds. One controller requests a stage every nine seconds, the other every six. Over 108 seconds they make 12 and 18 decisions respectively. The six-step PPO rollout ends exactly at the episode boundary in both cases. Six episodes are enough to check the files and seed assignments. They tell you little about policy quality.

@@ -1,0 +1,353 @@
+"""Persistent local execution for the Workbench. Only the detached worker owns child handles."""
+from __future__ import annotations
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from threading import Thread
+import time
+from uuid import uuid4
+
+
+_STAGES = ("train", "validate-checkpoints", "evaluate", "report")
+_ACTIVE = {"queued", "running", "cancelling"}
+_RETRY = {"failed", "interrupted", "cancelled"}
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _folder(root, job_id):
+    if (not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", job_id)
+            or re.fullmatch(r"CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]", job_id, re.I)):
+        raise ValueError("Invalid job ID.")
+    path = Path(root).resolve() / job_id
+    if path.resolve() != path or path.is_symlink():
+        raise ValueError("Linked job directories are unsupported.")
+    return path
+
+
+def _read(file):
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def _write(file, data):
+    tmp = file.with_name(uuid4().hex + ".tmp")
+    try:
+        tmp.write_text(json.dumps(data, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        for attempt in range(10):
+            try:
+                os.replace(tmp, file)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(.02)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+@contextmanager
+def _lease(path):
+    """An OS lock is released on process exit. Never send signals to a stored PID."""
+    with path.open("a+b") as stream:
+        stream.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            def acquire():
+                msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            def acquire():
+                fcntl.flock(stream, fcntl.LOCK_NB | fcntl.LOCK_EX)
+        try:
+            acquire()
+        except OSError:
+            yield False
+        else:
+            yield True
+
+
+@contextmanager
+def _edit(path):
+    with _lease(path / ".edit") as acquired:
+        if not acquired:
+            raise ValueError("Another job update is in progress. Refresh to check its status.")
+        yield
+
+
+def _digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _progress(path, record):
+    try:
+        run = path / ("variant-" + str(record["variant"]))
+        train = _read(run / "manifest.json")["config"]["training"]
+        counts = []
+        for seed in train["policy_seeds"]:
+            latest = run / "policies" / str(int(seed)) / "latest.json"
+            ck = _read(latest)["checkpoint"] if latest.is_file() else ""
+            match = re.match(r"episode-([0-9]+)-", ck)
+            counts.append(int(match[1]) if match else 0)
+        if counts:
+            return f"{sum(counts)} / {len(counts)*train['episodes']} training episodes checkpointed"
+    except (ValueError, KeyError, TypeError, OSError):
+        pass
+    return ""
+
+
+def _record(path):
+    row = _read(path / "status.json")
+    if (not isinstance(row, dict) or row.get("id") != path.name
+            or row["state"] not in _ACTIVE | _RETRY | {"completed"}
+            or row["stage"] not in (*_STAGES, "resume")
+            or not re.fullmatch(r"[0-9a-f]{32}", row["attemptId"])
+            or type(row["attempt"]) is not int or row["attempt"] < 1
+            or type(row["variant"]) is not int or type(row["total"]) is not int
+            or not 1 <= row["variant"] <= row["total"] <= 6
+            or not isinstance(row["results"], list)
+            or not isinstance(row["yamlDigests"], list)
+            or len(row["yamlDigests"]) != row["total"]
+            or not isinstance(row["definitionId"], str)):
+        raise ValueError("Incomplete local job record.")
+    for key in ("createdAt", "updatedAt"):
+        datetime.fromisoformat(row[key])
+    return row
+
+
+def _status(path):
+    row = _record(path)
+    if row["state"] in _ACTIVE:
+        with _lease(path / ".worker") as free:
+            # Re-read after acquiring the lock to avoid declaring a finished worker lost.
+            if free:
+                row = _record(path)
+                age = time.time() - datetime.fromisoformat(row["updatedAt"]).timestamp()
+                if row["state"] in _ACTIVE and (row["state"] != "queued" or age > 30):
+                    row.update(state="interrupted", message="Local observer stopped. Verify the run before recovery.")
+        if row["state"] in _ACTIVE and (path / ("cancel-" + row["attemptId"])).exists():
+            row.update(state="cancelling", message="Cancellation requested.")
+    name = 'variant-' + str(row['variant'])
+    if (row['stage'] == 'report' and row['state'] in _RETRY
+            and (path / name / 'evaluation.json').is_file() and name not in row['results']):
+        row['results'].append(name)
+    row['progress'] = _progress(path, row)
+    return row
+
+
+def status(root, job_id):
+    path = _folder(root, job_id)
+    try:
+        return _status(path)
+    except FileNotFoundError:
+        raise
+    except (ValueError, TypeError, KeyError, OverflowError, RecursionError, OSError):
+        return dict(id=job_id, state="unreadable", variant="—", total="—", stage="unknown",
+                    attempt=None, createdAt="", updatedAt="", results=[],
+                    message="Job history is incomplete or unreadable. Check the job's status.json and refresh.")
+
+
+def jobs(root):
+    records = []
+    if Path(root).is_dir():
+        for entry in Path(root).iterdir():
+            if entry.is_dir() and (entry / "status.json").is_file():
+                try:
+                    records.append(status(root, entry.name))
+                except (OSError, KeyError, TypeError, ValueError):
+                    continue
+    return sorted(records, key=lambda row: row["createdAt"], reverse=True)
+
+
+def logs(root, job_id):
+    path = _folder(root, job_id)
+    output = {}
+    for name in ("stdout", "stderr"):
+        file = path / (name + ".log")
+        if file.is_symlink() or file.resolve().parent != path:
+            raise ValueError("Linked logs are unsupported.")
+        try:
+            with file.open("rb") as stream:
+                stream.seek(max(0, file.stat().st_size - 32768))
+                output[name] = stream.read(32768).decode("utf-8", errors="replace")
+        except FileNotFoundError:
+            output[name] = ""
+    return output
+
+
+def _save(path, row, **updates):
+    row.update(updatedAt=_now(), **updates)
+    _write(path / "status.json", row)
+
+
+def _start(path, row):
+    previous = row.get("attemptId")
+    if previous:
+        _write(path / ("attempt-" + previous + ".json"), row)
+    _save(path, row, attempt=row.get("attempt", 0) + 1, attemptId=uuid4().hex,
+          previousAttemptId=previous, state="queued", message="Starting local worker.", exitCode=None)
+    flags = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
+             if os.name == "nt" else {"start_new_session": True})
+    try:
+        with (path / "stderr.log").open("ab") as errors:
+            worker = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), str(path), row["attemptId"]],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=errors,
+                close_fds=True, **flags)
+            Thread(target=worker.wait, daemon=True).start()
+    except OSError as exc:
+        _save(path, row, state="failed", message=f"Could not start local worker. {exc}")
+    return row
+
+
+def submit(root, job_id, configs, yaml_texts, definition_id):
+    from junctionrl.experiments.config import normalize
+    import yaml
+    path = _folder(root, job_id)
+    if not 1 <= len(configs) <= 6 or len(configs) != len(yaml_texts):
+        raise ValueError("Expected one YAML document per variant.")
+    for config, text in zip(configs, yaml_texts):
+        if normalize(yaml.safe_load(text)) != config or config["algorithm"]["device"] != "cpu":
+            raise ValueError("This runner requires matching validated CPU configurations.")
+    hashes = [_digest(text) for text in yaml_texts]
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with _edit(path):
+        if (path / "status.json").exists():
+            existing = status(root, job_id)
+            if existing["state"] == "unreadable":
+                raise ValueError(existing["message"])
+            if existing["definitionId"] != definition_id or existing["yamlDigests"] != hashes:
+                raise ValueError("This job ID already belongs to a different experiment.")
+            return existing
+        for i, text in enumerate(yaml_texts, 1):
+            with (path / f"variant-{i}.yaml").open("x", encoding="utf-8", newline="") as stream:
+                stream.write(text)
+        return _start(path, dict(id=job_id, definitionId=definition_id, yamlDigests=hashes,
+                                 total=len(configs), createdAt=_now(), variant=1, stage="train", results=[]))
+
+
+def _expected(root, job_id, expected_attempt_id):
+    row = status(root, job_id)
+    if row["state"] == "unreadable":
+        raise ValueError(row["message"])
+    if row["attemptId"] != expected_attempt_id:
+        raise ValueError("The attempt has changed. Refresh and review the current attempt.")
+    return row
+
+
+def cancel(root, job_id, expected_attempt_id):
+    path = _folder(root, job_id)
+    with _edit(path):
+        row = _expected(root, job_id, expected_attempt_id)
+        if row["state"] in _ACTIVE:
+            (path / ("cancel-" + row["attemptId"])).touch()
+        return status(root, job_id)
+
+
+def recover(root, job_id, expected_attempt_id):
+    path = _folder(root, job_id)
+    with _edit(path):
+        row = _expected(root, job_id, expected_attempt_id)
+        if row["state"] not in _RETRY:
+            raise ValueError("Only cancelled, interrupted or failed jobs can be recovered.")
+        with _lease(path / ".worker") as free:
+            if not free:
+                raise ValueError("The previous worker is still stopping.")
+            return _start(path, row)
+
+
+def _execute(path, row, args, stop):
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8",
+               OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1")
+    with (path / "stdout.log").open("ab") as out, (path / "stderr.log").open("ab") as err:
+        heading = f"\n[{_now()}] Attempt {row['attempt']} / variant {row['variant']} / {row['stage']}\n"
+        for stream in (out, err):
+            stream.write(heading.encode())
+            stream.flush()
+        with subprocess.Popen([sys.executable, "-m", "junctionrl.cli", *args],
+                              stdin=subprocess.DEVNULL, stdout=out, stderr=err, env=env,
+                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as child:
+            while child.poll() is None:
+                if stop.exists():
+                    _save(path, row, state="cancelling", message="Stopping the current command.")
+                    child.terminate()
+                    try:
+                        child.wait(timeout=8)
+                    except subprocess.TimeoutExpired:
+                        child.kill()
+                        child.wait()
+                    return None
+                time.sleep(.25)
+            return child.returncode
+
+
+def _run(path, row):
+    from junctionrl.experiments.config import load_config
+    stop = path / ("cancel-" + row["attemptId"])
+    for i in range(row["variant"], row["total"] + 1):
+        run = path / f"variant-{i}"
+        source = path / f"variant-{i}.yaml"
+        if run.resolve() != run or source.resolve() != source:
+            raise ValueError("Run or configuration was redirected.")
+        if _digest(source.read_bytes().decode("utf-8")) != row["yamlDigests"][i-1]:
+            raise ValueError("YAML changed since review. Start a new job.")
+        config = load_config(source)
+        start = "train" if row["stage"] == "resume" else row["stage"]
+        for command in _STAGES[_STAGES.index(start):]:
+            manifest = run / "manifest.json"
+            if manifest.is_file():
+                if _read(manifest)["config"] != config:
+                    raise ValueError("Saved manifest differs from the reviewed configuration.")
+                if command == "train":
+                    command = "resume"
+            elif command != "train":
+                raise ValueError("Run manifest unavailable. Check the results directory.")
+            args = [command, "--run", str(run)]
+            if command == "train":
+                args.extend(("--config", str(source)))
+            _save(path, row, variant=i, stage=command, state="running", message=f"Running {command}.")
+            code = None if stop.exists() else _execute(path, row, args, stop)
+            if code is None:
+                _save(path, row, state="cancelled", message="Cancelled. Saved checkpoints are retained.")
+                return
+            if code:
+                _save(path, row, state="failed", exitCode=code, message=f"{command} exited with {code}. See stderr.")
+                return
+            if command != "report":
+                next_stage = _STAGES[_STAGES.index("train" if command == "resume" else command) + 1]
+                _save(path, row, stage=next_stage, message=f"Preparing {next_stage}.")
+        if run.name not in row['results']:
+            row['results'].append(run.name)
+        if i < row["total"]:
+            # Commit the completed result and the next cursor in one atomic write.
+            _save(path, row, variant=i+1, stage="train", message=f"Preparing variant {i+1}.")
+    _save(path, row, state="completed", exitCode=0, message="All variants completed.")
+
+
+def _worker(path, attempt_id):
+    # Polling an initial queued record can briefly hold the lease.
+    for _ in range(40):
+        with _lease(path / '.worker') as free:
+            if not free:
+                time.sleep(.05)
+                continue
+            row = _read(path / "status.json")
+            if row["attemptId"] != attempt_id or row["state"] != "queued":
+                return
+            try:
+                _run(path, row)
+            except Exception as exc:
+                _save(path, row, state="failed", message=f"{type(exc).__name__}: {exc}")
+            return
+
+
+if __name__ == "__main__":
+    _worker(Path(sys.argv[1]), sys.argv[2])

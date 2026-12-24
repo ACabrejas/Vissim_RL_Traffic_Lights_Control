@@ -115,7 +115,14 @@ def latest_checkpoint(directory):
     pointer = directory / "latest.json"
     if not pointer.exists():
         return None, None
-    checkpoint = directory / "checkpoints" / read_json(pointer)["checkpoint"]
+    document = read_json(pointer)
+    name = document.get("checkpoint") if isinstance(document, dict) else None
+    if (not isinstance(name, str) or not name or name.endswith((".", " "))
+            or any(character in name for character in "/\\:\0")):
+        raise ValueError(f"Invalid checkpoint name in {pointer}")
+    checkpoint = directory / "checkpoints" / name
+    if checkpoint.resolve().parent != directory.resolve() / "checkpoints":
+        raise ValueError(f"Checkpoint in {pointer} must resolve to a direct child of checkpoints")
     return checkpoint, read_json(checkpoint / "state.json")
 
 

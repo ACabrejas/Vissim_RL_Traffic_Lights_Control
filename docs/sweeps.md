@@ -125,6 +125,28 @@ printf 'Working directory: %s\n' "$job"
 
 Keep the revision, image ID and size in bytes with your run notes. A tag such as `junctionrl-sweep` can point to a new image after a rebuild. The build downloads the base image, system libraries, the CPU build of PyTorch and the [experiment dependencies](cloud.md). The build context admits the package sources, compatibility import, networks, report template and packaging documents. Checkpoints and local experiments are supplied separately.
 
+### Run an explicit training file in the container
+
+For a matched comparison, keep the policy and traffic seeds written in each YAML file. The following Bash commands use the small nine-second variant from [the training guide](experiments-runner.md#compare-two-decision-intervals-locally). Docker mounts only a temporary job directory. The output remains there when the containers exit.
+
+```sh
+set -e
+trial=$(mktemp -d)
+cp examples/configs/matched-9s.yaml "$trial/config.yaml"
+local_run() {
+  docker run --rm --cpus=1 --network none \
+    --mount "type=bind,source=$trial,target=/work" \
+    --entrypoint junctionrl junctionrl-sweep "$@"
+}
+local_run train --config config.yaml --run results
+local_run validate-checkpoints --run results
+local_run evaluate --run results
+local_run report --run results
+printf 'Report: %s/results/summary.md\n' "$trial"
+```
+
+If training was interrupted, use the same mounted directory and call `local_run resume --run results`. Then repeat the validation, evaluation and report commands. The image sets `OMP_NUM_THREADS`, `MKL_NUM_THREADS` and `OPENBLAS_NUM_THREADS` to one. The CPU limit on the container applies separately. For a scheduler, follow the [deployment guide](deployment.md).
+
 ### Run the plan
 
 ```sh

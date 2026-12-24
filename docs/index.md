@@ -8,6 +8,8 @@ JunctionRL is a Python toolkit for investigating questions like this in simulati
 
 Begin with [what happens when a controller asks for green](foundations.md). The example takes eighteen seconds of simulated traffic. You can follow it without installing any software.
 
+To work in a browser, open the [graphical workbench](gui.md). You can inspect how a study is configured before committing time to a training run. For a cluster or a managed batch service, first check the [deployment guide](deployment.md) and the resources the job will need.
+
 The [installation guide](install.md) explains which libraries to choose and how to check an installed wheel. If you are starting from the source archive, the first lesson also includes the setup commands.
 
 Then work through [the first junction](first-run.md). You will compare two rules at a crossroads, trace one request through the signal clock and calculate the reward by hand. The second half of the lesson trains a small policy and opens the resulting report. You will need Python 3.11, a copy of the source examples and a terminal. The lesson runs locally on a CPU.

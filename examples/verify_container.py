@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+from shutil import copytree
 import subprocess
 from tempfile import TemporaryDirectory
 import time
@@ -38,6 +39,17 @@ def read(path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def docker_run(image, host, mount, *args, entrypoint=None):
+    command = [
+        "docker", "run", "--rm", "--pull=never", "--name", "junctionrl-" + uuid4().hex,
+        "--network=none", "--user", f"{os.getuid()}:{os.getgid()}", "--env", "HOME=/tmp",
+        "--cpus=2", "--mount", f"type=bind,source={host},target={mount}",
+    ]
+    if entrypoint is not None:
+        command.extend(["--entrypoint", entrypoint])
+    return [*command, image, *args]
+
+
 def await_checkpoint(process, root):
     deadline = time.monotonic() + 150
     while time.monotonic() < deadline:
@@ -52,14 +64,8 @@ def await_checkpoint(process, root):
 def launch(image, host, mount, *, workers, failure=False, interrupt=False):
     config = plan(failure)
     (host / "plan.json").write_text(json.dumps(config), encoding="utf-8")
-    name = "junctionrl-" + uuid4().hex
-    command = [
-        "docker", "run", "--rm", "--pull=never", "--name", name, "--network=none",
-        "--user", f"{os.getuid()}:{os.getgid()}", "--env", "HOME=/tmp", "--cpus=2",
-        "--env", "OMP_NUM_THREADS=1", "--env", "MKL_NUM_THREADS=1",
-        "--env", "OPENBLAS_NUM_THREADS=1", "--mount", f"type=bind,source={host},target={mount}",
-        image, f"{mount}/plan.json", "--workers", str(workers),
-    ]
+    command = docker_run(image, host, mount, f"{mount}/plan.json", "--workers", str(workers))
+    name = command[command.index("--name") + 1]
     print(f"Running {config['root']} at {mount} with {workers} worker(s)", flush=True)
     process = subprocess.Popen(command)
     try:
@@ -141,11 +147,79 @@ def trial(image, host):
     print("Container sweep, checkpoint recovery, relocation and failure handling passed.")
 
 
+def verify_explicit_run(image, host):
+    fixture = Path(__file__).resolve().parent / "configs" / "recorded-junction.yaml"
+    yaml = host / "portable training.yaml"
+    # The GUI's detailed episode view uses the research recording profile.
+    yaml.write_text(fixture.read_text(encoding="utf-8").replace("profile: diagnostic", "profile: research"),
+                    encoding="utf-8")
+    run = host / "explicit run"
+
+    def invoke(mount, *args):
+        print(f"Running junctionrl {args[0]} at {mount}", flush=True)
+        command = docker_run(image, host, mount, *args, entrypoint="junctionrl")
+        result = subprocess.run(command, stdout=subprocess.PIPE, text=True, timeout=120, check=True)
+        return json.loads(result.stdout)
+
+    normalized = invoke("/work", "check-config", "--config", yaml.name)["config"]
+    assert normalized["training"]["recording"]["profile"] == "research"
+    trained = invoke("/work", "train", "--config", yaml.name, "--run", run.name)
+    assert trained["run"] == f"/work/{run.name}"
+    manifest = read(run / "manifest.json")
+    assert manifest["config"] == normalized
+    assert manifest["runtime"]["sumo_backend"] == "traci"
+    assert normalized["training"]["traffic_seeds"] == [30, 31, 32, 33]
+    assert normalized["validation"]["traffic_seeds"] == [40]
+    assert normalized["evaluation"]["traffic_seeds"] == [50, 51]
+    policy_seed, = normalized["training"]["policy_seeds"]
+    policy = run / "policies" / str(policy_seed)
+    latest = read(policy / "latest.json")
+    checkpoint = {str(policy_seed): latest["checkpoint"]}
+
+    mount = "/relocated"
+    run_path = f"{mount}/{run.name}"
+    resumed = invoke(mount, "resume", "--run", run_path)
+    assert resumed["run"] == run_path
+    resumed_policy, = resumed["policies"]
+    assert resumed_policy["policy_seed"] == policy_seed == 15
+    assert resumed_policy["completed_episodes"] == normalized["training"]["episodes"] == 4
+    assert read(policy / "latest.json") == latest
+
+    validated = invoke(mount, "validate-checkpoints", "--run", run_path)
+    validation = read(run / "checkpoint-validation.json")
+    assert validated["validation"] == f"{run_path}/checkpoint-validation.json"
+    assert validation["checkpoints"] == checkpoint
+    assert validated["measurements"] == len(validation["pairs"]) == 4
+    assert {pair["traffic_seed"] for pair in validation["pairs"]} == {40}
+
+    evaluated = invoke(mount, "evaluate", "--run", run_path)
+    evaluation = read(run / "evaluation.json")
+    assert evaluated["evaluation"] == f"{run_path}/evaluation.json"
+    assert evaluation["checkpoints"] == checkpoint
+    assert [pair["traffic_seed"] for pair in evaluation["pairs"]] == [50, 51]
+    assert all(set(pair["baselines"]) == {"fixed", "queue"} for pair in evaluation["pairs"])
+
+    report = invoke(mount, "report", "--run", run_path)
+    assert report == read(run / "report.json")
+    assert report["policies"][0]["checkpoint"] == checkpoint[str(policy_seed)]
+    assert (run / "report.html").stat().st_size > 0
+    assert len(list((policy / "experience").glob("*.episode"))) == 4
+    print("Container explicit YAML workflow and relocated run passed.")
+    return run
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image")
+    parser.add_argument("--demo-run", type=Path, help="copy the verified explicit run to a new directory")
     args = parser.parse_args()
     if not __debug__:
         parser.error("Run without Python optimisation to enable verification.")
+    if args.demo_run is not None and args.demo_run.exists():
+        parser.error("--demo-run must name a new directory")
     with TemporaryDirectory(prefix="junctionrl-") as directory:
-        trial(args.image, Path(directory))
+        host = Path(directory).resolve()
+        trial(args.image, host)
+        run = verify_explicit_run(args.image, host)
+        if args.demo_run is not None:
+            copytree(run, args.demo_run)

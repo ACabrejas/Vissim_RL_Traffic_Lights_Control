@@ -13,6 +13,7 @@ from .algorithms import REGISTRY
 
 
 _SCENARIOS_BY_KIND = {"junction": JUNCTIONS, "single_cross": CROSSROADS, "corridor": CORRIDORS}
+_MAX_TRAFFIC_SEED_RANGE = 1_000_000
 
 
 def scenario_kind(scenario):
@@ -88,6 +89,8 @@ def _traffic_seeds(value, name):
         _mapping(value, name, allowed=fields, required=fields)
         start = value["start"]
         count = _positive(value["count"], f"{name}.count")
+        if count > _MAX_TRAFFIC_SEED_RANGE:
+            raise ValueError(f"{name}.count must be at most {_MAX_TRAFFIC_SEED_RANGE:,}")
         if type(start) is not int or start < 0 or start + count - 1 > MAX_SEED:
             raise ValueError(f"{name} must generate seeds between 0 and {MAX_SEED}")
         return list(range(start, start + count))

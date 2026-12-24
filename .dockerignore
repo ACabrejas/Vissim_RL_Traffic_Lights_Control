@@ -18,6 +18,9 @@ src/junctionrl/**
 !src/junctionrl/data/
 src/junctionrl/data/**
 !src/junctionrl/data/*.net.xml
+!src/junctionrl/deployment/
+src/junctionrl/deployment/**
+!src/junctionrl/deployment/*.py
 !src/junctionrl/experiments/
 src/junctionrl/experiments/**
 !src/junctionrl/experiments/*.py

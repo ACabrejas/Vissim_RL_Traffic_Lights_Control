@@ -2,6 +2,8 @@
 
 Running an experiment away from your own desk brings extra moving parts, temporary disks and stricter data boundaries. Cloud launch remains unverified in this repository, and no command in JunctionRL contacts a cloud service or transfers files online on your behalf. Start with local sizing in [resource planning](performance.md) so you know whether a laptop or workstation already covers the job before adding a container or a managed notebook runtime.
 
+If you already have a training YAML file or a sweep, follow [Prepare a Google Cloud Batch or Slurm job](deployment.md). The scheduler recipes keep the simulation inputs separate from account details, machine allocation and storage. Review the generated files with whoever administers the target system before submitting anything.
+
 ## Decide where a job belongs
 
 In JunctionRL, both SUMO traffic simulation and the default PPO training configuration execute on the CPU. A small multilayer perceptron policy stepping through microscopic intersections spends most of its wall time advancing vehicles in SUMO, so adding a GPU rarely speeds up early studies. Choose an execution environment by matching its simulator backend, installed extras and persistence model to what your task actually requires.
@@ -24,7 +26,7 @@ The image uses Python 3.12 on Debian Bookworm, CPU PyTorch, the `experiment` ext
 | --- | --- |
 | PPO, A2C, DQN | Included through Stable-Baselines3 |
 | Double DQN, Dueling DQN, Double Dueling DQN, C51, Rainbow, discrete SAC | Included through the package's PyTorch implementations |
-| Recurrent PPO, Maskable PPO, TRPO, QR-DQN | Require a separate build that installs the `advanced` extra for SB3-Contrib |
+| Recurrent PPO, Maskable PPO, TRPO, QR-DQN | Build with `docker build --build-arg JUNCTIONRL_EXTRA=advanced -t junctionrl-advanced .` to include SB3-Contrib |
 
 The [method guide](methods.md) describes the action spaces each method can use. The default entrypoint accepts sweep plans for online training, evaluation and data collection. Notebook servers, film production and interactive playback are separate workflows. Keep the plan and outputs on external storage visible to the process, with a writable directory for each independent sweep.
 

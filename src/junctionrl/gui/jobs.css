@@ -1,0 +1,59 @@
+/* Review confirmation and local job monitor */
+.job-modal{width:min(690px,94vw);max-height:90dvh;padding:0;border:1px solid var(--line);border-radius:16px;color:var(--ink);box-shadow:0 20px 80px #071a3260}
+.job-modal[open]{display:flex;flex-direction:column}
+.job-modal::backdrop{background:#102a3b80}
+.job-modal header,.job-modal footer,.job-body{padding:18px 24px}
+.job-modal header,.job-modal footer{background:#f6f9fb}
+.job-modal header{border-bottom:1px solid var(--line)}
+.job-modal header small{font-size:11px;letter-spacing:.12em;font-weight:700;color:#00776b}
+.job-modal h2{margin:4px 0 0;font-size:23px}
+.job-modal footer{border-top:1px solid var(--line)}
+.job-modal footer .job-actions{justify-content:flex-end}
+.job-modal h3{font-size:16px;margin:18px 0 0}
+.job-body{overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+.job-path{display:block;background:#f3f7fa;padding:10px;border-radius:6px;margin:6px 0;font:13px/1.5 Consolas,monospace}
+.job-actions,.job-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.job-row{justify-content:space-between}
+.job-modal details,.job-detail details{border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+.job-modal summary,.job-detail summary{cursor:pointer;color:var(--teal);font-weight:600}
+.job-modal pre,#jobLog{font:13px/1.55 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;max-height:32vh;overflow:auto;background:#102a3b;color:#e1eff5;padding:16px;border-radius:8px;margin:12px 0 0}
+.job-error:not(:empty),.job-connection:not(:empty),.job-warning{padding:10px 12px;background:#fff1df;color:#75410b;border-radius:7px;margin-bottom:12px;overflow-wrap:anywhere}
+.job-warning{margin-top:10px}
+.job-layout{display:grid;grid-template-columns:minmax(260px,29%) minmax(0,1fr);gap:18px;align-items:start}
+.job-sidebar{padding:18px}
+.job-sidebar h2,.job-detail h2{margin:0}
+#jobList{display:grid;gap:8px;margin-top:14px;max-height:65vh;overflow:auto;padding:3px}
+#jobList button{padding:14px;text-align:left;display:grid;gap:6px;min-width:0}
+#jobList button[aria-pressed=true],.job-logbox button[aria-pressed=true]{background:#edf9f6;border-color:#109b81;color:#09665c}
+.job-badge{display:inline-block;font-size:12px;line-height:1.5;font-weight:650;background:#edf2f5;color:#405568;padding:4px 10px;border-radius:20px}
+.job-badge[data-state=running],.job-badge[data-state=queued]{background:#e8f0ff;color:#254f96}
+.job-badge[data-state=completed]{background:#d8f6eb;color:#05614e}
+.job-badge[data-state=failed],.job-badge[data-state=interrupted]{background:#ffe7d5;color:#863209}
+.job-fields{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:15px 0;background:#f3f7fa;border-radius:8px;padding:14px 16px}
+.job-fields b{font-size:15px;display:block;line-height:1.4;margin-top:4px}
+.job-fields>div,.job-detail{min-width:0;overflow-wrap:anywhere}
+.job-detail>.box+.box{margin-top:18px}
+#jobSteps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0;list-style:none;margin:18px 0;font-size:13px;color:var(--muted)}
+#jobSteps li{border-top:4px solid #dee7eb;padding-top:7px}
+#jobSteps .done{border-color:var(--teal);color:var(--teal)}
+#jobSteps .now{border-color:#4067aa;font-weight:650;color:var(--ink)}
+#jobCancel,#jobAction #confirmJobAction.job-danger{border-color:#d4a8a1;color:#922e1b;background:#fff7f4}
+#jobMeta{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;line-height:1.5}
+#jobMeta dt{color:var(--muted)}
+#jobMeta dd{margin:0;font:13px/1.5 Consolas,monospace}
+#jobLog{min-height:110px}
+.job-logbox .job-row{margin-bottom:8px}
+@media(max-width:1150px){.job-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:860px){
+  .job-layout{grid-template-columns:minmax(0,1fr)}
+  #jobList{display:flex;overflow:auto;gap:8px}
+  #jobList button{min-width:235px}
+}
+@media(max-width:560px){
+  .job-modal header,.job-modal footer,.job-body,.job-sidebar,.job-detail .box{padding:14px}
+  .job-modal h2{font-size:20px}
+  .job-fields{padding:11px}
+  #jobSteps{grid-template-columns:1fr 1fr;gap:12px}
+  #jobMeta{display:block}
+  #jobMeta dd{margin-bottom:8px}
+}
