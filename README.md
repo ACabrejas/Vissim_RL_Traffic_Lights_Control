@@ -155,20 +155,18 @@ This trains PPO on `protected_cross`, validates every checkpoint on reserved tra
 
 ### Investigate a decision
 
-In the illustrated example, use **Decisions** to cite the request at 36 seconds and the first matching green at 45 seconds. Save both in a [research note](docs/research.md). The nine seconds between them measure the signal’s response. To study how long vehicles lost on their journeys, select held-out vehicle time loss instead.
+From a recorded run (such as the 36 s → 45 s Stage 7 delay shown above), use **Decisions** to cite the request and the first matching green inside a [research note](docs/research.md) ([example note](docs/gui/research-note.png)). The nine seconds between them measure signal response. To study journey delay across drivers, choose held-out vehicle time loss instead.
 
-| [Trace the decision](docs/gui/research-note.png) | [Check the proposed study](docs/gui/research-plan.png) |
-| --- | --- |
-| [![A note cites the request and the first matching green](docs/gui/research-note.png)](docs/gui/research-note.png) | [![The preview lists both intervals, traffic draws and training budget](docs/gui/research-plan.png)](docs/gui/research-plan.png) |
+[![JunctionRL Plan investigation screen showing the cited 36 s and 45 s intervals, validated 9 s vs 6 s PPO study budget and seeds, local agent scope, and Propose only / Run and report controls](docs/gui/research-plan.png)](docs/research.md)
 
-Choose a saved CPU study and review the comparison, seeds and training budget. The built-in comparison agent uses local rules and needs no model download or API key.
+Select a saved CPU study and review the comparison, ordered seeds, and training budget (one local CPU worker comparing up to two decision intervals). The built-in comparison agent uses local rules and needs no model download or API key.
 
 | Action | What happens next |
 | --- | --- |
-| **Propose only** | Read the proposed change, ask for a correction or save it as a new draft. Training stays off. |
-| **Run and report** | Confirm one fixed investigation. The local worker runs the variants, checks traffic coverage and returns measurements and cited commentary to the note. |
+| **Propose only** | Read the proposed change, ask for a correction, or save it as a new draft. Training stays off. |
+| **Run and report** | Confirm one fixed local investigation. The worker runs the variants, checks route coverage, and returns measurements and cited commentary to the note. |
 
-You can close the browser while the job runs. Reopen the same workspace to inspect the report. If the recorded routes differ, JunctionRL withholds the paired estimate. You decide what to test next.
+You can close the browser while the job runs and reopen the same workspace to inspect the report. If scheduled routes differ, JunctionRL withholds the paired estimate. You decide what to test next.
 
 ### Road environments, traffic & baselines
 
@@ -248,7 +246,7 @@ Read the searchable **[Online Manual](https://acabrejas.github.io/JunctionRL/)**
 - **Getting started:** [Foundations (no install)](docs/foundations.md) · [Installation](docs/install.md) · [Graphical workbench](docs/gui.md) · [First experiment](docs/first-run.md) · [Six notebooks](docs/notebook.md) · [Troubleshooting](docs/troubleshooting.md)
 - **Traffic & junctions:** [Signal stages](docs/stages.md) · [Multi-stage junctions](docs/junctions.md) · [Two-stage layouts](docs/layouts.md) · [SUMO corridors](docs/sumo-corridor.md) · [Pedestrians & fleets](docs/pedestrians.md) · [Signal plans](docs/signal-plans.md)
 - **Controllers & rewards:** [Implement a rule](docs/first-contribution.md) · [Observations & inputs](docs/observations.md) · [Timing & timescales](docs/timing.md) · [Learning methods](docs/methods.md) · [Choosing a reward](docs/rewards.md) · [Reward catalogue](docs/reward-reference.md)
-- **Studies & offline RL:** [Experimental design](docs/design.md) · [Training & recovery](docs/experiments-runner.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
+- **Studies & offline RL:** [Experimental design](docs/design.md) · [Investigate a decision](docs/research.md) · [Training & recovery](docs/experiments-runner.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
 - **Scaling & reference:** [Watch in SUMO-GUI](docs/watch.md) · [Make films](docs/films.md) · [Sweeps & resource estimates](docs/sweeps.md) · [Google Batch & Slurm](docs/deployment.md) · [CLI & Python API](docs/interfaces.md) · [Source & test map](docs/coverage.md) · [Changes](docs/changes.md)
 
 ---
