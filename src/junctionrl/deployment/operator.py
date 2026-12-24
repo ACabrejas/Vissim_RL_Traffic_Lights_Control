@@ -165,16 +165,14 @@ class _LimitedTarStream:
 
 
 class _BoundedInfo(tarfile.TarInfo):
-    @classmethod
-    def frombuf(cls, buf, encoding, errors):
-        # tarfile consumes extension records before yielding a member. Bound
-        # the contiguous allocation used to parse a GNU long name or PAX header.
-        item = super().frombuf(buf, encoding, errors)
-        if item.size < 0 or item.type == tarfile.GNUTYPE_SPARSE:
+    def _proc_member(self, archive):
+        # Patched Python versions may bypass frombuf(). Check at dispatch,
+        # before tarfile reads a GNU long name, sparse map or PAX body.
+        if self.size < 0 or self.type == tarfile.GNUTYPE_SPARSE:
             raise ValueError("Unsupported archive member")
-        if not (item.isfile() or item.isdir()) and item.size > 1024 * 1024:
+        if not (self.isfile() or self.isdir()) and self.size > 1024 * 1024:
             raise ValueError("Oversized tar extension")
-        return item
+        return super()._proc_member(archive)
 
 
 @contextmanager
