@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://pypi.org/project/junctionrl/"><img src="https://img.shields.io/pypi/v/junctionrl?color=0f766e" alt="PyPI version"></a>
-  <a href="https://pypi.org/project/junctionrl/"><img src="https://img.shields.io/pypi/pyversions/junctionrl" alt="Python versions"></a>
+  <a href="https://pypi.org/project/junctionrl/"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fpypi.org%2Fpypi%2Fjunctionrl%2Fjson&amp;query=%24.info.requires_python&amp;label=python&amp;color=blue" alt="Required Python version"></a>
   <a href="https://github.com/ACabrejas/JunctionRL/actions/workflows/tests.yml"><img src="https://github.com/ACabrejas/JunctionRL/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/ACabrejas/JunctionRL" alt="MIT Licence"></a>
 </p>
