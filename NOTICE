@@ -1,0 +1,24 @@
+JunctionRL licensing and provenance
+
+The MIT grant in LICENSE covers the original toolkit Python code under
+src/junctionrl and the compatibility imports under src/rl_tsc, its examples, tests and associated original documentation.
+
+The separate historical source, networks, training checkpoints and third-party
+assets are outside this grant. Vissim is proprietary software from PTV.
+Using the optional COM integration requires a compatible licensed installation.
+
+The demonstration networks under src/junctionrl/data are generated
+from the toolkit's own synthetic geometry in examples/build_network.py with
+SUMO netconvert. The corridor examples generate networks at runtime from
+src/junctionrl/corridor_network.py. The staged junctions use src/junctionrl/junctions.py
+and junction_builder.py. The original scenario definitions are covered by MIT.
+
+Third-party software, including SUMO, TraCI, UXsim, Gymnasium and Stable-Baselines3,
+remains subject to its own license.
+
+Optional integrations include SB3-Contrib (MIT), imageio-ffmpeg (BSD-2-Clause)
+and PyTorch (see its LICENSE and third-party notices). The FFmpeg binary has
+its own build-specific licence. PDF authoring uses Typst (Apache-2.0),
+markdown-it-py (MIT), PyYAML (MIT) and PyMuPDF (AGPL-3.0 or commercial).
+These optional tools and binaries are installed separately. The Python package
+does not redistribute their installations or the local experiment records.

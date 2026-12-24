@@ -1,0 +1,352 @@
+"""Train a policy per seed and evaluate completed checkpoints."""
+
+import sys
+from datetime import datetime, timezone
+from importlib import import_module
+from tempfile import mkdtemp
+
+import gymnasium as gym
+import torch
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.logger import TensorBoardOutputFormat
+
+from .algorithms import ALGORITHMS, REGISTRY
+from .diagnostics import Diagnostics
+from .policies import MaskedRequests
+from .features import model_parameters
+from .recording import TrainingDataset, TrainingRecorder
+from .storage import (
+    SCHEMA_VERSION, latest_checkpoint, load_replay, lock_run, manifest, policy_directory, read_json,
+    runtime, save_checkpoint, source_revision, write_json,
+)
+from .traffic import baseline_metrics, decision_bound, learned_metrics, make_environment
+
+
+class SeededEpisodes(gym.Wrapper):
+    """Cycle through the configured training traffic in the same order for every policy."""
+
+    def __init__(self, env, traffic_seeds, completed, duration):
+        super().__init__(env)
+        self.traffic_seeds = traffic_seeds
+        self.completed = completed
+        self.duration = duration
+        self.episode_decisions = 0
+        self.episode_return = 0.0
+
+    def reset(self, *, seed=None, options=None):
+        traffic_seed = self.traffic_seeds[self.completed % len(self.traffic_seeds)]
+        state, info = self.env.reset(seed=seed, options={"sumo_seed": traffic_seed})
+        if info["sumo_seed"] != traffic_seed:
+            raise RuntimeError("The environment did not use the requested SUMO seed")
+        self.episode_decisions = 0
+        self.episode_return = 0.0
+        self.raw_sum = 0.0
+        return state, info
+
+    def step(self, action):
+        state, reward, terminated, truncated, info = self.env.step(action)
+        self.episode_decisions += 1
+        self.episode_return += float(reward)
+        if "second_scores" in info:
+            self.raw_sum += sum(info["second_scores"])
+        if truncated:
+            raise RuntimeError("The SUMO episode ended before reaching the configured horizon")
+        if terminated:
+            if info["sim_time_s"] != self.duration:
+                raise RuntimeError("The SUMO episode ended before reaching the configured horizon")
+            traffic_seed = self.traffic_seeds[self.completed % len(self.traffic_seeds)]
+            self.completed += 1
+            info["completed_episode"] = {
+                "episode": self.completed, "traffic_seed": traffic_seed,
+                "episode_decisions": self.episode_decisions, "return": self.episode_return,
+                "traffic_metrics": info["traffic_metrics"],
+            }
+            if "second_scores" in info:
+                info["completed_episode"]["raw_sum"] = self.raw_sum
+        return state, reward, terminated, truncated, info
+
+
+class _BudgetReached(Exception):
+    """Stop before collecting another rollout, after the previous learner update."""
+
+
+class TrainingCheckpoints(BaseCallback):
+    """Record actual terminals, then save only after a native SB3 rollout update."""
+
+    def __init__(self, directory, algorithm, training, env, previous, run_runtime, dataset):
+        super().__init__()
+        self.directory = directory
+        self.dataset = dataset
+        self.diagnostics = Diagnostics(directory, previous, algorithm)
+        self.algorithm = algorithm
+        self.training = training
+        self.env = env
+        self.records = [] if previous is None else previous["episodes"]
+        self.saved_episodes = self.env.completed
+        self.discarded = 0
+        self.resume_count = 0
+        if previous is not None:
+            self.discarded = previous["discarded_decisions_on_resume"] + previous["partial_episode_decisions"]
+            self.resume_count = previous["resume_count"] + 1
+        self.run_runtime = run_runtime
+
+    def _on_step(self):
+        record = self.locals["infos"][0].get("completed_episode")
+        if record is not None:
+            self.records.append({**record, "decisions": self.num_timesteps})
+            if self.training["tensorboard"]:
+                # Emit each terminal without clearing SB3's pending update scalars.
+                fields = {"completed_episodes": record["episode"], "episode_return": record["return"]}
+                for name in ("mean_queue_vehicles", "arrived", "scheduled", "vehicle_time_loss_s", "teleports"):
+                    value = record["traffic_metrics"].get(name)
+                    if value is not None:
+                        fields[name] = value
+                for output in self.logger.output_formats:
+                    if isinstance(output, TensorBoardOutputFormat):
+                        for name, value in fields.items():
+                            output.writer.add_scalar(f"traffic/{name}", value, self.num_timesteps)
+        return True
+
+    def _save_if_due(self):
+        completed = self.env.completed
+        if self.n_calls:
+            self.diagnostics.capture(self.model, completed, self.resume_count)
+        budget = self.training["episodes"]
+        interval = self.training["checkpoint_every_episodes"]
+        next_target = min(budget, (self.saved_episodes // interval + 1) * interval)
+        if completed <= self.saved_episodes or completed < next_target:
+            return
+        save_checkpoint(self.directory, self.algorithm, self.model, {
+            "completed_episodes": completed,
+            "requested_episodes": budget,
+            "overshoot_episodes": max(0, completed - budget),
+            "decisions": self.model.num_timesteps,
+            "partial_episode_decisions": self.env.episode_decisions,
+            "discarded_decisions_on_resume": self.discarded,
+            "resume_count": self.resume_count,
+            "device": str(self.model.device),
+            "training_elapsed_s": self.diagnostics.elapsed(),
+            "diagnostic_bytes": self.diagnostics.sync(),
+            "optimizer_updates": self.diagnostics.last,
+            "runtime": self.run_runtime,
+            "episodes": self.records,
+        })
+        if self.dataset:
+            self.dataset.commit()
+        self.saved_episodes = completed
+        print(f"Policy {self.directory.name} checkpoint saved after {completed} episodes", file=sys.stderr)
+
+    def _on_rollout_start(self):
+        self._save_if_due()
+        if self.env.completed >= self.training["episodes"]:
+            raise _BudgetReached
+
+    def _on_training_end(self):
+        self._save_if_due()
+
+
+def _device(config):
+    device = config["algorithm"]["device"]
+    if device != "auto":
+        selected = torch.device(device)
+        if selected.type == "cuda" and not torch.cuda.is_available():
+            raise ValueError(f"The configured device {device} requires CUDA")
+    return device
+
+
+def _require_tensorboard(training):
+    if training["tensorboard"]:
+        try:
+            import_module("torch.utils.tensorboard")
+        except ImportError as error:
+            raise ValueError("Install the experiment dependencies with pip install 'junctionrl[experiment]'") from error
+
+
+def _train_policy(run, config, seed, run_runtime):
+    directory = policy_directory(run, seed)
+    checkpoint, previous = latest_checkpoint(directory)
+    training = config["training"]
+    completed = 0 if previous is None else previous["completed_episodes"]
+    recording = training.get("recording")
+    if completed >= training["episodes"] and not recording:
+        return previous
+    _require_tensorboard(training)
+    environment = config["environment"]
+    name = config["algorithm"]["name"]
+    algorithm = ALGORITHMS[name]
+    spec = REGISTRY[name]
+    options = {"profile": recording["profile"]} if recording else {}
+    env = make_environment(environment, **options)
+    dataset = None
+    try:
+        if recording:
+            dataset = TrainingDataset(directory, manifest(run), seed, completed)
+            dataset.open(env)
+            if completed >= training["episodes"]:
+                return previous
+            # A skipped episode should avoid collecting unused measurements.
+            plain = make_environment(environment) if dataset.every > 1 else None
+            env = recorder = TrainingRecorder(env, dataset, plain)
+        if spec.masked:
+            env = MaskedRequests(env)
+        env = SeededEpisodes(env, training["traffic_seeds"], completed, environment["duration_s"])
+        logging = None
+        if training["tensorboard"]:
+            log_directory = directory / "tensorboard"
+            log_directory.mkdir(parents=True, exist_ok=True)
+            logging = mkdtemp(prefix="attempt-", dir=log_directory)
+        if checkpoint is None:
+            model = algorithm(
+                spec.policy, env, seed=seed, device=_device(config), tensorboard_log=logging,
+                **model_parameters(config),
+            )
+        else:
+            model = algorithm.load(checkpoint / "model.zip", env=env, device=_device(config), tensorboard_log=logging)
+            if spec.off_policy:
+                load_replay(model, checkpoint)
+                if previous["partial_episode_decisions"]:
+                    # The resumed episode starts from a reset. Prevent n-step
+                    # replay from concatenating its rewards with the old prefix.
+                    replay = model.replay_buffer
+                    replay.dones[replay.pos - 1] = 1
+                    replay.timeouts[replay.pos - 1] = 1
+        if recording:
+            recorder.model = model
+        callback = TrainingCheckpoints(directory, name, training, env, previous, run_runtime, dataset)
+        # Keep the decision-based SB3 schedules on one upper bound across checkpoint resumes.
+        total = training["episodes"] * decision_bound(environment) + callback.discarded
+        # A large prior rollout can leave a partial episode after the latest completion.
+        remaining = max(1, total - model.num_timesteps)
+        try:
+            callback.diagnostics.attach(model)
+            model.learn(total_timesteps=remaining, callback=callback, reset_num_timesteps=False)
+        except _BudgetReached:
+            pass
+        finally:
+            callback.diagnostics.close()
+            logger = getattr(model, "logger", None)
+            if logger is not None:
+                logger.close()
+    finally:
+        env.close()
+    _, state = latest_checkpoint(directory)
+    if state is None or state["completed_episodes"] < training["episodes"]:
+        raise RuntimeError(f"Policy seed {seed} did not reach the configured episode budget")
+    return state
+
+
+def _finished_checkpoints(run, config):
+    checkpoints = {}
+    for seed in config["training"]["policy_seeds"]:
+        checkpoint, state = latest_checkpoint(policy_directory(run, seed))
+        if state is None or state["completed_episodes"] < config["training"]["episodes"]:
+            raise RuntimeError(f"Policy seed {seed} has an incomplete budget. Resume the run first.")
+        checkpoints[str(seed)] = checkpoint
+    return checkpoints
+
+
+def _measure(run, config, phase, run_runtime):
+    checkpoints = _finished_checkpoints(run, config)
+    checkpoint_names = {seed: checkpoint.name for seed, checkpoint in checkpoints.items()}
+    output = run / f"{phase}.json"
+    if phase == "validation" and output.exists() and read_json(output)["checkpoints"] == checkpoint_names:
+        return
+    algorithm = ALGORITHMS[config["algorithm"]["name"]]
+    models = {seed: algorithm.load(path / "model.zip", device=_device(config)) for seed, path in checkpoints.items()}
+    environment = config["environment"]
+    pairs = []
+    for traffic_seed in config[phase]["traffic_seeds"]:
+        policies = {seed: learned_metrics(environment, traffic_seed, model) for seed, model in models.items()}
+        baselines = {}
+        if phase == "evaluation":
+            baselines = {name: baseline_metrics(environment, traffic_seed, name) for name in ("fixed", "queue")}
+        if len({metrics["scheduled"] for metrics in (*policies.values(), *baselines.values())}) != 1:
+            raise RuntimeError(f"Policies used different scheduled demand for traffic seed {traffic_seed}")
+        pairs.append({"traffic_seed": traffic_seed, "policies": policies, "baselines": baselines})
+    write_json(output, {
+        "schema_version": SCHEMA_VERSION, "phase": phase, "checkpoints": checkpoint_names,
+        "runtime": run_runtime, "pairs": pairs,
+    })
+
+
+def _continue(run, config):
+    run_runtime = runtime()
+    policies = []
+    for seed in config["training"]["policy_seeds"]:
+        state = _train_policy(run, config, seed, run_runtime)
+        policy = {
+            "policy_seed": seed, "completed_episodes": state["completed_episodes"],
+            "decisions": state["decisions"], "overshoot_episodes": state["overshoot_episodes"],
+        }
+        if "recording" in config["training"]:
+            policy["experience"] = str(policy_directory(run, seed) / "experience")
+        policies.append(policy)
+    _measure(run, config, "validation", run_runtime)
+    return {"run": str(run), "policies": policies, "validation": str(run / "validation.json")}
+
+
+def train(run, config):
+    REGISTRY[config["algorithm"]["name"]].resolve()
+    _require_tensorboard(config["training"])
+    _device(config)
+    run.mkdir(parents=True, exist_ok=True)
+    if any(path.name != ".lock" for path in run.iterdir()):
+        raise ValueError(f"{run} already contains a run or other files. Use resume or choose a new directory.")
+    with lock_run(run, initializing=True):
+        if any(path.name != ".lock" for path in run.iterdir()):
+            raise ValueError(f"{run} already contains a run or other files. Use resume or choose a new directory.")
+        write_json(run / "manifest.json", {
+            "schema_version": SCHEMA_VERSION, "started_at_utc": datetime.now(timezone.utc).isoformat(),
+            "config": config, "runtime": runtime(), "source_revision": source_revision(),
+        })
+        return _continue(run, config)
+
+
+def _continuation_config(run):
+    document = manifest(run)
+    config = document["config"]
+    if document["runtime"].get("lane_occupancy_unit") != "fraction":
+        recording = config["training"].get("recording") or {}
+        if (config["environment"]["reward"] == "downstream_occupancy"
+                or recording.get("profile") == "diagnostic"):
+            raise ValueError("Earlier runs used a different downstream occupancy scale. "
+                             "Keep the original records and start a new run.")
+    return config
+
+
+def resume(run):
+    with lock_run(run):
+        return _continue(run, _continuation_config(run))
+
+
+def validate_checkpoints(run):
+    """Score retained training checkpoints without consuming held-out test traffic."""
+    with lock_run(run):
+        config = _continuation_config(run)
+        latest = _finished_checkpoints(run, config)
+        algorithm = ALGORITHMS[config["algorithm"]["name"]]
+        seeds = config["validation"]["traffic_seeds"]
+        rows = []
+        for seed, final in latest.items():
+            history = read_json(final / "state.json")["episodes"]
+            for path in sorted(final.parent.glob("episode-*")):
+                state = read_json(path / "state.json")
+                count = state["completed_episodes"]
+                if state["episodes"] != history[:count] or (count == len(history) and path != final):
+                    continue
+                model = algorithm.load(path / "model.zip", device=_device(config))
+                for traffic in seeds:
+                    metrics = learned_metrics(config["environment"], traffic, model)
+                    rows.append(dict(policy_seed=int(seed), checkpoint=path.name,
+                                     completed_episodes=count, decisions=state["decisions"],
+                                     traffic_seed=traffic, metrics=metrics))
+        output = run / "checkpoint-validation.json"
+        write_json(output, dict(phase="validation", checkpoints={k: v.name for k, v in latest.items()},
+                                runtime=runtime(), pairs=rows))
+    return {"validation": str(output), "measurements": len(rows)}
+
+
+def evaluate(run):
+    with lock_run(run):
+        _measure(run, _continuation_config(run), "evaluation", runtime())
+    return {"run": str(run), "evaluation": str(run / "evaluation.json")}

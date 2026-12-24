@@ -1,0 +1,60 @@
+# Changes and migration
+
+## JunctionRL 0.1.0
+
+JunctionRL brings the Python tools developed for traffic signal control into a single installable package. The earlier research project was called MLforFlowOptimisation. Its Vissim experiments established the original use case. SUMO now supplies the road models for the worked examples, so you can follow the main route through the manual without a commercial simulator licence.
+
+The release includes thirteen SUMO layouts, pedestrian and vehicle demand, conventional controllers and an experiment runner for discrete signal requests. The runner stores the experiment settings, training histories, checkpoints and evaluation records together. You can also collect decisions under a conventional rule and [inspect them without SUMO](offline.md).
+
+## If you have used the earlier Python package
+
+The distribution was called `rl-tsc` and Python code used `rl_tsc`. The new distribution, import and main command are all `junctionrl`. The public repository starts a new history at version 0.1.0. If you have a checkout of the earlier project, keep it for your existing work and clone the release into a separate directory. Merging the two histories can bring old simulation files back into your working tree.
+
+```sh
+git clone https://github.com/ACabrejas/JunctionRL.git JunctionRL-0.1
+```
+
+Keep the working environment for your earlier experiments until you have verified the new installation. Installing both distributions into one environment can leave two packages claiming the same import paths and console scripts. Instead, create a fresh virtual environment in the new source directory and follow [the installation steps](first-run.md). If you need to reuse an environment, remove the previous distribution with `python -m pip uninstall rl-tsc` before installing JunctionRL. Check the environment with `python -m pip check`.
+
+| Earlier usage | Use for new work |
+| --- | --- |
+| `from rl_tsc.dataset import Dataset` | `from junctionrl.dataset import Dataset` |
+| `rl-tsc train` | `junctionrl train` |
+| `rl-tsc-compare` | `junctionrl-compare` |
+| `rl-tsc-corridor` | `junctionrl-corridor` |
+
+Compatibility imports and the three original command names remain available. The earlier two-stage comparison and corridor commands still have their own input formats. A file accepted by one command may describe a different type of experiment from the YAML accepted by `junctionrl train`.
+
+## Check the scale of downstream occupancy
+
+Earlier development builds divided the value returned by SUMO's lane occupancy call by 100. SUMO 1.29 already supplies a fraction. A five-metre car wholly inside a 200-metre lane occupies 0.025 of it. An affected record would show 0.00025. This affects the `downstream_occupancy` reward and downstream measurements saved with the diagnostic profile. Queue lengths and vehicle waiting times use separate measurements.
+
+New collection and training manifests identify the unit with `runtime.lane_occupancy_unit` set to `fraction`. For an earlier local SUMO record without this entry, check the producer version before using occupancy. Keep the original dataset and recompute affected values in a separate analysis. When the old recorder applied the extra division, multiply its stored fractions by 100 and cap them at one before rescoring. A policy trained with the old reward has already learnt at that scale. Start a fresh run to use the corrected measurements. Existing HTML reports and saved records remain readable.
+
+## Reopen a result before repeating it
+
+Start by opening the saved HTML report. Compare the scenario, demand, units and policy identifier with your run manifest. Use `junctionrl inspect --run PATH` on the experience directory to check a dataset. Neither operation requires loading the neural network.
+
+Work on a copy of the run if you need to resume it. Model and replay files can contain executable Python objects, so load only checkpoints from a source you trust. Retain the simulator and learning-library versions from the original run when checking that the same traffic seed gives the same decisions. An import alias can locate a saved Python class but cannot resolve a change in simulator behaviour.
+
+New online configurations default to `algorithm.inputs: traffic_v1`. A new training job started from an old YAML file without this field will pick up that default. To repeat the old input convention set `algorithm.inputs: raw`. Existing policies retain their saved feature extractor. See [the input mapping](inputs.md) for the difference and [checkpoint recovery](runner-reference.md) for the limits of continuation.
+
+## How much support does each workflow have?
+
+A **supported** workflow has a documented route through the release and regression checks. An **experimental** workflow has a narrower evidence base. Recheck its assumptions on your intended layout and simulator version. **Compatibility** means selected components are available to existing users of a different simulator.
+
+| Level | Workflow | Boundary |
+| --- | --- | --- |
+| Supported | SUMO headless simulation and conventional controllers | Use the declared movement groups, timing rules and vehicle classes. The supplied layouts are synthetic. |
+| Supported | PPO, A2C and DQN, training records, evaluation and reports | Check action-space support before moving a policy to a corridor. |
+| Supported | Reward calculation, episode recording and offline inspection | Each reward requires its stated measurements. Some records cannot be relabelled. |
+| Experimental | Additional online algorithms, batch learners and fitted policy evaluation | Small checks cover training and model storage. Users must establish performance and data coverage for their problem. |
+| Experimental | Reconstructing and branching decisions | Use the [verified Windows configuration](reconstruction.md). Check the prefix for every branch. |
+| Experimental | Interactive SUMO-GUI playback and cloud recipes | The headless path has broader test coverage. A remote deployment needs its own resource and environment checks. |
+| Compatibility | [Vissim](vissim.md) and [UXsim](uxsim.md) | Vissim has mock COM checks. UXsim supplies selected demonstrations of shared interfaces. |
+
+### Platforms and simulator connections
+
+The reference installation uses Python 3.11 with SUMO 1.29.0. On Windows, headless simulation uses libsumo inside the Python process. On Linux the default is TraCI, which communicates with a separate simulator process. The [Windows and Linux test runs](https://github.com/ACabrejas/JunctionRL/actions/workflows/tests.yml?query=branch%3Amain) show which revisions have passed on both platforms. Check the revision you plan to install. The package also has separate Python 3.10 checks for installation and a brief simulation. macOS has no release verification. Interactive SUMO-GUI playback requires its own desktop check.
+
+See [coverage and dependencies](coverage.md) to find the corresponding tests. A successful software test does not establish that a particular controller will perform well under a new traffic pattern.

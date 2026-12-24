@@ -1,0 +1,119 @@
+"""Train and evaluate signal controllers in SUMO or inspect recorded decisions offline."""
+
+import argparse
+import json
+import sys
+from contextlib import redirect_stdout
+from pathlib import Path
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        prog="junctionrl", description=__doc__,
+        epilog="Start with junctionrl algorithms. For a training run, use train, "
+        "validate-checkpoints, evaluate and report with the same --run directory. "
+        "Use junctionrl COMMAND --help for arguments.",
+    )
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    commands.add_parser("algorithms", help="list online methods, supported environments and parameters")
+    train = commands.add_parser(
+        "train", help="start training from a YAML configuration",
+        description="Create a run and train the learners listed in the configuration. "
+        "Use resume to continue an interrupted run.",
+    )
+    train.add_argument("--config", type=Path, required=True, help="path to the training YAML file")
+    train.add_argument("--run", type=Path, help="experiment directory (default: runs/<config name>)")
+    for name, description in (
+        ("resume", "continue training from the latest checkpoints"),
+        ("validate-checkpoints", "score saved policies on validation traffic only"),
+        ("evaluate", "evaluate the final policies and matched baselines"),
+        ("report", "write a report comparing policies on matched traffic"),
+    ):
+        command = commands.add_parser(name, help=description, description=description.capitalize() + ".")
+        command.add_argument("--run", type=Path, required=True, help="experiment directory created by train")
+    record = commands.add_parser("collect", help="record complete SUMO episodes")
+    record.add_argument("--config", type=Path, required=True, help="JSON collection settings")
+    record.add_argument("--run", type=Path, required=True, help="dataset directory")
+    record.add_argument("--checkpoint-run", type=Path, help="trusted local training run for policy collection")
+    record.add_argument("--policy-seed", type=int, help="select a learner in the checkpoint run")
+    record.add_argument("--checkpoint", default="latest", help="checkpoint directory name or latest")
+    branch = commands.add_parser("branch", help="verify and branch a recorded junction episode")
+    branch.add_argument("--source", required=True, type=Path, help="source dataset directory")
+    branch.add_argument("--episode-id", required=True, help="identifier of the recorded source episode")
+    branch.add_argument("--decision", type=int, required=True, help="zero-based decision index")
+    branch.add_argument("--horizon", type=int, required=True, help="simulated seconds")
+    branch.add_argument("--run", type=Path, required=True, help="output dataset directory")
+    branch.add_argument("--byte-limit", type=int, default=1_000_000_000, help="output budget in bytes (default: %(default)s)")
+    choices = branch.add_mutually_exclusive_group(required=True)
+    choices.add_argument("--all-distinct", action="store_true", help="one request per distinct clock trajectory")
+    choices.add_argument("--requests", type=int, nargs="+", help="explicit request IDs")
+    inspect = commands.add_parser("inspect", help="verify a dataset offline")
+    inspect.add_argument("--run", type=Path, required=True, help="dataset directory, such as runs/lesson/policies/15/experience")
+    args = parser.parse_args(argv)
+    if args.command == "algorithms":
+        from .experiments.algorithms import capabilities
+        print(json.dumps(capabilities(), indent=2))
+        return
+    run = args.run
+    if run is None:
+        run = Path("runs") / args.config.stem
+    run = run.expanduser().resolve()
+
+    try:
+        with redirect_stdout(sys.stderr):
+            if args.command == "collect":
+                from .collection import collect
+                from .experiments.storage import read_json
+
+                settings = read_json(args.config)
+                if not isinstance(settings, dict):
+                    raise ValueError("Collection settings must be a JSON object")
+                if args.checkpoint_run:
+                    from .collection import collect_checkpoint
+                    result = collect_checkpoint(run, args.checkpoint_run, policy_seed=args.policy_seed,
+                                                checkpoint=args.checkpoint, **settings)
+                elif args.policy_seed is not None or args.checkpoint != "latest":
+                    raise ValueError("Use --checkpoint-run to select a saved policy")
+                else:
+                    result = collect(run, **settings)
+            elif args.command == "branch":
+                from .counterfactual import branch_recording
+                result = branch_recording(run, args.source, args.episode_id, args.decision,
+                                          requests=args.requests, horizon_s=args.horizon,
+                                          byte_limit=args.byte_limit)
+            elif args.command == "inspect":
+                from .dataset import Dataset
+
+                data = Dataset(run)
+                result = dict(data.validate(), metadata=data.metadata)
+            elif args.command == "report":
+                from .experiments.reporting import report
+
+                result = report(run)
+            else:
+                from .experiments import runner
+
+                if args.command == "train":
+                    from .experiments.config import load_config
+
+                    result = runner.train(run, load_config(args.config))
+                elif args.command == "validate-checkpoints":
+                    result = runner.validate_checkpoints(run)
+                elif args.command == "resume":
+                    result = runner.resume(run)
+                else:
+                    result = runner.evaluate(run)
+    except ModuleNotFoundError as error:
+        if error.name in {"traci", "sumolib"}:
+            parser.error("Install the SUMO dependencies from the source directory with python -m pip install '.[sumo]'")
+        if error.name in {"gymnasium", "numpy", "stable_baselines3", "torch", "yaml", "tensorboard"}:
+            parser.error("Install the experiment dependencies from the source directory with python -m pip install '.[experiment]'")
+        raise
+    except (OSError, RuntimeError, TypeError, ValueError) as error:
+        parser.error(str(error))
+    print(json.dumps(result, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main()

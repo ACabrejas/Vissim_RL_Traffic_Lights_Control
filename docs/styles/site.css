@@ -1,0 +1,64 @@
+/* Keep wide tables and command lines readable on small screens. */
+.rst-content table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.rst-content pre {
+  max-width: 100%;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.rst-content img[alt^="Four-arm junction"] {
+  display: block;
+  max-height: 280px;
+  margin: 1.25rem auto;
+  object-fit: contain;
+}
+
+/* Give explanations room to wrap even inside the theme's responsive tables. */
+.wy-nav-content {
+  max-width: 68rem;
+}
+.rst-content p, .rst-content li {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.rst-content p {
+  max-width: 76ch;
+}
+.rst-content table, .rst-content .wy-table-responsive {
+  white-space: normal;
+}
+.rst-content .wy-table-responsive table.docutils td,
+.rst-content .wy-table-responsive table.docutils th,
+.rst-content table.docutils td, .rst-content table.docutils th {
+  white-space: normal;
+  min-width: 8rem;
+  vertical-align: top;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.rst-content a, .rst-content :not(pre) > code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rst-content pre code {
+  white-space: pre;
+}
+
+.rst-content h1, .rst-content h2, .rst-content h3 {
+  overflow-wrap: anywhere;
+}
+.rst-content :not(pre) > code {
+  font-size: 0.88em;
+  color: #07565b;
+  background: #eef7f6;
+  border-color: #d8e8e7;
+}
+.rst-content pre code {
+  font-size: 0.9rem;
+  line-height: 1.55;
+}

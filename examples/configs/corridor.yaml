@@ -1,0 +1,22 @@
+environment:
+  kind: corridor
+  scenario: pair
+  duration_s: 600
+  demand: arterial
+  reward: network
+algorithm:
+  name: ppo
+  device: cpu
+  parameters:
+    n_steps: 128
+    batch_size: 32
+training:
+  episodes: 1500
+  policy_seeds: [41, 42, 43]
+  traffic_seeds: {start: 10000, count: 1600}
+  checkpoint_every_episodes: 100
+  tensorboard: true
+validation:
+  traffic_seeds: [501, 502, 503, 504]
+evaluation:
+  traffic_seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008]

@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "Please cite the version of this software used in your experiments."
+title: "JunctionRL"
+type: software
+authors:
+  - family-names: Cabrejas Egea
+    given-names: Alvaro
+repository-code: "https://github.com/ACabrejas/JunctionRL"
+version: 0.1.0
+license: MIT

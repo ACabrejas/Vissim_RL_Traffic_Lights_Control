@@ -1,0 +1,33 @@
+# Send only package build inputs. The container verification script runs on the host.
+**
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!README.md
+!docs/
+docs/**
+!docs/install.md
+!LICENSE
+!NOTICE
+# Reopen each package directory, then allow only the files the wheel needs.
+!src/
+src/**
+!src/junctionrl/
+src/junctionrl/**
+!src/junctionrl/*.py
+!src/junctionrl/data/
+src/junctionrl/data/**
+!src/junctionrl/data/*.net.xml
+!src/junctionrl/experiments/
+src/junctionrl/experiments/**
+!src/junctionrl/experiments/*.py
+!src/junctionrl/experiments/dashboard.html
+!src/junctionrl/simulators/
+src/junctionrl/simulators/**
+!src/junctionrl/simulators/*.py
+!src/junctionrl/simulators/vissim/
+src/junctionrl/simulators/vissim/**
+!src/junctionrl/simulators/vissim/*.py
+!src/rl_tsc/
+src/rl_tsc/**
+!src/rl_tsc/__init__.py

@@ -1,0 +1,149 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  simulator:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - name: Build and install the core wheel
+        shell: bash
+        run: |
+          python -m pip install build
+          python -m build --wheel
+          wheels=(dist/junctionrl-*.whl)
+          python -m pip install "${wheels[0]}"
+      - name: Check the installed core wheel and CLI outside the checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -c "from pathlib import Path; from sysconfig import get_path; import junctionrl, rl_tsc; assert rl_tsc is junctionrl; assert Path(junctionrl.__file__).resolve().is_relative_to(Path(get_path('purelib')).resolve()); print(junctionrl.__file__)"
+          python -m pip check
+          junctionrl --help
+          python -c "from subprocess import check_output; assert check_output(['junctionrl', 'algorithms']) == check_output(['rl-tsc', 'algorithms'])"
+      - name: Install CPU learning dependencies
+        run: python -m pip install "torch>=2.6,<3" --index-url https://download.pytorch.org/whl/cpu
+      - name: Install experiment and test extras from the same wheel
+        shell: bash
+        run: |
+          wheels=(dist/junctionrl-*.whl)
+          python -m pip install "${wheels[0]}[advanced,batch,films,uxsim,test]" nbformat ipython matplotlib
+      - name: Add libsumo for tests that select it explicitly
+        if: runner.os == 'Linux'
+        run: python -m pip install "libsumo==1.29.0"
+      - run: python -c "import sumo, libsumo, traci"
+      - run: sumo --version
+        if: runner.os == 'Linux'
+      - run: python -m pytest -q
+        env:
+          OMP_NUM_THREADS: "1"
+          MPLBACKEND: Agg
+          MKL_NUM_THREADS: "1"
+      - run: python -m pip check
+      - run: python examples/discounted_queues.py
+      - run: python examples/custom_controller.py --seed 1001 --duration 600
+      - run: junctionrl-compare --eval-seeds 1001 --eval-seconds 180
+      - run: junctionrl-compare --scenario arterial_lanes --demand arterial --eval-seeds 1001 --eval-seconds 180
+      - run: junctionrl-corridor --scenario pair --policies fixed coordinated --seconds 180 --output paired.json
+      - name: Run the documented short experiment outside the checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        env:
+          OMP_NUM_THREADS: "1"
+          MKL_NUM_THREADS: "1"
+          MPLBACKEND: Agg
+        run: |
+          junctionrl train --config "${{ github.workspace }}/examples/configs/recorded-junction.yaml" --run junctionrl-smoke
+          junctionrl evaluate --run junctionrl-smoke
+          junctionrl report --run junctionrl-smoke
+          rl-tsc inspect --run junctionrl-smoke/policies/15/experience
+
+  guides:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install -e ".[docs]"
+      - run: python examples/build_docs.py
+
+  docker:
+    name: Verify the Linux container
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Build the image
+        run: docker build -t junctionrl:ci .
+      - name: Verify the image and record its identity
+        run: |
+          source_sha="$(git rev-parse HEAD)"
+          image_id="$(docker image inspect --format '{{.Id}}' junctionrl:ci)"
+          printf 'Git SHA %s\nImage ID %s\n' "$source_sha" "$image_id"
+          docker image inspect --format 'Linux image size {{.Size}} bytes' junctionrl:ci
+          python examples/verify_container.py junctionrl:ci
+          printf '### Linux container verification passed\n\n- Git SHA `%s`\n- Image ID `%s`\n' \
+            "$source_sha" "$image_id" >> "$GITHUB_STEP_SUMMARY"
+
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        artifact: ['*.whl', '*.tar.gz']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.10'
+      - run: python -m pip install build pytest
+      - run: python -m build
+      - name: Install the built distribution
+        shell: bash
+        run: |
+          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          python -m pip install "${artifacts[0]}"
+      - name: Verify source archive examples and wheel resources
+        run: python examples/check_distribution.py
+      - run: python -m pip check
+      - run: python -m pytest -q
+      - name: Check installed commands and both import names outside the checkout
+        shell: bash
+        working-directory: ${{ runner.temp }}
+        run: |
+          junctionrl algorithms
+          rl-tsc algorithms
+          junctionrl-compare --help
+          rl-tsc-compare --help
+          junctionrl-corridor --help
+          rl-tsc-corridor --help
+          python -m rl_tsc.watch --help
+      - name: Install the artifact's simulator extra and run a short comparison
+        shell: bash
+        run: |
+          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          python -m pip install "${artifacts[0]}[gymnasium]"
+      - run: python -m pip check
+      - run: junctionrl-compare --eval-seeds 1001 --eval-seconds 30
+        working-directory: ${{ runner.temp }}

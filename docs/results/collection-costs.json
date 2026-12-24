@@ -1,0 +1,244 @@
+{
+  "duration_s": 900,
+  "seed": 1021,
+  "runtime": {
+    "python": "3.11.5",
+    "platform": "Windows-10-10.0.26300-SP0",
+    "sumo_backend": "libsumo",
+    "packages": {
+      "rl-tsc": "0.1.0",
+      "eclipse-sumo": "1.29.0",
+      "libsumo": "1.29.0",
+      "traci": "1.29.0",
+      "gymnasium": "1.4.0",
+      "stable-baselines3": "2.9.2",
+      "torch": "2.16.0",
+      "numpy": "2.4.6",
+      "PyYAML": "6.0.5",
+      "tensorboard": "2.22.0",
+      "sb3-contrib": "2.9.2"
+    }
+  },
+  "description": "Four episodes per condition. Three repeats on identical seeds. Wall times are medians. The pooled pair uses the run with median speedup.",
+  "scenarios": {
+    "protected_cross": {
+      "baseline": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 0,
+        "wall_seconds": 1.286575200036168,
+        "max_episode_bytes": 0,
+        "bytes_per_transition": 0.0,
+        "transitions_per_second": 932.7087915003069,
+        "raw_column_bytes": 0,
+        "compressed_column_bytes": 0,
+        "fixed_dataset_bytes": 0,
+        "wall_seconds_by_repeat": [
+          2.2616240000352263,
+          1.286575200036168,
+          1.2761256999801844
+        ]
+      },
+      "minimal": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 34391,
+        "wall_seconds": 1.5693111000582576,
+        "max_episode_bytes": 8368,
+        "bytes_per_transition": 28.659166666666668,
+        "transitions_per_second": 764.6667381346199,
+        "raw_column_bytes": 273856,
+        "compressed_column_bytes": 32252,
+        "fixed_dataset_bytes": 1391,
+        "wall_seconds_by_repeat": [
+          1.7260421999963,
+          1.4507385999895632,
+          1.5693111000582576
+        ]
+      },
+      "research": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 166751,
+        "wall_seconds": 2.542405000072904,
+        "max_episode_bytes": 41499,
+        "bytes_per_transition": 138.95916666666668,
+        "transitions_per_second": 471.99403712846294,
+        "raw_column_bytes": 661000,
+        "compressed_column_bytes": 164611,
+        "fixed_dataset_bytes": 1392,
+        "wall_seconds_by_repeat": [
+          7.692015199922025,
+          2.524715599953197,
+          2.542405000072904
+        ]
+      },
+      "diagnostic": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 205535,
+        "wall_seconds": 3.2106662000296637,
+        "max_episode_bytes": 51256,
+        "bytes_per_transition": 171.27916666666667,
+        "transitions_per_second": 373.7542071452065,
+        "raw_column_bytes": 918883,
+        "compressed_column_bytes": 203393,
+        "fixed_dataset_bytes": 1394,
+        "wall_seconds_by_repeat": [
+          7.141261900076643,
+          2.5918249000096694,
+          3.2106662000296637
+        ]
+      }
+    },
+    "pair": {
+      "baseline": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 0,
+        "wall_seconds": 1.3048871000064537,
+        "max_episode_bytes": 0,
+        "bytes_per_transition": 0.0,
+        "transitions_per_second": 919.6197893243523,
+        "raw_column_bytes": 0,
+        "compressed_column_bytes": 0,
+        "fixed_dataset_bytes": 0,
+        "wall_seconds_by_repeat": [
+          1.3048871000064537,
+          1.4067454000469297,
+          1.2769641000777483
+        ]
+      },
+      "minimal": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 41350,
+        "wall_seconds": 1.4516777999233454,
+        "max_episode_bytes": 10150,
+        "bytes_per_transition": 34.458333333333336,
+        "transitions_per_second": 826.6297108513783,
+        "raw_column_bytes": 397941,
+        "compressed_column_bytes": 39259,
+        "fixed_dataset_bytes": 1431,
+        "wall_seconds_by_repeat": [
+          1.5362287999596447,
+          1.4516777999233454,
+          1.4354668000014499
+        ]
+      },
+      "research": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 152981,
+        "wall_seconds": 2.583865899941884,
+        "max_episode_bytes": 38319,
+        "bytes_per_transition": 127.48416666666667,
+        "transitions_per_second": 464.42038653282674,
+        "raw_column_bytes": 723020,
+        "compressed_column_bytes": 150889,
+        "fixed_dataset_bytes": 1432,
+        "wall_seconds_by_repeat": [
+          2.583865899941884,
+          2.525599000044167,
+          2.7496813000179827
+        ]
+      },
+      "diagnostic": {
+        "episodes": 4,
+        "transitions": 1200,
+        "simulated_seconds": 3600,
+        "bytes": 197132,
+        "wall_seconds": 2.732380099943839,
+        "max_episode_bytes": 49682,
+        "bytes_per_transition": 164.27666666666667,
+        "transitions_per_second": 439.1775507458368,
+        "raw_column_bytes": 975942,
+        "compressed_column_bytes": 195038,
+        "fixed_dataset_bytes": 1434,
+        "wall_seconds_by_repeat": [
+          2.732380099943839,
+          2.761980300070718,
+          2.689750300021842
+        ]
+      }
+    }
+  },
+  "parallel": {
+    "scenario": "protected_cross",
+    "profile": "research",
+    "workers": 2,
+    "episodes": 8,
+    "serial_wall_s": 5.851134299999103,
+    "parallel_wall_s": 3.5354975000955164,
+    "speedup": 1.6549677378759358,
+    "serial_bytes": 333315,
+    "parallel_bytes": 333315,
+    "active_worker_processes": 2,
+    "identical_episode_shards": true,
+    "measurements": [
+      {
+        "serial_wall_s": 5.839515800005756,
+        "parallel_wall_s": 4.735555200022645,
+        "speedup": 1.2331216833831504
+      },
+      {
+        "serial_wall_s": 6.295287999906577,
+        "parallel_wall_s": 3.7663048999384046,
+        "speedup": 1.671475933881384
+      },
+      {
+        "serial_wall_s": 5.851134299999103,
+        "parallel_wall_s": 3.5354975000955164,
+        "speedup": 1.6549677378759358
+      }
+    ]
+  },
+  "branch_trials": [
+    {
+      "source_wall_s": 0.24137810000684112,
+      "branch_wall_s": 0.19578670000191778,
+      "branch_write_wall_s": 0.11533479997888207,
+      "branch_start_s": 54,
+      "branch_end_s": 83,
+      "branch_dataset": {
+        "episodes": 1,
+        "transitions": 10,
+        "simulated_seconds": 29,
+        "bytes": 1506
+      }
+    },
+    {
+      "source_wall_s": 0.1266689000185579,
+      "branch_wall_s": 0.1607924000127241,
+      "branch_write_wall_s": 0.08980830002110451,
+      "branch_start_s": 54,
+      "branch_end_s": 83,
+      "branch_dataset": {
+        "episodes": 1,
+        "transitions": 10,
+        "simulated_seconds": 29,
+        "bytes": 1506
+      }
+    },
+    {
+      "source_wall_s": 0.13356019998900592,
+      "branch_wall_s": 0.15400049998424947,
+      "branch_write_wall_s": 0.09527569997590035,
+      "branch_start_s": 54,
+      "branch_end_s": 83,
+      "branch_dataset": {
+        "episodes": 1,
+        "transitions": 10,
+        "simulated_seconds": 29,
+        "bytes": 1506
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "scenario": "protected_cross",
+  "duration": 180,
+  "episodes": 3,
+  "seed": 1801,
+  "controller": "queue",
+  "profile": "research",
+  "composition": "mixed_urban",
+  "pedestrians": 180,
+  "reward": "queue_integral",
+  "byte_limit": 50000000
+}

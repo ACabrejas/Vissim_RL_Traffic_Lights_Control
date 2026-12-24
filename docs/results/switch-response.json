@@ -1,0 +1,4940 @@
+{
+  "sumo_version": "1.29.0",
+  "episode_duration_s": 720,
+  "hourly_rates_by_approach": {
+    "N": [
+      300
+    ],
+    "E": [
+      300
+    ],
+    "S": [
+      300
+    ],
+    "W": [
+      300
+    ]
+  },
+  "cycle_s": 60,
+  "amber_s": 3,
+  "delay_s": 3,
+  "seeds": [
+    2003,
+    2027,
+    2053,
+    2081
+  ],
+  "switch_times_s": [
+    327,
+    357,
+    417,
+    447
+  ],
+  "response_window_end_s": [
+    30,
+    60,
+    120,
+    180,
+    240
+  ],
+  "baseline_window_endpoints_s": [
+    [
+      181,
+      300
+    ],
+    [
+      601,
+      720
+    ]
+  ],
+  "layouts": {
+    "single_cross": {
+      "baselines": [
+        {
+          "seed": 2003,
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.975,
+              "east_west": 2.3917
+            },
+            {
+              "north_south": 2.3,
+              "east_west": 1.5417
+            }
+          ]
+        },
+        {
+          "seed": 2027,
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.9167,
+              "east_west": 1.4417
+            },
+            {
+              "north_south": 1.8333,
+              "east_west": 1.7833
+            }
+          ]
+        },
+        {
+          "seed": 2053,
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 165,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.825,
+              "east_west": 1.3667
+            },
+            {
+              "north_south": 2.1,
+              "east_west": 1.6417
+            }
+          ]
+        },
+        {
+          "seed": 2081,
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 192,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.2333,
+              "east_west": 1.6083
+            },
+            {
+              "north_south": 1.6917,
+              "east_west": 1.9167
+            }
+          ]
+        }
+      ],
+      "paired_responses": [
+        {
+          "seed": 2003,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -27,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 27,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 11
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 6,
+              "absolute_vehicle_seconds": 10
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 16,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 29
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 29
+              },
+              "net_vehicle_seconds": 27,
+              "absolute_vehicle_seconds": 33
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2003,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 224,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 14,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 14,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 14,
+              "absolute_vehicle_seconds": 14
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2003,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 237,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": -26
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": 26
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 50
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -8
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": -12,
+              "absolute_vehicle_seconds": 14
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 10,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 13
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2003,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "net_vehicle_seconds": 28,
+              "absolute_vehicle_seconds": 28
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -24
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 24
+              },
+              "net_vehicle_seconds": -24,
+              "absolute_vehicle_seconds": 24
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2027,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 229,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 31
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 31
+              },
+              "net_vehicle_seconds": 31,
+              "absolute_vehicle_seconds": 31
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 5
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": -26
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 26
+              },
+              "net_vehicle_seconds": -11,
+              "absolute_vehicle_seconds": 41
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": -9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -6,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -29,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 29,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -29,
+              "absolute_vehicle_seconds": 31
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 223,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 238,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2053,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -25,
+                "east_west": 9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 25,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -16,
+              "absolute_vehicle_seconds": 34
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 5
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 165
+        },
+        {
+          "seed": 2053,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 230,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": -21
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 21
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 39
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 11
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 11
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -27,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 27,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -27,
+              "absolute_vehicle_seconds": 27
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 226,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "net_vehicle_seconds": 21,
+              "absolute_vehicle_seconds": 21
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 7,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 165
+        },
+        {
+          "seed": 2081,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 236,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -22,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 22,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 37
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 39,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 39,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 40,
+              "absolute_vehicle_seconds": 42
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 192
+        },
+        {
+          "seed": 2081,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 17,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 17,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 17,
+              "absolute_vehicle_seconds": 17
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 28,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 28,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 28,
+              "absolute_vehicle_seconds": 28
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -15,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 31,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -15,
+              "absolute_vehicle_seconds": 31
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 192
+        },
+        {
+          "seed": 2081,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 226,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 23,
+                "east_west": -25
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 23,
+                "east_west": 25
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 48
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 29,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 29,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 24,
+              "absolute_vehicle_seconds": 34
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 13
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -17,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 33,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -17,
+              "absolute_vehicle_seconds": 33
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 9
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 192
+        },
+        {
+          "seed": 2081,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 236,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "net_vehicle_seconds": 12,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -35,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 35,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -37,
+              "absolute_vehicle_seconds": 37
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 8
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 192
+        }
+      ]
+    },
+    "short_blocks": {
+      "baselines": [
+        {
+          "seed": 2003,
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 230,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.55,
+              "east_west": 1.1583
+            },
+            {
+              "north_south": 1.7167,
+              "east_west": 0.6
+            }
+          ]
+        },
+        {
+          "seed": 2027,
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 234,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.5,
+              "east_west": 1.525
+            },
+            {
+              "north_south": 0.9333,
+              "east_west": 2.4417
+            }
+          ]
+        },
+        {
+          "seed": 2053,
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 209,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.8083,
+              "east_west": 0.9417
+            },
+            {
+              "north_south": 1.9333,
+              "east_west": 1.5333
+            }
+          ]
+        },
+        {
+          "seed": 2081,
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 249,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.0667,
+              "east_west": 1.35
+            },
+            {
+              "north_south": 1.1667,
+              "east_west": 1.75
+            }
+          ]
+        }
+      ],
+      "paired_responses": [
+        {
+          "seed": 2003,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 232,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 24
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 24
+              },
+              "net_vehicle_seconds": 25,
+              "absolute_vehicle_seconds": 25
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 230
+        },
+        {
+          "seed": 2003,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 233,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 230
+        },
+        {
+          "seed": 2003,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 22,
+                "east_west": -19
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 22,
+                "east_west": 23
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 23,
+              "absolute_vehicle_seconds": 25
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 230
+        },
+        {
+          "seed": 2003,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 155,
+          "right_censored": false,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 16
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 16
+              },
+              "net_vehicle_seconds": 16,
+              "absolute_vehicle_seconds": 16
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 230
+        },
+        {
+          "seed": 2027,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 238,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 235
+        },
+        {
+          "seed": 2027,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 232,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 234
+        },
+        {
+          "seed": 2027,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 233,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 5
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 234
+        },
+        {
+          "seed": 2027,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 221,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": 9,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 234
+        },
+        {
+          "seed": 2053,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 217,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -25,
+                "east_west": 10
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 25,
+                "east_west": 10
+              },
+              "net_vehicle_seconds": -15,
+              "absolute_vehicle_seconds": 35
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 209
+        },
+        {
+          "seed": 2053,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 227,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 14,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 14,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 14,
+              "absolute_vehicle_seconds": 14
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 6
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 209
+        },
+        {
+          "seed": 2053,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": -26
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 26
+              },
+              "net_vehicle_seconds": -14,
+              "absolute_vehicle_seconds": 38
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -6,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 6,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 12
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 209
+        },
+        {
+          "seed": 2053,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 233,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 6
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 209
+        },
+        {
+          "seed": 2081,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 236,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -28,
+                "east_west": 9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 28,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -19,
+              "absolute_vehicle_seconds": 37
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 7,
+              "absolute_vehicle_seconds": 9
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 249
+        },
+        {
+          "seed": 2081,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 226,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 249
+        },
+        {
+          "seed": 2081,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 235,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 22,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 22,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 22,
+              "absolute_vehicle_seconds": 22
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 37,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 39,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 37,
+              "absolute_vehicle_seconds": 39
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 7,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 249
+        },
+        {
+          "seed": 2081,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 235,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -24,
+                "east_west": 13
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": 13
+              },
+              "net_vehicle_seconds": -11,
+              "absolute_vehicle_seconds": 37
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 6
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 249
+        }
+      ]
+    },
+    "right_turns": {
+      "baselines": [
+        {
+          "seed": 2003,
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 183,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.9167,
+              "east_west": 2.4833
+            },
+            {
+              "north_south": 2.3,
+              "east_west": 1.3667
+            }
+          ]
+        },
+        {
+          "seed": 2027,
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.925,
+              "east_west": 1.45
+            },
+            {
+              "north_south": 1.85,
+              "east_west": 2.125
+            }
+          ]
+        },
+        {
+          "seed": 2053,
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.8167,
+              "east_west": 1.3333
+            },
+            {
+              "north_south": 1.85,
+              "east_west": 1.5917
+            }
+          ]
+        },
+        {
+          "seed": 2081,
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 193,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.2083,
+              "east_west": 1.5333
+            },
+            {
+              "north_south": 1.625,
+              "east_west": 2.1667
+            }
+          ]
+        }
+      ],
+      "paired_responses": [
+        {
+          "seed": 2003,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -27,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 27,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -11,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 19,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -13,
+              "absolute_vehicle_seconds": 25
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 183
+        },
+        {
+          "seed": 2003,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 239,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 13,
+              "absolute_vehicle_seconds": 13
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -6,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 5
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 183
+        },
+        {
+          "seed": 2003,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 230,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": -25
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": 25
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 49
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -9,
+                "east_west": -7
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 11,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -16,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 7,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 11,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 20
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 183
+        },
+        {
+          "seed": 2003,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 17
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 17
+              },
+              "net_vehicle_seconds": 17,
+              "absolute_vehicle_seconds": 17
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 24
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 32
+              },
+              "net_vehicle_seconds": 24,
+              "absolute_vehicle_seconds": 32
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 183
+        },
+        {
+          "seed": 2027,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 30
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 30
+              },
+              "net_vehicle_seconds": 30,
+              "absolute_vehicle_seconds": 30
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 31
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 31
+              },
+              "net_vehicle_seconds": 31,
+              "absolute_vehicle_seconds": 31
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 239,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": -26
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 26
+              },
+              "net_vehicle_seconds": -11,
+              "absolute_vehicle_seconds": 41
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": -8
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 11
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 224,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -6,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2027,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 236,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": 15,
+              "absolute_vehicle_seconds": 15
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "net_vehicle_seconds": 28,
+              "absolute_vehicle_seconds": 28
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 8
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 8
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 184
+        },
+        {
+          "seed": 2053,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 237,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -27,
+                "east_west": 9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 27,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -18,
+              "absolute_vehicle_seconds": 36
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -6,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": -6
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 10
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 12
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 165
+        },
+        {
+          "seed": 2053,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 229,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 230,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 16,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 16,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 16,
+              "absolute_vehicle_seconds": 16
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 228,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "net_vehicle_seconds": 21,
+              "absolute_vehicle_seconds": 21
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2081,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -50,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 50,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": -35,
+              "absolute_vehicle_seconds": 65
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -7,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 5,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 30
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 30
+              },
+              "net_vehicle_seconds": 35,
+              "absolute_vehicle_seconds": 35
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 193
+        },
+        {
+          "seed": 2081,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 237,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 20,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 20,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 20,
+              "absolute_vehicle_seconds": 20
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 7,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 12
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 193
+        },
+        {
+          "seed": 2081,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 228,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": -27
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 24,
+                "east_west": 27
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 51
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 29,
+                "east_west": -7
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 29,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 22,
+              "absolute_vehicle_seconds": 36
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 20,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 11,
+              "absolute_vehicle_seconds": 21
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -11,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 13,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -11,
+              "absolute_vehicle_seconds": 13
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 5
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 193
+        },
+        {
+          "seed": 2081,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 234,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "net_vehicle_seconds": 12,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 193
+        }
+      ]
+    },
+    "arterial_lanes": {
+      "baselines": [
+        {
+          "seed": 2003,
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.9,
+              "east_west": 2.4667
+            },
+            {
+              "north_south": 2.3583,
+              "east_west": 1.3583
+            }
+          ]
+        },
+        {
+          "seed": 2027,
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 185,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 2.1833,
+              "east_west": 1.4667
+            },
+            {
+              "north_south": 1.6,
+              "east_west": 1.7917
+            }
+          ]
+        },
+        {
+          "seed": 2053,
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 0.6917,
+              "east_west": 1.4083
+            },
+            {
+              "north_south": 1.5,
+              "east_west": 1.675
+            }
+          ]
+        },
+        {
+          "seed": 2081,
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 195,
+          "mean_baseline_queue_by_axis": [
+            {
+              "north_south": 1.2833,
+              "east_west": 1.6
+            },
+            {
+              "north_south": 1.35,
+              "east_west": 1.8833
+            }
+          ]
+        }
+      ],
+      "paired_responses": [
+        {
+          "seed": 2003,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 231,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -27,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 27,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -3,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -7
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -27
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 27
+              },
+              "net_vehicle_seconds": -26,
+              "absolute_vehicle_seconds": 30
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 182
+        },
+        {
+          "seed": 2003,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 237,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 12,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2003,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 222,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": -27
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 27
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": -6
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -31
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 31
+              },
+              "net_vehicle_seconds": -30,
+              "absolute_vehicle_seconds": 32
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -7,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -8,
+              "absolute_vehicle_seconds": 10
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2003,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 226,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 18
+              },
+              "net_vehicle_seconds": 18,
+              "absolute_vehicle_seconds": 18
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -28
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "net_vehicle_seconds": -28,
+              "absolute_vehicle_seconds": 28
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 4
+            }
+          ],
+          "scheduled": 245,
+          "inserted": 245,
+          "arrived": 181
+        },
+        {
+          "seed": 2027,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 220,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 28
+              },
+              "net_vehicle_seconds": 28,
+              "absolute_vehicle_seconds": 28
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 185
+        },
+        {
+          "seed": 2027,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 236,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": -51
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 51
+              },
+              "net_vehicle_seconds": -39,
+              "absolute_vehicle_seconds": 63
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": -16,
+              "absolute_vehicle_seconds": 22
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": -3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 11
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 185
+        },
+        {
+          "seed": 2027,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 232,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 17,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 17,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 17,
+              "absolute_vehicle_seconds": 17
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 3
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 185
+        },
+        {
+          "seed": 2027,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 169,
+          "right_censored": false,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 14
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 14
+              },
+              "net_vehicle_seconds": 14,
+              "absolute_vehicle_seconds": 14
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            }
+          ],
+          "scheduled": 238,
+          "inserted": 238,
+          "arrived": 185
+        },
+        {
+          "seed": 2053,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 239,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -25,
+                "east_west": 9
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 25,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -16,
+              "absolute_vehicle_seconds": 34
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": -6
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 6
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 5
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 5,
+                "east_west": 13
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 18
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": -27
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 18,
+                "east_west": 27
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 45
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -5
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 5
+              },
+              "net_vehicle_seconds": -6,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": -4
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 14
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 234,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 12,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 12,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -4,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 1,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -1,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -5,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 9,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -5,
+              "absolute_vehicle_seconds": 9
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2053,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 222,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 21
+              },
+              "net_vehicle_seconds": 21,
+              "absolute_vehicle_seconds": 21
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 1
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 9
+              },
+              "net_vehicle_seconds": -1,
+              "absolute_vehicle_seconds": 9
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 228,
+          "inserted": 227,
+          "arrived": 166
+        },
+        {
+          "seed": 2081,
+          "switch_s": 327,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 240,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -77,
+                "east_west": 15
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 77,
+                "east_west": 15
+              },
+              "net_vehicle_seconds": -62,
+              "absolute_vehicle_seconds": 92
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -10,
+                "east_west": 1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 10,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -9,
+              "absolute_vehicle_seconds": 11
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 6,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 6
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 35,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 35,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": 35,
+              "absolute_vehicle_seconds": 37
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -22,
+                "east_west": 28
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 26,
+                "east_west": 28
+              },
+              "net_vehicle_seconds": 6,
+              "absolute_vehicle_seconds": 54
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 195
+        },
+        {
+          "seed": 2081,
+          "switch_s": 357,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 239,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 16,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 16,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 16,
+              "absolute_vehicle_seconds": 16
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -3,
+              "absolute_vehicle_seconds": 3
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 30,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 30,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 30,
+              "absolute_vehicle_seconds": 30
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 8,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 4,
+              "absolute_vehicle_seconds": 8
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 3,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 7,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 3,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 195
+        },
+        {
+          "seed": 2081,
+          "switch_s": 417,
+          "extended_axis": "east_west",
+          "last_observed_divergence_s": 230,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": -26
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 15,
+                "east_west": 26
+              },
+              "net_vehicle_seconds": -11,
+              "absolute_vehicle_seconds": 41
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -7
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 7
+              },
+              "net_vehicle_seconds": -7,
+              "absolute_vehicle_seconds": 7
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -26,
+                "east_west": -1
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 28,
+                "east_west": 1
+              },
+              "net_vehicle_seconds": -27,
+              "absolute_vehicle_seconds": 29
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 10,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 10
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": -2,
+                "east_west": 3
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 4,
+                "east_west": 3
+              },
+              "net_vehicle_seconds": 1,
+              "absolute_vehicle_seconds": 7
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 195
+        },
+        {
+          "seed": 2081,
+          "switch_s": 447,
+          "extended_axis": "north_south",
+          "last_observed_divergence_s": 234,
+          "right_censored": true,
+          "windows": [
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 12
+              },
+              "net_vehicle_seconds": 12,
+              "absolute_vehicle_seconds": 12
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 0
+              },
+              "net_vehicle_seconds": 0,
+              "absolute_vehicle_seconds": 0
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 4
+              },
+              "net_vehicle_seconds": 2,
+              "absolute_vehicle_seconds": 4
+            },
+            {
+              "signed_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": -2
+              },
+              "absolute_vehicle_seconds_by_axis": {
+                "north_south": 0,
+                "east_west": 2
+              },
+              "net_vehicle_seconds": -2,
+              "absolute_vehicle_seconds": 2
+            }
+          ],
+          "scheduled": 258,
+          "inserted": 258,
+          "arrived": 195
+        }
+      ]
+    }
+  }
+}

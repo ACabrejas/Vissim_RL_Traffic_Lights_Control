@@ -1,0 +1,6 @@
+include Dockerfile .dockerignore CITATION.cff CONTRIBUTING.md mkdocs.yml
+recursive-include examples *.py *.ipynb *.md
+global-exclude *.pyc
+prune examples/.ipynb_checkpoints
+recursive-include examples/configs *.yaml *.yml *.json
+recursive-include docs *.md *.json *.svg *.css

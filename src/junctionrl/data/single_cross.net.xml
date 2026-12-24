@@ -1,0 +1,72 @@
+<?xml version='1.0' encoding='utf-8'?>
+<net xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1.20" junctionCornerDetail="5" limitTurnSpeed="5.50" xsi:noNamespaceSchemaLocation="http://sumo.dlr.de/xsd/net_file.xsd">
+
+    <location netOffset="1000.00,1000.00" convBoundary="0.00,0.00,2000.00,2000.00" origBoundary="-1000.00,-1000.00,1000.00,1000.00" projParameter="!" />
+
+    <edge id=":cross_0" function="internal">
+        <lane id=":cross_0_0" index="0" speed="13.89" length="14.40" shape="998.40,1007.20 998.40,992.80" />
+    </edge>
+    <edge id=":cross_1" function="internal">
+        <lane id=":cross_1_0" index="0" speed="13.89" length="14.40" shape="1007.20,1001.60 992.80,1001.60" />
+    </edge>
+    <edge id=":cross_2" function="internal">
+        <lane id=":cross_2_0" index="0" speed="13.89" length="14.40" shape="1001.60,992.80 1001.60,1007.20" />
+    </edge>
+    <edge id=":cross_3" function="internal">
+        <lane id=":cross_3_0" index="0" speed="13.89" length="14.40" shape="992.80,998.40 1007.20,998.40" />
+    </edge>
+
+    <edge id="iE" from="E" to="cross" priority="-1">
+        <lane id="iE_0" index="0" speed="13.89" length="992.80" shape="2000.00,1001.60 1007.20,1001.60" />
+    </edge>
+    <edge id="iN" from="N" to="cross" priority="-1">
+        <lane id="iN_0" index="0" speed="13.89" length="992.80" shape="998.40,2000.00 998.40,1007.20" />
+    </edge>
+    <edge id="iS" from="S" to="cross" priority="-1">
+        <lane id="iS_0" index="0" speed="13.89" length="992.80" shape="1001.60,0.00 1001.60,992.80" />
+    </edge>
+    <edge id="iW" from="W" to="cross" priority="-1">
+        <lane id="iW_0" index="0" speed="13.89" length="992.80" shape="0.00,998.40 992.80,998.40" />
+    </edge>
+    <edge id="oE" from="cross" to="E" priority="-1">
+        <lane id="oE_0" index="0" speed="13.89" length="992.80" shape="1007.20,998.40 2000.00,998.40" />
+    </edge>
+    <edge id="oN" from="cross" to="N" priority="-1">
+        <lane id="oN_0" index="0" speed="13.89" length="992.80" shape="1001.60,1007.20 1001.60,2000.00" />
+    </edge>
+    <edge id="oS" from="cross" to="S" priority="-1">
+        <lane id="oS_0" index="0" speed="13.89" length="992.80" shape="998.40,992.80 998.40,0.00" />
+    </edge>
+    <edge id="oW" from="cross" to="W" priority="-1">
+        <lane id="oW_0" index="0" speed="13.89" length="992.80" shape="992.80,1001.60 0.00,1001.60" />
+    </edge>
+
+    <tlLogic id="cross" type="static" programID="0" offset="0">
+        <phase duration="42" state="GrGr" />
+        <phase duration="3" state="yryr" />
+        <phase duration="42" state="rGrG" />
+        <phase duration="3" state="ryry" />
+    </tlLogic>
+
+    <junction id="E" type="dead_end" x="2000.00" y="1000.00" incLanes="oE_0" intLanes="" shape="2000.00,1000.00 2000.00,996.80 2000.00,1000.00" />
+    <junction id="N" type="dead_end" x="1000.00" y="2000.00" incLanes="oN_0" intLanes="" shape="1000.00,2000.00 1003.20,2000.00 1000.00,2000.00" />
+    <junction id="S" type="dead_end" x="1000.00" y="0.00" incLanes="oS_0" intLanes="" shape="1000.00,0.00 996.80,0.00 1000.00,0.00" />
+    <junction id="W" type="dead_end" x="0.00" y="1000.00" incLanes="oW_0" intLanes="" shape="0.00,1000.00 0.00,1003.20 0.00,1000.00" />
+    <junction id="cross" type="traffic_light" x="1000.00" y="1000.00" incLanes="iN_0 iE_0 iS_0 iW_0" intLanes=":cross_0_0 :cross_1_0 :cross_2_0 :cross_3_0" shape="996.80,1007.20 1003.20,1007.20 1003.64,1004.98 1004.20,1004.20 1004.98,1003.64 1005.98,1003.31 1007.20,1003.20 1007.20,996.80 1004.98,996.36 1004.20,995.80 1003.64,995.02 1003.31,994.02 1003.20,992.80 996.80,992.80 996.36,995.02 995.80,995.80 995.02,996.36 994.02,996.69 992.80,996.80 992.80,1003.20 995.02,1003.64 995.80,1004.20 996.36,1004.98 996.69,1005.98">
+        <request index="0" response="0000" foes="1010" cont="0" />
+        <request index="1" response="0101" foes="0101" cont="0" />
+        <request index="2" response="0000" foes="1010" cont="0" />
+        <request index="3" response="0101" foes="0101" cont="0" />
+    </junction>
+
+    <connection from="iE" to="oW" fromLane="0" toLane="0" via=":cross_1_0" tl="cross" linkIndex="1" dir="s" state="o" />
+    <connection from="iN" to="oS" fromLane="0" toLane="0" via=":cross_0_0" tl="cross" linkIndex="0" dir="s" state="O" />
+    <connection from="iS" to="oN" fromLane="0" toLane="0" via=":cross_2_0" tl="cross" linkIndex="2" dir="s" state="O" />
+    <connection from="iW" to="oE" fromLane="0" toLane="0" via=":cross_3_0" tl="cross" linkIndex="3" dir="s" state="o" />
+
+    <connection from=":cross_0" to="oS" fromLane="0" toLane="0" dir="s" state="M" />
+    <connection from=":cross_1" to="oW" fromLane="0" toLane="0" dir="s" state="M" />
+    <connection from=":cross_2" to="oN" fromLane="0" toLane="0" dir="s" state="M" />
+    <connection from=":cross_3" to="oE" fromLane="0" toLane="0" dir="s" state="M" />
+
+</net>

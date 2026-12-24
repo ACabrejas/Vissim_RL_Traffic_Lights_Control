@@ -1,0 +1,67 @@
+# Install JunctionRL
+
+JunctionRL is a Python toolkit for traffic signal control. You can compare signal plans on the same traffic, train a reinforcement learning policy in SUMO and examine the decisions it made. The core package also reads recorded experience on a machine without a simulator.
+
+Choose the smallest installation that will let you complete your first task. A **wheel** installs the library and its commands. The **source archive** also contains the example networks, configurations, notebooks and tests used in the [software manual](https://github.com/ACabrejas/JunctionRL/blob/main/docs/index.md). If you are new to traffic simulation, begin with the source archive so the files used in the lessons are ready to hand.
+
+## Prepare Python
+
+Use Python 3.11 for the lessons. Start in a short, writable directory. If you are working from the [source](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.1.0.zip), extract it first and open a terminal beside `pyproject.toml`. Close any environment from the former `rl-tsc` package before you begin. The two distributions provide some of the same commands.
+
+In Windows PowerShell, run the following commands.
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+In a Linux shell, use the following commands.
+
+```sh
+python3.11 -m venv .venv
+. .venv/bin/activate
+```
+
+The virtual environment keeps this project's libraries together. When you return to the project in a new terminal, repeat the activation command. You only need to create the environment once.
+
+## Install from source
+
+For the complete introductory lesson, run the command below. An editable installation makes changes in this source directory visible the next time Python starts.
+
+```sh
+python -m pip install -e ".[experiment]"
+```
+
+The word inside the brackets selects optional libraries. You can replace `experiment` with `gymnasium` if you want to simulate a junction without training, or omit the brackets and use `python -m pip install -e .` for offline inspection alone.
+
+## Install from a wheel
+
+If you already have the wheel, choose one of the commands below instead. Run it from the directory containing the wheel, or give the path to the file. The first command is enough to inspect a dataset. The second includes SUMO and the training libraries.
+
+```sh
+python -m pip install junctionrl-0.1.0-py3-none-any.whl
+```
+
+```sh
+python -m pip install "junctionrl-0.1.0-py3-none-any.whl[experiment]"
+```
+
+The training installation downloads PyTorch and can take considerably longer. The example runs on a CPU. To follow a lesson with a wheel, extract the matching source archive and run the example commands beside `pyproject.toml`. Skip the editable installation in the lesson. This keeps Python pointed at the installed wheel.
+
+## Check the installation
+
+```sh
+python -m pip check
+python -c "import junctionrl; print(junctionrl.__file__)"
+junctionrl algorithms
+```
+
+The first command checks the installed dependencies. The second should print a file in the source checkout for an editable installation or in the environment's `site-packages` for a wheel. The final command lists the learning methods the toolkit knows about. It can list a method even when its optional training library is absent.
+
+If you installed `gymnasium` or `experiment`, try a short simulation.
+
+```sh
+python -m junctionrl.watch --scenario protected_cross --duration 72 --headless
+```
+
+A successful run prints traffic counts and closes the simulator. No window opens. If Python cannot find the command or module, compare the path above with `python -m pip show junctionrl` in the same terminal. Then follow the [first experiment](https://github.com/ACabrejas/JunctionRL/blob/main/docs/first-run.md) to find out what happened at the signals.

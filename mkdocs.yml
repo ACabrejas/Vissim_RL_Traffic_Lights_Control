@@ -1,0 +1,70 @@
+site_name: JunctionRL
+site_description: A practical guide to traffic signal control experiments
+docs_dir: docs
+site_dir: .venv/site
+use_directory_urls: false
+strict: true
+theme:
+  name: readthedocs
+  highlightjs: false
+plugins:
+  - search
+extra_css:
+  - docs/styles/site.css
+nav:
+  - Home: index.md
+  - Getting started:
+      - The traffic behind a decision: docs/foundations.md
+      - Installation options: docs/install.md
+      - Your first experiment: docs/first-run.md
+      - Working in a notebook: docs/notebook.md
+      - Watching a controller: docs/watch.md
+      - Troubleshooting: docs/troubleshooting.md
+  - Modelling traffic:
+      - Signal stages and transitions: docs/stages.md
+      - Junctions with turning traffic: docs/junctions.md
+      - Two-stage crossings: docs/layouts.md
+      - Demand and traffic measurements: docs/experiments.md
+      - Pedestrians and fleets: docs/pedestrians.md
+      - Following a platoon: docs/sumo-corridor.md
+      - Corridor measurements: docs/corridor-network.md
+      - Coordinated signal plans: docs/signal-plans.md
+  - Building a controller:
+      - Implement a rule: docs/first-contribution.md
+      - Observations: docs/observations.md
+      - Neural network inputs: docs/inputs.md
+      - Choosing a reward: docs/rewards.md
+      - Request intervals: docs/timing.md
+      - Switch response: docs/timescales.md
+      - Response by layout: docs/switch-response.md
+      - Choosing a learning method: docs/methods.md
+      - A single junction agent: docs/agents.md
+      - Centralised corridor control: docs/corridor-training.md
+  - Designing and running studies:
+      - Experimental design: docs/design.md
+      - Training and evaluation: docs/experiments-runner.md
+      - Recording and recovery: docs/runner-reference.md
+      - Reading the report: docs/reports.md
+      - Understanding optimiser output: docs/diagnostics.md
+      - Making a film: docs/films.md
+  - Reusing experience:
+      - Recording decisions: docs/collection.md
+      - Analysing a dataset: docs/offline.md
+      - Learning from a fixed dataset: docs/batch-learning.md
+      - Reconstruction and branching: docs/reconstruction.md
+  - Computing and storage:
+      - Estimating resources: docs/performance.md
+      - Parallel experiments: docs/sweeps.md
+      - Remote training: docs/cloud.md
+  - Other simulators:
+      - Vissim COM: docs/vissim.md
+      - UXsim replay: docs/uxsim.md
+      - UXsim corridor: docs/corridor.md
+  - Reference and development:
+      - Guide to the source: docs/project-guide.md
+      - Commands and Python interfaces: docs/interfaces.md
+      - Coverage and dependencies: docs/coverage.md
+      - Building the site: docs/site.md
+      - Printing the manual: docs/print-manual.md
+      - Changes and migration: docs/changes.md
+      - Reward definitions: docs/reward-reference.md

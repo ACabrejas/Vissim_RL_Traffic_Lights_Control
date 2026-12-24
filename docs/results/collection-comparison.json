@@ -1,0 +1,1115 @@
+{
+  "duration_s": 180,
+  "seed": 1021,
+  "episodes": 4,
+  "source_sha256": {
+    "before": "18471a00a596ae49f5acb4aac24bc42dee4896294a89e881b112f6b08872a389",
+    "after": "880770a0702b56f3eeaa3feae50cf9d6dda302c9e1ce26c4118fe96006124057"
+  },
+  "trials": {
+    "before": [
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.28786409995518625,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3488014000467956,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 688.0706326517076,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.4028351000742987,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 595.7772794767252,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.48883190006017685,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 490.9663219001362,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5236698999069631,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 458.3039812726284,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.13501289999112487,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3462881000014022,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 693.0645321021086,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.42722489999141544,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 561.7650094945835,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.5835167000768706,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 411.29928238280615,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.608132699970156,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 394.65070701144333,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.28900619992055,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.32797019998542964,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 731.7738014327589,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.4106540000066161,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 584.4336107675399,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.4861471999902278,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 493.67763509658045,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5223763999529183,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 459.4388261445792,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.1253650999860838,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3279536000918597,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 731.8108413287003,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.3828293998958543,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 626.9110994748316,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.5487771000480279,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 437.33603311616986,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.6216320000821725,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 386.0805106047868,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.28378820000216365,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.34207020001485944,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 701.6103711740294,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.39817249996121973,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 602.7538316266817,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.48805889999493957,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 491.7439268139326,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5184053999837488,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 462.95814049684594,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.13242310006171465,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 1.30411260004621,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 184.0331885387012,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.38908490003086627,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 616.831956164222,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.6243928000330925,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 384.37342645091377,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.5879426000174135,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 408.20311369322746,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ],
+    "after": [
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.2760927000781521,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.324991799890995,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 738.480171132004,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.3999199999962002,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 600.1200240105029,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.4861847999272868,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 493.63945568823647,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5226996999699622,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 459.1546542188411,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.12551360006909817,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3280996000394225,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 731.4851952613262,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.37279779999516904,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 643.7806231772561,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.5375442000804469,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 446.4749130659069,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.5639949000906199,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 425.5357627550142,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.30091340001672506,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.32673619990237057,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 734.5375262113977,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.4156516999937594,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 577.4065160893203,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.48713519994635135,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 492.67636587631404,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5121110000181943,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 468.64839847508307,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.12421789998188615,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3344436000334099,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 717.6097852553457,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.4001630999846384,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 599.7554497384021,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.615034700022079,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 390.2218850275997,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.5949831999605522,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 403.37273391233936,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      },
+      {
+        "runtime": {
+          "python": "3.11.5",
+          "platform": "Windows-10-10.0.26300-SP0",
+          "sumo_backend": "libsumo",
+          "packages": {
+            "rl-tsc": "0.1.0",
+            "eclipse-sumo": "1.29.0",
+            "libsumo": "1.29.0",
+            "traci": "1.29.0",
+            "gymnasium": "1.4.0",
+            "stable-baselines3": "2.9.2",
+            "torch": "2.16.0",
+            "numpy": "2.4.6",
+            "PyYAML": "6.0.5",
+            "tensorboard": "2.22.0",
+            "sb3-contrib": "2.9.2"
+          }
+        },
+        "scenarios": {
+          "protected_cross": {
+            "first_reset_seconds": 0.2643970000790432,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3575843999860808,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 671.1702188611755,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 9609,
+                "wall_seconds": 0.9592568000080064,
+                "max_episode_bytes": 2092,
+                "bytes_per_transition": 40.0375,
+                "transitions_per_second": 250.19369161417137,
+                "raw_column_bytes": 55463,
+                "compressed_column_bytes": 7474,
+                "fixed_dataset_bytes": 1391,
+                "episode_digests": [
+                  "b81a6819c227dbdecec20c6d537e2b4ab6164f7120594f67f26d8021f5ed7d3f",
+                  "a90341ae5f33f16f1b51ace70d001c7cc8d0dff583571409ac4f329f153f7a0a",
+                  "a5f7dd700b70ba8d38c5aa2ac18c2be2e437aa2095344ea3af2cd6347a16971e",
+                  "6bf96eca6114945368bded5c803582efd7b46b64622af7e7c7a8fdd57dd4c1c7"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 31793,
+                "wall_seconds": 0.4873414000030607,
+                "max_episode_bytes": 7651,
+                "bytes_per_transition": 132.47083333333333,
+                "transitions_per_second": 492.46790853084246,
+                "raw_column_bytes": 131780,
+                "compressed_column_bytes": 29657,
+                "fixed_dataset_bytes": 1392,
+                "episode_digests": [
+                  "3df5ed9c5c7a91be3ab0bfa866512eee6a6e9a11cf4df2c1e7f4162961796fc7",
+                  "7628425445a0727d9811414c89ccc997afa700eaaa1dc4b348059727417ad3f6",
+                  "60c0c974a2f80287212bc635b1f97860c97bfd54868ad22a5c58be9312e305d5",
+                  "8d966a375340e01b25c56a79851b212ffcbf7922e6a836d8a36e6933d6d9782c"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 38284,
+                "wall_seconds": 0.5396654999349266,
+                "max_episode_bytes": 9258,
+                "bytes_per_transition": 159.51666666666668,
+                "transitions_per_second": 444.7199237841578,
+                "raw_column_bytes": 178612,
+                "compressed_column_bytes": 36146,
+                "fixed_dataset_bytes": 1394,
+                "episode_digests": [
+                  "b82650a1cb1becca9d244dc0022112ab53088326b46faeee19d7929ee4590f39",
+                  "fd5f8b786d3d3931f772f949bbf87a809651c5c5ff4d3c765bc32c38e1a1cef2",
+                  "d4c5e0b4fb39760cc940b990e962a24ca42b0c7f6c5f2d870a67f3b2d9fc6ab7",
+                  "c19cb0cbaa78aa2c1bda8c49c6d3a2c183f6162a09ef95404306a2cbd468af45"
+                ]
+              }
+            }
+          },
+          "pair": {
+            "first_reset_seconds": 0.12368509999942034,
+            "profiles": {
+              "baseline": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 0,
+                "wall_seconds": 0.3259593000402674,
+                "max_episode_bytes": 0,
+                "bytes_per_transition": 0.0,
+                "transitions_per_second": 736.2882420300681,
+                "raw_column_bytes": 0,
+                "compressed_column_bytes": 0,
+                "fixed_dataset_bytes": 0,
+                "episode_digests": []
+              },
+              "minimal": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 12108,
+                "wall_seconds": 0.379669800051488,
+                "max_episode_bytes": 2701,
+                "bytes_per_transition": 50.45,
+                "transitions_per_second": 632.12823344773,
+                "raw_column_bytes": 81117,
+                "compressed_column_bytes": 10021,
+                "fixed_dataset_bytes": 1431,
+                "episode_digests": [
+                  "af7e4b4726ae2d5411e2e1c68b206fe74e80c3d84f6caba65a2bf2e2e1310f90",
+                  "b5f4d4c348c5f19788a3bba1693032549132df693f249b9af2111355255f10de",
+                  "b4a024889008b69a7e2a3f835fdbae9af0aea2afc7f1cfdf239f8fd83d30b5f8",
+                  "cb1c35dbb2482f9fc74fbf0f5a27673e69da2361d871d4a6c13c5b0e50ffaa9f"
+                ]
+              },
+              "research": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 35091,
+                "wall_seconds": 0.5360904999542981,
+                "max_episode_bytes": 8435,
+                "bytes_per_transition": 146.2125,
+                "transitions_per_second": 447.68560536040104,
+                "raw_column_bytes": 146313,
+                "compressed_column_bytes": 33003,
+                "fixed_dataset_bytes": 1432,
+                "episode_digests": [
+                  "aa2dd403583c7be2aa7dba960007d096621b68574e2433196a3793ecff8658bc",
+                  "a8dab23331938322271c75d05d6090fefec6f0ab9058f953a208a8988d1dfecf",
+                  "98eea5f71a85c8228d454631337b40baa683deb34fa7093f4d6d5d559dcd16dd",
+                  "4aac09b54bcae485437da883f32078ef6b8a4e12203c337fbd0b388fabaf1c87"
+                ]
+              },
+              "diagnostic": {
+                "episodes": 4,
+                "transitions": 240,
+                "simulated_seconds": 720,
+                "bytes": 43609,
+                "wall_seconds": 0.5635330999502912,
+                "max_episode_bytes": 10633,
+                "bytes_per_transition": 181.70416666666668,
+                "transitions_per_second": 425.88447780826044,
+                "raw_column_bytes": 192999,
+                "compressed_column_bytes": 41519,
+                "fixed_dataset_bytes": 1434,
+                "episode_digests": [
+                  "8b7ad5a74a4d1debddebb7afefd221d98d54ac3dcc30a6b7576f749a28361c10",
+                  "3200109291cb014bfa2f8b122a164d64f55e24ef2704ed11f55b2e4eb449e25b",
+                  "6e2e3f7d20b7c8fce5964c48c0e7c525427427d5e0466cdd02045e91f92519ae",
+                  "27410de2f3568152b74f59ad841f299b43018d1ab6a8ebabcecbed35415c453c"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "summary": {
+    "protected_cross": {
+      "first_reset": {
+        "before_seconds": 0.28786409995518625,
+        "after_seconds": 0.2760927000781521,
+        "after_over_before": 0.9591077877412756
+      },
+      "baseline": {
+        "before_seconds": 0.34207020001485944,
+        "after_seconds": 0.32673619990237057,
+        "after_over_before": 0.9551729437062253
+      },
+      "minimal": {
+        "before_seconds": 0.4028351000742987,
+        "after_seconds": 0.4156516999937594,
+        "after_over_before": 1.0318159959673248
+      },
+      "research": {
+        "before_seconds": 0.48805889999493957,
+        "after_seconds": 0.48713519994635135,
+        "after_over_before": 0.9981074004621209
+      },
+      "diagnostic": {
+        "before_seconds": 0.5223763999529183,
+        "after_seconds": 0.5226996999699622,
+        "after_over_before": 1.0006189024180132
+      }
+    },
+    "pair": {
+      "first_reset": {
+        "before_seconds": 0.13242310006171465,
+        "after_seconds": 0.12421789998188615,
+        "after_over_before": 0.9380380003488474
+      },
+      "baseline": {
+        "before_seconds": 0.3462881000014022,
+        "after_seconds": 0.3280996000394225,
+        "after_over_before": 0.9474758157675472
+      },
+      "minimal": {
+        "before_seconds": 0.38908490003086627,
+        "after_seconds": 0.379669800051488,
+        "after_over_before": 0.9758019394259932
+      },
+      "research": {
+        "before_seconds": 0.5835167000768706,
+        "after_seconds": 0.5375442000804469,
+        "after_over_before": 0.9212147655921974
+      },
+      "diagnostic": {
+        "before_seconds": 0.608132699970156,
+        "after_seconds": 0.5639949000906199,
+        "after_over_before": 0.9274207752983813
+      }
+    }
+  }
+}

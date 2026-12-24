@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Experiment explorer · JunctionRL</title>
+<style>
+*{box-sizing:border-box}body{font:16px/1.55 system-ui;background:#f3f6f6;color:#152e42;margin:0}
+main{max-width:1190px;margin:auto;padding:clamp(12px,3vw,38px)}
+section,details{background:white;padding:clamp(14px,2vw,24px);border:1px solid #d2dfe3;border-radius:14px;margin:18px 0}
+h1,h2,h3{line-height:1.22;letter-spacing:-.02em;margin:10px 0}h1{font-size:clamp(28px,4vw,44px)}
+small,label,.tag{font-size:13px;font-weight:600}.tag{text-transform:uppercase;letter-spacing:.14em;color:#00685d}
+.controls,.stats{display:flex;flex-wrap:wrap;align-items:end;gap:12px;margin:14px 0}
+label,.stats>div{flex:1 1 128px;min-width:0}.stats b{display:block;font-size:24px;font-variant-numeric:tabular-nums}
+select,input,button{font:inherit;color:inherit;border:1px solid #a0bcc2;border-radius:7px;padding:8px;background:white;max-width:100%;min-height:38px}
+select,input{width:100%;display:block;margin-top:4px}button{cursor:pointer;font-size:14px;margin-right:6px}
+svg{width:100%;height:auto;display:block}.plot{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px;border-bottom:1px solid #85949b55}td:first-child,th:first-child{text-align:left}
+pre{overflow:auto;font-size:12px}summary{cursor:pointer}p{max-width:90ch}#legend{font-size:14px}#legend span{display:inline-block;margin:0 15px 4px 0}
+@media(max-width:700px){.plot svg{min-width:570px}.controls label{flex-basis:115px}main{padding:4px}section{padding:12px}.stats b{font-size:20px}}
+</style></head>
+<body><main class="container"><div class="tag">JunctionRL · measurements</div>
+<h1>Experiment explorer</h1>
+<p id="overview"></p>
+<section><h2>Choose the comparison</h2>
+<div class="controls"><label>Algorithm<select id="algo"></select></label><label>Run<select id="experiment"></select></label><label>Scenario<select id="scenario"></select></label>
+<label>Reward<select id="reward"></select></label><label>Hold (seconds)<select id="hold"></select></label>
+<label>Learner seed<select id="seed"></select></label></div>
+<div class="stats" id="stats"></div><p id="notice"></p></section>
+<section><div class="tag">01 · Policy development</div><h2>Learning through training</h2>
+<p>On a phone, swipe across the plot to inspect the full range. Each line follows one learner. The rolling mean uses the current episode and the preceding episodes in the window. Compare traffic measurements across objectives. Return scales differ by reward.</p>
+<div class="controls"><label>Training measurement<select id="metric"></select></label>
+<label>First episode<input id="first" type="number" min="1" value="1"></label><label>Last episode<input id="last" type="number" min="1"></label>
+<label>Rolling window<input id="window" type="number" min="1" value="25"></label></div>
+<div id="legend"></div><div class="plot" id="curve"></div><p id="range"></p>
+<button id="svg">Save plot · SVG</button><button id="csv">Raw episodes · CSV</button><button id="displayCsv">Displayed curve · CSV</button></section>
+<section><div class="tag">02 · Generalisation within the demand profile</div><h2>Final policy on held-out traffic</h2>
+<div class="controls"><label>Outcome<select id="outcome"></select></label><label>Reference<select id="ref"></select></label></div>
+<p>One point per learner and traffic seed. Difference = learner minus matched reference. Negative differences favour the learner for costs and waits. Higher arrival counts are preferable.</p>
+<div class="plot" id="paired"></div><div class="plot"><table id="scores"></table></div>
+<p>Each row summarises paired traffic draws for one trained policy. The range is across those draws. Repeated traffic draws do not increase the number of independently trained policies. Loss and waiting stop at the episode boundary.</p>
+<button id="pairs">Paired measurements · CSV</button><button id="saveEval">Save differences · SVG</button></section>
+<section id="validation" hidden><h2>Saved policies on validation traffic</h2>
+<p>Each point averages the same validation traffic seeds at one checkpoint. The horizontal axis gives completed episodes. Use this panel to examine training progress. Reserve held-out traffic for the final comparison.</p>
+<div class="plot" id="validationPlot"></div><button id="saveValidation">Save validation · SVG</button></section>
+<section><h2>Optimisation diagnostics</h2><p id="missing"></p>
+<p id="reading"></p><label id="diagnosticLabel">Recorded scalar<select id="diagnostic"></select></label><div class="plot" id="diag"></div>
+<button id="diagPlot">Save diagnostic · SVG</button><button id="saveDiag">Export diagnostic · CSV</button></section>
+<details><summary>Configuration, runtime and checkpoint identities</summary><pre id="config"></pre></details>
+</main><script>
+const experiment=/*DATA*/;
+const $=id=>document.getElementById(id), all=experiment.policies;
+const colours=['#008579','#b05222','#436bc0','#8f5eb0','#876400','#397e3e'];
+const unique=x=>[...new Set(x)], avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+const num=v=>Number.isFinite(v)?v!==0&&Math.abs(v)<.001?v.toExponential(2):v.toLocaleString('en-GB',{maximumFractionDigits:3}):'—';
+const text=(id,value)=>$(id).textContent=value;
+const seriesColour=i=>i<colours.length?colours[i]:'hsl('+((i*137.508)%360)+' 70% 35%)';
+const label=p=>(p.run||"run")+" · "+p.algorithm+' · '+p.reward+' · '+(p.hold?p.hold+'s · ':'')+ 'seed '+p.seed;
+const name=k=>({vehicle_time_loss_s:'Total time loss (vehicle-seconds)',raw_sum:'Raw objective sum',mean_queue_vehicles:'Mean queue (vehicles)',p95_wait_s:'Episode wait p95 (s)'})[k]||k.replaceAll('_',' ');
+function options(id,list,preferred){
+ const el=$(id),prev=el.value||String(preferred);
+ el.replaceChildren(...list.map(v=>new Option(name(String(v)),v)));
+ if(list.map(String).includes(prev))el.value=prev;
+}
+function save(content,filename,type){
+ const url=URL.createObjectURL(new Blob([content],{type})), a=document.createElement('a');
+ a.href=url;a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)
+}
+function exportRows(rows,file){
+ const quote=v=>'"'+String(v??'').replaceAll('"','""')+'"';
+ save(rows.map(row=>row.map(quote).join(',')).join('\r\n'),file+'.csv','text/csv')
+}
+function svgFile(id){if(!$(id).querySelector('svg'))return;save(new XMLSerializer().serializeToString($(id).firstChild),id+'.svg','image/svg+xml')}
+function node(tag,attrs={},value){
+ const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+ for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+ if(value!==undefined)el.textContent=value;return el
+}
+function plot(id,series,heading,xlabel,scatter=false){
+ const items=series.flat().filter(([x,y])=>Number.isFinite(y));
+ const box=$(id);box.replaceChildren();
+ if(!items.length){box.textContent='No measurements for the current selection.';return}
+ let lo=Infinity,hi=-Infinity,a=Infinity,b=-Infinity;
+ for(const [x,y] of items){lo=Math.min(lo,y);hi=Math.max(hi,y);a=Math.min(a,x);b=Math.max(b,x)}
+ if(scatter){lo=Math.min(lo,0);hi=Math.max(hi,0)}
+ if(lo===hi){lo--;hi++}
+ const sx=x=>88+((x-a)/(b-a||1))*782,sy=y=>264-194*((y-lo)/(hi-lo));
+ const root=node('svg',{viewBox:'0 0 920 '+(338+24*series.length),role:'img','aria-label':heading,style:'font:14px Arial,sans-serif;background:white;border-radius:8px'});
+ const add=(...args)=>{const n=node(...args);root.append(n);return n};
+ const word=(x,y,t,align='start')=>add('text',{x,y,fill:'#244257','text-anchor':align},t);
+ word(15,23,heading);word(470,318,xlabel,'middle');
+ word(15,47,scatter?'Dots show matched differences. Dashed line = equal performance.':'Lines connect available measurements.');
+ for(let i=0;i<=4;i++){
+ const y=lo+(hi-lo)*i/4;
+ add('line',{x1:88,x2:870,y1:sy(y),y2:sy(y),stroke:'#dae1e6'});word(79,sy(y)+4,Math.abs(y)>99999?y.toExponential(1):num(y),'end')
+ }
+ for(const x of unique(Array.from({length:6},(_,i)=>Math.round(a+(b-a)*i/5))))word(sx(x),288,x,'middle');
+ if(scatter)add('line',{x1:88,x2:870,y1:sy(0),y2:sy(0),stroke:'#283e4a','stroke-dasharray':'6 3'});
+ series.forEach((values,i)=>{
+ const colour=seriesColour(i),pts=values.filter(p=>Number.isFinite(p[1]));
+ const ly=350+24*i;
+ add('line',{x1:34,x2:72,y1:ly-5,y2:ly-5,stroke:colour,'stroke-width':3});
+ add('circle',{cx:53,cy:ly-5,r:4,fill:colour});
+ word(86,ly,label(current[i])+' · '+current[i].scenario+(pts.length?'':' · unavailable'));
+ if(!scatter)add('polyline',{points:pts.map(([x,y])=>sx(x).toFixed(2)+','+sy(y).toFixed(2)).join(' '),stroke:colour,'stroke-width':1.9,fill:'none'});
+ if(scatter||pts.length<50)for(const [x,y] of pts)add('circle',{cx:sx(x),cy:sy(y),r:4,fill:colour,opacity:.8}).append(node('title',{},label(current[i])+' · '+x+' · '+num(y)))
+ });
+ box.append(root)
+}
+function rolling(a,n){
+ let sum=0,count=0;
+ return a.map((v,i)=>{
+ if(Number.isFinite(v)){sum+=v;count++}
+ if(i>=n&&Number.isFinite(a[i-n])){sum-=a[i-n];count--}
+ return count?sum/count:null})
+}
+let current=[],points=[],diagRows=[];
+const integer=(id,max)=>Math.max(1,Math.min(max,Math.trunc(Number($(id).value)||1)));
+function render(){
+ const size=Math.max(...current.map(p=>p.training.episode.length));
+ const end=integer('last',size),start=integer('first',end),n=integer('window',size),key=$('metric').value;
+ $('last').value=end;$('first').value=start;$('window').value=n;
+ const series=current.map(p=>rolling(p.training[key],n).map((y,i)=>[i+1,y]).slice(start-1,end));
+ $('displayCsv').onclick=()=>exportRows([['learner','episode','window',key],...series.flatMap((rows,i)=>rows.map(([x,y])=>[label(current[i]),x,n,y]))],'displayed');
+ plot('curve',series,name(key)+' · '+n+' episode window · '+current[0].reward+' · '+current[0].algorithm+(current[0].hold?' · '+current[0].hold+'s':''),'Training episode');
+ text('range','Displayed episodes '+start+'–'+end+'. Gaps in recorded measurements are omitted from the mean.');
+ const metric=$('outcome').value,ref=$('ref').value;
+ points=[['learner','traffic_seed','metric','policy','reference','reference_value','difference']];
+ $('scores').replaceChildren();
+ const row=(values,tag='td')=>{const tr=$('scores').insertRow();for(const v of values){const td=document.createElement(tag);td.textContent=v;tr.append(td)}};
+ row(['Learner','Pairs','Mean','Reference','Difference','Min Δ','Max Δ'],'th');
+ const delta=current.map(p=>{
+ const base=p.references[ref],ev=p.evaluation,ds=[],a=[],b=[];
+ ev.traffic_seed.forEach((s,i)=>{
+ const x=ev[metric][i],y=base[metric][i];
+ if(Number.isFinite(x)&&Number.isFinite(y)){a.push(x);b.push(y);ds.push([s,x-y]);points.push([label(p),s,metric,x,ref,y,x-y])}
+ });
+ const d=ds.map(t=>t[1]);
+ row([label(p),ds.length,...[avg(a),avg(b),avg(d),Math.min(...d),Math.max(...d)].map(num)]);return ds
+ });
+ plot('paired',delta,name(metric)+' · difference from '+ref,'Held-out traffic seed',true);
+ const checkpoints=current.map(p=>{
+ const groups=new Map();
+ for(const row of p.checkpoints||[]){
+ const y=row.metrics[metric];if(!Number.isFinite(y))continue;
+ if(!groups.has(row.completed_episodes))groups.set(row.completed_episodes,[]);
+ groups.get(row.completed_episodes).push(y)
+ }
+ return [...groups].map(([x,ys])=>[x,avg(ys)]).sort((a,b)=>a[0]-b[0])
+ });
+ $('validation').hidden=!checkpoints.some(rows=>rows.length);
+ if(!$('validation').hidden)plot('validationPlot',checkpoints,name(metric)+' · validation mean','Completed training episodes');
+ const k=$('diagnostic').value;
+ const notes=[
+ [/^resource\//,'Time and throughput refer to the training process. Peak memory includes earlier work in that process.'],
+ [/^sequence\//,'These quantities describe the recurrent minibatches used for training. Padding positions carry no traffic signal.'],
+ [/^probe\//,'The probe uses a recent replay sample. Both the values and the traffic in that sample can change.'],
+ [/entropy/,'Check the sign convention. Negative entropy moving towards zero generally means the policy is becoming more concentrated.'],
+ [/explained_variance/,'A value near one indicates a close fit to the current return targets. A negative value indicates errors more variable than the targets.'],
+ [/kl|clip_fraction/,'These measure how far an update moved the policy. Compare within the same algorithm and update settings.'],
+ [/loss/,'Training targets change during learning. Loss may rise as the learner encounters larger queues. Compare the validation traffic panel before interpreting an update.']
+ ];
+ text('reading',notes.find(([pattern])=>pattern.test(k))?.[1]||'');
+ diagRows=[['learner','decisions','field','value']];
+ if(k){
+ plot('diag',current.map(p=>(p.diagnostics[k]||[]).map((y,i)=>{
+ const x=p.diagnostics.decisions[i];diagRows.push([label(p),x,k,y]);return [x,y]
+ })),name(k),'Training decisions')
+ }else $('diag').replaceChildren()
+}
+function choose(){
+ current=all;
+ for(const [id,key,preferred] of [['algo','algorithm'],['experiment','run'],['scenario','scenario'],['reward','reward','queue'],['hold','hold','3'],['seed','seed']]){
+ const values=unique(current.map(p=>String(p[key]??'native')));
+ options(id,id==='seed'?['All',...values]:values,preferred);
+ current=current.filter(p=>$(id).value==='All'||String(p[key]??'native')===$(id).value)
+ }
+ const size=Math.max(...current.map(p=>p.training.episode.length));
+ $('last').value=size;$('window').value=size<25?1:25;
+ const common=section=>Object.keys(current[0][section]).filter(k=>current.every(p=>k in p[section]));
+ const useful=k=>!['episode','traffic_seed','decisions'].includes(k);
+ options('metric',common('training').filter(useful),'vehicle_time_loss_s');
+ options('ref',common('references'),'queue');
+ options('outcome',common('evaluation').filter(k=>useful(k)&&current.every(p=>Object.values(p.references).every(r=>k in r))),'vehicle_time_loss_s');
+ const keys=unique(current.flatMap(p=>Object.keys(p.diagnostics))).filter(k=>!['decisions','attempt','updates','completed_episodes'].includes(k));
+ options('diagnostic',keys,'train/loss');
+ $('diagnosticLabel').hidden=$('diagPlot').hidden=$('saveDiag').hidden=!keys.length;
+ text('missing',keys.length?'Available update measurements. Loss scales differ across algorithms.':'No optimisation history was stored. Policy files cannot recover earlier losses, entropy or KL divergence.');
+ $('stats').replaceChildren();
+ for(const [v,k] of [[unique(current.map(p=>p.seed)).length,'Distinct learner seeds'],[size,'Episodes · longest run'],[current[0].evaluation.traffic_seed.length,'Evaluation seeds'],[current[0].training.scheduled?num(avg(current[0].training.scheduled)):'—','Mean scheduled · first learner']]){
+ const d=document.createElement('div'),b=document.createElement('b');b.textContent=v;d.append(b,k);$('stats').append(d)}
+ text('notice',current.length<4?'Exploratory comparison. A small learner count limits inference about training variability.':'Check the variation between learner seeds before interpreting averages.');
+ $('legend').replaceChildren(...current.map((p,i)=>{const s=document.createElement('span');s.textContent=label(p);s.style.borderBottom='3px solid '+seriesColour(i);return s}));
+ const resumed=current.filter(p=>p.resume_count);
+ if(resumed.length)$('notice').textContent+=' Resumed '+resumed.map(p=>'seed '+p.seed+' ('+p.resume_count+' restarts, '+p.discarded+' discarded prefix decisions)').join(', ')+'. Continuation can differ from uninterrupted training.';
+ text('config',JSON.stringify(current.map(({run,seed,config,runtime,checkpoint,resources,resume_count,discarded})=>({run,seed,config,runtime,checkpoint,resources,resume_count,discarded})),null,2));
+ render()
+}
+for(const id of ['algo','experiment','scenario','reward','hold','seed'])$(id).onchange=choose;
+for(const id of ['metric','ref','outcome','window','first','last','diagnostic'])$(id).onchange=render;
+$('csv').onclick=()=>{const k=$('metric').value;exportRows([['policy','episode','traffic_seed',k],...current.flatMap(p=>p.training[k].map((v,i)=>[label(p),i+1,p.training.traffic_seed[i],v]))],'training')};
+$('pairs').onclick=()=>exportRows(points,'evaluation');$('saveDiag').onclick=()=>exportRows(diagRows,'diagnostics');
+$('diagPlot').onclick=()=>svgFile('diag');$('saveValidation').onclick=()=>svgFile('validationPlot');$('svg').onclick=()=>svgFile('curve');$('saveEval').onclick=()=>svgFile('paired');
+text('overview',all.length+' policy records · '+unique(all.map(p=>p.algorithm)).join(', ')+'. Compare training trajectories and matched final-policy outcomes. Select a seed for an individual run.');
+choose();
+</script></body></html>

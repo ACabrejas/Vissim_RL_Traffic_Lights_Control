@@ -1,0 +1,2987 @@
+{
+  "schema_version": 1,
+  "backend": "libsumo",
+  "backend_package_version": "1.29.0",
+  "eclipse_sumo_package_version": "1.29.0",
+  "episode_duration_s": 1200,
+  "time_to_teleport_s": -1,
+  "timing": {
+    "minimum_green_s": 6,
+    "extension_s": 3,
+    "amber_s": 3,
+    "fixed_green_s": 25,
+    "all_red_s": 0,
+    "maximum_green_s": 45
+  },
+  "evaluation_seeds": [
+    2401,
+    2402,
+    2403
+  ],
+  "layouts": {
+    "single_cross": {
+      "label": "Straight cross",
+      "arm_length_m": 1000,
+      "inbound_lane_counts": {
+        "N": 1,
+        "E": 1,
+        "S": 1,
+        "W": 1
+      },
+      "right_turn_share": 0.0
+    },
+    "short_blocks": {
+      "label": "Short blocks",
+      "arm_length_m": 150,
+      "inbound_lane_counts": {
+        "N": 1,
+        "E": 1,
+        "S": 1,
+        "W": 1
+      },
+      "right_turn_share": 0.0
+    },
+    "right_turns": {
+      "label": "Right turns",
+      "arm_length_m": 1000,
+      "inbound_lane_counts": {
+        "N": 1,
+        "E": 1,
+        "S": 1,
+        "W": 1
+      },
+      "right_turn_share": 0.25
+    },
+    "arterial_lanes": {
+      "label": "Two N/S lanes",
+      "arm_length_m": 1000,
+      "inbound_lane_counts": {
+        "N": 2,
+        "E": 1,
+        "S": 2,
+        "W": 1
+      },
+      "right_turn_share": 0.0
+    }
+  },
+  "demand_hourly_rates_by_approach": {
+    "arterial": {
+      "N": [
+        420,
+        600,
+        840,
+        720,
+        540
+      ],
+      "E": [
+        120,
+        150,
+        210,
+        180,
+        120
+      ],
+      "S": [
+        420,
+        600,
+        840,
+        720,
+        540
+      ],
+      "W": [
+        120,
+        150,
+        210,
+        180,
+        120
+      ]
+    },
+    "near_saturation": {
+      "N": [
+        720,
+        750,
+        780,
+        780,
+        750
+      ],
+      "E": [
+        720,
+        750,
+        780,
+        780,
+        750
+      ],
+      "S": [
+        720,
+        750,
+        780,
+        780,
+        750
+      ],
+      "W": [
+        720,
+        750,
+        780,
+        780,
+        750
+      ]
+    }
+  },
+  "cells": [
+    {
+      "scenario": "single_cross",
+      "regime": "arterial",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 538,
+            "arrived": 465,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 46.95027956989246,
+            "mean_arrival_wait_s": 14.047311827956989,
+            "mean_queue_vehicles": 5.85,
+            "vehicle_time_loss_s": 23295.42000000001,
+            "vehicle_wait_s": 7019.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 355,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 51.67664788732395,
+                "mean_arrival_wait_s": 15.605633802816902,
+                "mean_queue_vehicles": 4.955,
+                "vehicle_time_loss_s": 19613.930000000015,
+                "vehicle_wait_s": 5946.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 31.69700000000001,
+                "mean_arrival_wait_s": 9.018181818181818,
+                "mean_queue_vehicles": 0.895,
+                "vehicle_time_loss_s": 3681.4900000000016,
+                "vehicle_wait_s": 1073.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 73,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 538,
+            "arrived": 470,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 39.17380851063829,
+            "mean_arrival_wait_s": 6.427659574468085,
+            "mean_queue_vehicles": 2.6708333333333334,
+            "vehicle_time_loss_s": 19365.000000000022,
+            "vehicle_wait_s": 3204.0,
+            "stage_switches": 93,
+            "green_seconds_by_axis": {
+              "north_south": 582,
+              "east_west": 339
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 20
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 360,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 42.215222222222245,
+                "mean_arrival_wait_s": 6.252777777777778,
+                "mean_queue_vehicles": 2.005,
+                "vehicle_time_loss_s": 15997.87000000001,
+                "vehicle_wait_s": 2406.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 29.220090909090906,
+                "mean_arrival_wait_s": 7.0,
+                "mean_queue_vehicles": 0.6658333333333334,
+                "vehicle_time_loss_s": 3367.13,
+                "vehicle_wait_s": 798.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 68,
+            "clearance_s": 279,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -3.1791666666666663,
+            "vehicle_time_loss_s": -3930.4199999999873,
+            "arrived": 5,
+            "uninserted": 0,
+            "unfinished_in_network": -5,
+            "clearance_s": 153,
+            "stage_switches": 51,
+            "max_occupied_red_s": -11
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 530,
+            "arrived": 451,
+            "inserted": 530,
+            "mean_arrival_time_loss_s": 41.616940133037716,
+            "mean_arrival_wait_s": 11.787139689578714,
+            "mean_queue_vehicles": 4.79,
+            "vehicle_time_loss_s": 20090.870000000024,
+            "vehicle_wait_s": 5748.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 30,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 361,
+                "inserted": 428,
+                "mean_arrival_time_loss_s": 46.73166204986151,
+                "mean_arrival_wait_s": 13.260387811634349,
+                "mean_queue_vehicles": 4.34,
+                "vehicle_time_loss_s": 18100.760000000017,
+                "vehicle_wait_s": 5208.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 90,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 21.101222222222223,
+                "mean_arrival_wait_s": 5.877777777777778,
+                "mean_queue_vehicles": 0.45,
+                "vehicle_time_loss_s": 1990.1100000000001,
+                "vehicle_wait_s": 540.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 79,
+            "clearance_s": 126,
+            "max_occupied_red_s": 30
+          },
+          "actuated": {
+            "scheduled": 530,
+            "arrived": 458,
+            "inserted": 529,
+            "mean_arrival_time_loss_s": 32.420807860262,
+            "mean_arrival_wait_s": 4.72707423580786,
+            "mean_queue_vehicles": 1.8591666666666666,
+            "vehicle_time_loss_s": 15612.519999999997,
+            "vehicle_wait_s": 2231.0,
+            "stage_switches": 83,
+            "green_seconds_by_axis": {
+              "north_south": 645,
+              "east_west": 306
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 14
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 368,
+                "inserted": 427,
+                "mean_arrival_time_loss_s": 35.14970108695652,
+                "mean_arrival_wait_s": 4.771739130434782,
+                "mean_queue_vehicles": 1.4975,
+                "vehicle_time_loss_s": 13577.259999999998,
+                "vehicle_wait_s": 1797.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 90,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 21.262666666666668,
+                "mean_arrival_wait_s": 4.544444444444444,
+                "mean_queue_vehicles": 0.3616666666666667,
+                "vehicle_time_loss_s": 2035.2600000000004,
+                "vehicle_wait_s": 434.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 71,
+            "clearance_s": 249,
+            "max_occupied_red_s": 14
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -2.930833333333333,
+            "vehicle_time_loss_s": -4478.350000000028,
+            "arrived": 7,
+            "uninserted": 1,
+            "unfinished_in_network": -8,
+            "clearance_s": 123,
+            "stage_switches": 41,
+            "max_occupied_red_s": -16
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 521,
+            "arrived": 451,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 42.20492239467849,
+            "mean_arrival_wait_s": 13.465631929046562,
+            "mean_queue_vehicles": 5.449166666666667,
+            "vehicle_time_loss_s": 20438.449999999983,
+            "vehicle_wait_s": 6539.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 27
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 354,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 47.61802259887004,
+                "mean_arrival_wait_s": 15.248587570621469,
+                "mean_queue_vehicles": 4.843333333333334,
+                "vehicle_time_loss_s": 18159.719999999983,
+                "vehicle_wait_s": 5812.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 22.449896907216488,
+                "mean_arrival_wait_s": 6.958762886597938,
+                "mean_queue_vehicles": 0.6058333333333333,
+                "vehicle_time_loss_s": 2278.7299999999996,
+                "vehicle_wait_s": 727.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 70,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 521,
+            "arrived": 460,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 31.55713043478259,
+            "mean_arrival_wait_s": 4.460869565217391,
+            "mean_queue_vehicles": 1.7558333333333334,
+            "vehicle_time_loss_s": 15190.189999999988,
+            "vehicle_wait_s": 2107.0,
+            "stage_switches": 83,
+            "green_seconds_by_axis": {
+              "north_south": 639,
+              "east_west": 309
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 20
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 363,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 33.74925619834709,
+                "mean_arrival_wait_s": 4.112947658402204,
+                "mean_queue_vehicles": 1.2766666666666666,
+                "vehicle_time_loss_s": 12857.859999999988,
+                "vehicle_wait_s": 1532.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 23.35360824742268,
+                "mean_arrival_wait_s": 5.762886597938144,
+                "mean_queue_vehicles": 0.4791666666666667,
+                "vehicle_time_loss_s": 2332.33,
+                "vehicle_wait_s": 575.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 61,
+            "clearance_s": 252,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -3.6933333333333334,
+            "vehicle_time_loss_s": -5248.259999999995,
+            "arrived": 9,
+            "uninserted": 0,
+            "unfinished_in_network": -9,
+            "clearance_s": 126,
+            "stage_switches": 41,
+            "max_occupied_red_s": -9
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": -3.2677777777777774,
+          "min": -3.6933333333333334,
+          "max": -2.930833333333333
+        },
+        "vehicle_time_loss_s": {
+          "mean": -4552.343333333337,
+          "min": -5248.259999999995,
+          "max": -3930.4199999999873
+        },
+        "arrived": {
+          "mean": 7,
+          "min": 5,
+          "max": 9
+        },
+        "uninserted": {
+          "mean": 0.3333333333333333,
+          "min": 0,
+          "max": 1
+        },
+        "unfinished_in_network": {
+          "mean": -7.333333333333333,
+          "min": -9,
+          "max": -5
+        },
+        "clearance_s": {
+          "mean": 134,
+          "min": 123,
+          "max": 153
+        },
+        "stage_switches": {
+          "mean": 44.333333333333336,
+          "min": 41,
+          "max": 51
+        },
+        "max_occupied_red_s": {
+          "mean": -12,
+          "min": -16,
+          "max": -9
+        }
+      }
+    },
+    {
+      "scenario": "single_cross",
+      "regime": "near_saturation",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 833,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 56.418427370948436,
+            "mean_arrival_wait_s": 19.741896758703483,
+            "mean_queue_vehicles": 16.1875,
+            "vehicle_time_loss_s": 53948.3900000001,
+            "vehicle_wait_s": 19425.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 408,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 47.466985294117634,
+                "mean_arrival_wait_s": 15.823529411764707,
+                "mean_queue_vehicles": 6.041666666666667,
+                "vehicle_time_loss_s": 21394.27999999999,
+                "vehicle_wait_s": 7250.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 425,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 65.01181176470591,
+                "mean_arrival_wait_s": 23.503529411764706,
+                "mean_queue_vehicles": 10.145833333333334,
+                "vehicle_time_loss_s": 32554.109999999993,
+                "vehicle_wait_s": 12175.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 189,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 790,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 76.91745569620251,
+            "mean_arrival_wait_s": 26.031645569620252,
+            "mean_queue_vehicles": 20.64,
+            "vehicle_time_loss_s": 77821.70000000006,
+            "vehicle_wait_s": 24768.0,
+            "stage_switches": 68,
+            "green_seconds_by_axis": {
+              "north_south": 513,
+              "east_west": 483
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 24,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 395,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 69.3654683544304,
+                "mean_arrival_wait_s": 24.8,
+                "mean_queue_vehicles": 9.465,
+                "vehicle_time_loss_s": 32341.44000000002,
+                "vehicle_wait_s": 11358.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 395,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 84.4694430379747,
+                "mean_arrival_wait_s": 27.263291139240508,
+                "mean_queue_vehicles": 11.175,
+                "vehicle_time_loss_s": 45480.26,
+                "vehicle_wait_s": 13410.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 232,
+            "clearance_s": 204,
+            "max_occupied_red_s": 24
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 4.452500000000001,
+            "vehicle_time_loss_s": 23873.309999999954,
+            "arrived": -43,
+            "uninserted": 0,
+            "unfinished_in_network": 43,
+            "clearance_s": 78,
+            "stage_switches": 26,
+            "max_occupied_red_s": -7
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 1018,
+            "arrived": 826,
+            "inserted": 1017,
+            "mean_arrival_time_loss_s": 59.039128329297796,
+            "mean_arrival_wait_s": 21.24818401937046,
+            "mean_queue_vehicles": 17.2725,
+            "vehicle_time_loss_s": 56303.320000000014,
+            "vehicle_wait_s": 20727.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 402,
+                "inserted": 509,
+                "mean_arrival_time_loss_s": 54.95169154228851,
+                "mean_arrival_wait_s": 17.708955223880597,
+                "mean_queue_vehicles": 7.824166666666667,
+                "vehicle_time_loss_s": 27340.359999999968,
+                "vehicle_wait_s": 9389.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 424,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 62.91448113207545,
+                "mean_arrival_wait_s": 24.60377358490566,
+                "mean_queue_vehicles": 9.448333333333334,
+                "vehicle_time_loss_s": 28962.959999999992,
+                "vehicle_wait_s": 11338.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 191,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1018,
+            "arrived": 778,
+            "inserted": 1017,
+            "mean_arrival_time_loss_s": 74.37952442159387,
+            "mean_arrival_wait_s": 24.966580976863753,
+            "mean_queue_vehicles": 19.930833333333332,
+            "vehicle_time_loss_s": 73981.72999999998,
+            "vehicle_wait_s": 23917.0,
+            "stage_switches": 67,
+            "green_seconds_by_axis": {
+              "north_south": 498,
+              "east_west": 501
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 24,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 380,
+                "inserted": 509,
+                "mean_arrival_time_loss_s": 68.30489473684207,
+                "mean_arrival_wait_s": 22.88421052631579,
+                "mean_queue_vehicles": 9.485,
+                "vehicle_time_loss_s": 35793.36000000001,
+                "vehicle_wait_s": 11382.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 398,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 80.17942211055279,
+                "mean_arrival_wait_s": 26.954773869346734,
+                "mean_queue_vehicles": 10.445833333333333,
+                "vehicle_time_loss_s": 38188.37000000001,
+                "vehicle_wait_s": 12535.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 239,
+            "clearance_s": 201,
+            "max_occupied_red_s": 24
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 2.6583333333333314,
+            "vehicle_time_loss_s": 17678.409999999967,
+            "arrived": -48,
+            "uninserted": 0,
+            "unfinished_in_network": 48,
+            "clearance_s": 75,
+            "stage_switches": 25,
+            "max_occupied_red_s": -7
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 840,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 50.27270238095235,
+            "mean_arrival_wait_s": 17.044047619047618,
+            "mean_queue_vehicles": 13.6175,
+            "vehicle_time_loss_s": 47386.559999999976,
+            "vehicle_wait_s": 16341.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 400,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 51.408324999999984,
+                "mean_arrival_wait_s": 17.2825,
+                "mean_queue_vehicles": 6.409166666666667,
+                "vehicle_time_loss_s": 22681.03,
+                "vehicle_wait_s": 7691.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 440,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 49.24031818181817,
+                "mean_arrival_wait_s": 16.827272727272728,
+                "mean_queue_vehicles": 7.208333333333333,
+                "vehicle_time_loss_s": 24705.530000000002,
+                "vehicle_wait_s": 8650.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 182,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 782,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 72.46313299232732,
+            "mean_arrival_wait_s": 25.04092071611253,
+            "mean_queue_vehicles": 20.031666666666666,
+            "vehicle_time_loss_s": 72862.07999999986,
+            "vehicle_wait_s": 24038.0,
+            "stage_switches": 72,
+            "green_seconds_by_axis": {
+              "north_south": 492,
+              "east_west": 492
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 21,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 383,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 68.35911227154051,
+                "mean_arrival_wait_s": 23.412532637075717,
+                "mean_queue_vehicles": 9.038333333333334,
+                "vehicle_time_loss_s": 31655.540000000015,
+                "vehicle_wait_s": 10846.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 399,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 76.40258145363411,
+                "mean_arrival_wait_s": 26.604010025062657,
+                "mean_queue_vehicles": 10.993333333333334,
+                "vehicle_time_loss_s": 41206.540000000015,
+                "vehicle_wait_s": 13192.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 240,
+            "clearance_s": 216,
+            "max_occupied_red_s": 21
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 6.414166666666667,
+            "vehicle_time_loss_s": 25475.51999999988,
+            "arrived": -58,
+            "uninserted": 0,
+            "unfinished_in_network": 58,
+            "clearance_s": 90,
+            "stage_switches": 30,
+            "max_occupied_red_s": -10
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": 4.508333333333333,
+          "min": 2.6583333333333314,
+          "max": 6.414166666666667
+        },
+        "vehicle_time_loss_s": {
+          "mean": 22342.41333333327,
+          "min": 17678.409999999967,
+          "max": 25475.51999999988
+        },
+        "arrived": {
+          "mean": -49.666666666666664,
+          "min": -58,
+          "max": -43
+        },
+        "uninserted": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": 49.666666666666664,
+          "min": 43,
+          "max": 58
+        },
+        "clearance_s": {
+          "mean": 81,
+          "min": 75,
+          "max": 90
+        },
+        "stage_switches": {
+          "mean": 27,
+          "min": 25,
+          "max": 30
+        },
+        "max_occupied_red_s": {
+          "mean": -8,
+          "min": -10,
+          "max": -7
+        }
+      }
+    },
+    {
+      "scenario": "short_blocks",
+      "regime": "arterial",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 538,
+            "arrived": 524,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 21.87751908396949,
+            "mean_arrival_wait_s": 12.444656488549619,
+            "mean_queue_vehicles": 5.486666666666666,
+            "vehicle_time_loss_s": 11516.620000000014,
+            "vehicle_wait_s": 6544.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 28,
+              "east_west": 28
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 401,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 24.977107231920225,
+                "mean_arrival_wait_s": 14.261845386533667,
+                "mean_queue_vehicles": 4.785833333333334,
+                "vehicle_time_loss_s": 10041.40000000001,
+                "vehicle_wait_s": 5719.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 123,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 11.772357723577231,
+                "mean_arrival_wait_s": 6.520325203252033,
+                "mean_queue_vehicles": 0.7008333333333333,
+                "vehicle_time_loss_s": 1475.2199999999996,
+                "vehicle_wait_s": 825.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 14,
+            "clearance_s": 126,
+            "max_occupied_red_s": 28
+          },
+          "actuated": {
+            "scheduled": 538,
+            "arrived": 524,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 16.07106870229008,
+            "mean_arrival_wait_s": 5.074427480916031,
+            "mean_queue_vehicles": 2.2575,
+            "vehicle_time_loss_s": 8510.800000000003,
+            "vehicle_wait_s": 2687.0,
+            "stage_switches": 92,
+            "green_seconds_by_axis": {
+              "north_south": 624,
+              "east_west": 300
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 18
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 401,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 17.535187032418953,
+                "mean_arrival_wait_s": 5.356608478802992,
+                "mean_queue_vehicles": 1.8175,
+                "vehicle_time_loss_s": 7107.96,
+                "vehicle_wait_s": 2170.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 123,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 11.297804878048773,
+                "mean_arrival_wait_s": 4.154471544715447,
+                "mean_queue_vehicles": 0.44,
+                "vehicle_time_loss_s": 1402.8399999999988,
+                "vehicle_wait_s": 517.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 14,
+            "clearance_s": 276,
+            "max_occupied_red_s": 18
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -3.2291666666666665,
+            "vehicle_time_loss_s": -3005.8200000000106,
+            "arrived": 0,
+            "uninserted": 0,
+            "unfinished_in_network": 0,
+            "clearance_s": 150,
+            "stage_switches": 50,
+            "max_occupied_red_s": -10
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 530,
+            "arrived": 513,
+            "inserted": 529,
+            "mean_arrival_time_loss_s": 18.851559454191047,
+            "mean_arrival_wait_s": 10.01364522417154,
+            "mean_queue_vehicles": 4.3225,
+            "vehicle_time_loss_s": 9750.270000000006,
+            "vehicle_wait_s": 5161.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 28
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 413,
+                "inserted": 427,
+                "mean_arrival_time_loss_s": 20.3651573849879,
+                "mean_arrival_wait_s": 10.62227602905569,
+                "mean_queue_vehicles": 3.6683333333333334,
+                "vehicle_time_loss_s": 8463.900000000001,
+                "vehicle_wait_s": 4387.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 100,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 12.600399999999995,
+                "mean_arrival_wait_s": 7.5,
+                "mean_queue_vehicles": 0.6541666666666667,
+                "vehicle_time_loss_s": 1286.3699999999994,
+                "vehicle_wait_s": 774.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 16,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 530,
+            "arrived": 513,
+            "inserted": 529,
+            "mean_arrival_time_loss_s": 14.966822612085767,
+            "mean_arrival_wait_s": 4.692007797270955,
+            "mean_queue_vehicles": 2.03,
+            "vehicle_time_loss_s": 7754.759999999998,
+            "vehicle_wait_s": 2421.0,
+            "stage_switches": 92,
+            "green_seconds_by_axis": {
+              "north_south": 630,
+              "east_west": 294
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 16
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 412,
+                "inserted": 427,
+                "mean_arrival_time_loss_s": 15.71635922330096,
+                "mean_arrival_wait_s": 4.684466019417476,
+                "mean_queue_vehicles": 1.625,
+                "vehicle_time_loss_s": 6551.689999999996,
+                "vehicle_wait_s": 1944.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 101,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 11.909306930693067,
+                "mean_arrival_wait_s": 4.7227722772277225,
+                "mean_queue_vehicles": 0.405,
+                "vehicle_time_loss_s": 1203.0699999999997,
+                "vehicle_wait_s": 477.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 16,
+            "clearance_s": 276,
+            "max_occupied_red_s": 16
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -2.2925,
+            "vehicle_time_loss_s": -1995.5100000000075,
+            "arrived": 0,
+            "uninserted": 0,
+            "unfinished_in_network": 0,
+            "clearance_s": 150,
+            "stage_switches": 50,
+            "max_occupied_red_s": -13
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 521,
+            "arrived": 504,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 22.23287698412695,
+            "mean_arrival_wait_s": 12.53968253968254,
+            "mean_queue_vehicles": 5.35,
+            "vehicle_time_loss_s": 11391.749999999985,
+            "vehicle_wait_s": 6393.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 26
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 400,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 25.140349999999962,
+                "mean_arrival_wait_s": 14.1925,
+                "mean_queue_vehicles": 4.79,
+                "vehicle_time_loss_s": 10213.909999999987,
+                "vehicle_wait_s": 5730.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 104,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 11.050288461538461,
+                "mean_arrival_wait_s": 6.1826923076923075,
+                "mean_queue_vehicles": 0.56,
+                "vehicle_time_loss_s": 1177.84,
+                "vehicle_wait_s": 663.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 17,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 521,
+            "arrived": 511,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 16.71084148727984,
+            "mean_arrival_wait_s": 5.052837573385519,
+            "mean_queue_vehicles": 2.1858333333333335,
+            "vehicle_time_loss_s": 8595.799999999997,
+            "vehicle_wait_s": 2603.0,
+            "stage_switches": 93,
+            "green_seconds_by_axis": {
+              "north_south": 621,
+              "east_west": 297
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 20
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 407,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 17.536781326781323,
+                "mean_arrival_wait_s": 4.781326781326781,
+                "mean_queue_vehicles": 1.6416666666666666,
+                "vehicle_time_loss_s": 7179.239999999998,
+                "vehicle_wait_s": 1961.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 104,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 13.478557692307694,
+                "mean_arrival_wait_s": 6.115384615384615,
+                "mean_queue_vehicles": 0.5441666666666667,
+                "vehicle_time_loss_s": 1416.56,
+                "vehicle_wait_s": 642.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 10,
+            "clearance_s": 282,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -3.164166666666666,
+            "vehicle_time_loss_s": -2795.949999999988,
+            "arrived": 7,
+            "uninserted": 0,
+            "unfinished_in_network": -7,
+            "clearance_s": 156,
+            "stage_switches": 51,
+            "max_occupied_red_s": -9
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": -2.8952777777777774,
+          "min": -3.2291666666666665,
+          "max": -2.2925
+        },
+        "vehicle_time_loss_s": {
+          "mean": -2599.0933333333355,
+          "min": -3005.8200000000106,
+          "max": -1995.5100000000075
+        },
+        "arrived": {
+          "mean": 2.3333333333333335,
+          "min": 0,
+          "max": 7
+        },
+        "uninserted": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": -2.3333333333333335,
+          "min": -7,
+          "max": 0
+        },
+        "clearance_s": {
+          "mean": 152,
+          "min": 150,
+          "max": 156
+        },
+        "stage_switches": {
+          "mean": 50.333333333333336,
+          "min": 50,
+          "max": 51
+        },
+        "max_occupied_red_s": {
+          "mean": -10.666666666666666,
+          "min": -13,
+          "max": -9
+        }
+      }
+    },
+    {
+      "scenario": "short_blocks",
+      "regime": "near_saturation",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 958,
+            "inserted": 1013,
+            "mean_arrival_time_loss_s": 29.683402922755754,
+            "mean_arrival_wait_s": 17.310020876826723,
+            "mean_queue_vehicles": 14.283333333333333,
+            "vehicle_time_loss_s": 29410.51000000001,
+            "vehicle_wait_s": 17104.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 471,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 24.276985138004257,
+                "mean_arrival_wait_s": 13.598726114649681,
+                "mean_queue_vehicles": 5.3775,
+                "vehicle_time_loss_s": 11591.810000000007,
+                "vehicle_wait_s": 6433.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 487,
+                "inserted": 521,
+                "mean_arrival_time_loss_s": 34.91219712525666,
+                "mean_arrival_wait_s": 20.899383983572896,
+                "mean_queue_vehicles": 8.905833333333334,
+                "vehicle_time_loss_s": 17818.69999999999,
+                "vehicle_wait_s": 10671.0
+              }
+            },
+            "uninserted": 9,
+            "unfinished_in_network": 55,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 902,
+            "inserted": 967,
+            "mean_arrival_time_loss_s": 46.58131929046564,
+            "mean_arrival_wait_s": 23.008869179600886,
+            "mean_queue_vehicles": 18.12,
+            "vehicle_time_loss_s": 44005.759999999995,
+            "vehicle_wait_s": 21730.0,
+            "stage_switches": 69,
+            "green_seconds_by_axis": {
+              "north_south": 504,
+              "east_west": 489
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 21,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 457,
+                "inserted": 486,
+                "mean_arrival_time_loss_s": 42.911291028446406,
+                "mean_arrival_wait_s": 21.188183807439824,
+                "mean_queue_vehicles": 8.271666666666667,
+                "vehicle_time_loss_s": 20169.520000000008,
+                "vehicle_wait_s": 9916.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 445,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 50.35031460674159,
+                "mean_arrival_wait_s": 24.878651685393258,
+                "mean_queue_vehicles": 9.848333333333333,
+                "vehicle_time_loss_s": 23836.240000000005,
+                "vehicle_wait_s": 11814.0
+              }
+            },
+            "uninserted": 55,
+            "unfinished_in_network": 65,
+            "clearance_s": 207,
+            "max_occupied_red_s": 21
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 3.836666666666668,
+            "vehicle_time_loss_s": 14595.249999999985,
+            "arrived": -56,
+            "uninserted": 46,
+            "unfinished_in_network": 10,
+            "clearance_s": 81,
+            "stage_switches": 27,
+            "max_occupied_red_s": -8
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 1018,
+            "arrived": 958,
+            "inserted": 1005,
+            "mean_arrival_time_loss_s": 27.099655532359098,
+            "mean_arrival_wait_s": 15.062630480167014,
+            "mean_queue_vehicles": 12.4975,
+            "vehicle_time_loss_s": 26854.75000000002,
+            "vehicle_wait_s": 14963.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 28
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 473,
+                "inserted": 497,
+                "mean_arrival_time_loss_s": 25.086553911205076,
+                "mean_arrival_wait_s": 13.600422832980973,
+                "mean_queue_vehicles": 5.644166666666667,
+                "vehicle_time_loss_s": 12455.299999999997,
+                "vehicle_wait_s": 6759.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 485,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 29.06294845360827,
+                "mean_arrival_wait_s": 16.48865979381443,
+                "mean_queue_vehicles": 6.8533333333333335,
+                "vehicle_time_loss_s": 14399.450000000015,
+                "vehicle_wait_s": 8204.0
+              }
+            },
+            "uninserted": 13,
+            "unfinished_in_network": 47,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 1018,
+            "arrived": 891,
+            "inserted": 959,
+            "mean_arrival_time_loss_s": 45.569562289562306,
+            "mean_arrival_wait_s": 22.631874298540964,
+            "mean_queue_vehicles": 17.649166666666666,
+            "vehicle_time_loss_s": 42780.67000000001,
+            "vehicle_wait_s": 21165.0,
+            "stage_switches": 69,
+            "green_seconds_by_axis": {
+              "north_south": 489,
+              "east_west": 501
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 21,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 438,
+                "inserted": 472,
+                "mean_arrival_time_loss_s": 47.76059360730596,
+                "mean_arrival_wait_s": 24.091324200913242,
+                "mean_queue_vehicles": 9.214166666666667,
+                "vehicle_time_loss_s": 22021.28000000001,
+                "vehicle_wait_s": 11052.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 453,
+                "inserted": 487,
+                "mean_arrival_time_loss_s": 43.45108167770418,
+                "mean_arrival_wait_s": 21.220750551876378,
+                "mean_queue_vehicles": 8.435,
+                "vehicle_time_loss_s": 20759.389999999992,
+                "vehicle_wait_s": 10113.0
+              }
+            },
+            "uninserted": 59,
+            "unfinished_in_network": 68,
+            "clearance_s": 210,
+            "max_occupied_red_s": 21
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 5.1516666666666655,
+            "vehicle_time_loss_s": 15925.919999999995,
+            "arrived": -67,
+            "uninserted": 46,
+            "unfinished_in_network": 21,
+            "clearance_s": 84,
+            "stage_switches": 27,
+            "max_occupied_red_s": -8
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 962,
+            "inserted": 1010,
+            "mean_arrival_time_loss_s": 29.015634095634116,
+            "mean_arrival_wait_s": 16.465696465696464,
+            "mean_queue_vehicles": 13.6425,
+            "vehicle_time_loss_s": 28832.260000000024,
+            "vehicle_wait_s": 16340.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 461,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 27.062841648590005,
+                "mean_arrival_wait_s": 15.17353579175705,
+                "mean_queue_vehicles": 5.923333333333333,
+                "vehicle_time_loss_s": 12753.219999999996,
+                "vehicle_wait_s": 7091.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 501,
+                "inserted": 529,
+                "mean_arrival_time_loss_s": 30.812514970059894,
+                "mean_arrival_wait_s": 17.654690618762476,
+                "mean_queue_vehicles": 7.719166666666666,
+                "vehicle_time_loss_s": 16079.040000000006,
+                "vehicle_wait_s": 9249.0
+              }
+            },
+            "uninserted": 12,
+            "unfinished_in_network": 48,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 888,
+            "inserted": 955,
+            "mean_arrival_time_loss_s": 49.066993243243246,
+            "mean_arrival_wait_s": 24.221846846846848,
+            "mean_queue_vehicles": 18.855833333333333,
+            "vehicle_time_loss_s": 45893.780000000006,
+            "vehicle_wait_s": 22619.0,
+            "stage_switches": 72,
+            "green_seconds_by_axis": {
+              "north_south": 489,
+              "east_west": 492
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 21,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 433,
+                "inserted": 466,
+                "mean_arrival_time_loss_s": 48.99434180138567,
+                "mean_arrival_wait_s": 24.168591224018474,
+                "mean_queue_vehicles": 9.19,
+                "vehicle_time_loss_s": 22405.66999999999,
+                "vehicle_wait_s": 11023.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 455,
+                "inserted": 489,
+                "mean_arrival_time_loss_s": 49.136131868131876,
+                "mean_arrival_wait_s": 24.27252747252747,
+                "mean_queue_vehicles": 9.665833333333333,
+                "vehicle_time_loss_s": 23488.110000000004,
+                "vehicle_wait_s": 11596.0
+              }
+            },
+            "uninserted": 67,
+            "unfinished_in_network": 67,
+            "clearance_s": 219,
+            "max_occupied_red_s": 21
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 5.213333333333333,
+            "vehicle_time_loss_s": 17061.519999999982,
+            "arrived": -74,
+            "uninserted": 55,
+            "unfinished_in_network": 19,
+            "clearance_s": 93,
+            "stage_switches": 30,
+            "max_occupied_red_s": -8
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": 4.733888888888889,
+          "min": 3.836666666666668,
+          "max": 5.213333333333333
+        },
+        "vehicle_time_loss_s": {
+          "mean": 15860.896666666655,
+          "min": 14595.249999999985,
+          "max": 17061.519999999982
+        },
+        "arrived": {
+          "mean": -65.66666666666667,
+          "min": -74,
+          "max": -56
+        },
+        "uninserted": {
+          "mean": 49,
+          "min": 46,
+          "max": 55
+        },
+        "unfinished_in_network": {
+          "mean": 16.666666666666668,
+          "min": 10,
+          "max": 21
+        },
+        "clearance_s": {
+          "mean": 86,
+          "min": 81,
+          "max": 93
+        },
+        "stage_switches": {
+          "mean": 28,
+          "min": 27,
+          "max": 30
+        },
+        "max_occupied_red_s": {
+          "mean": -8,
+          "min": -8,
+          "max": -8
+        }
+      }
+    },
+    {
+      "scenario": "right_turns",
+      "regime": "arterial",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 538,
+            "arrived": 454,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 50.37180616740089,
+            "mean_arrival_wait_s": 17.625550660792953,
+            "mean_queue_vehicles": 8.025,
+            "vehicle_time_loss_s": 26479.999999999996,
+            "vehicle_wait_s": 9629.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 27
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 344,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 56.66531976744182,
+                "mean_arrival_wait_s": 20.41860465116279,
+                "mean_queue_vehicles": 7.116666666666666,
+                "vehicle_time_loss_s": 22861.899999999983,
+                "vehicle_wait_s": 8540.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 30.690272727272717,
+                "mean_arrival_wait_s": 8.89090909090909,
+                "mean_queue_vehicles": 0.9083333333333333,
+                "vehicle_time_loss_s": 3618.099999999999,
+                "vehicle_wait_s": 1089.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 84,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 538,
+            "arrived": 473,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 38.12162790697672,
+            "mean_arrival_wait_s": 6.405919661733615,
+            "mean_queue_vehicles": 2.5766666666666667,
+            "vehicle_time_loss_s": 18724.199999999986,
+            "vehicle_wait_s": 3091.0,
+            "stage_switches": 85,
+            "green_seconds_by_axis": {
+              "north_south": 630,
+              "east_west": 315
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 12,
+              "east_west": 23
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 363,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 41.08826446280988,
+                "mean_arrival_wait_s": 6.038567493112947,
+                "mean_queue_vehicles": 1.86,
+                "vehicle_time_loss_s": 15466.46999999999,
+                "vehicle_wait_s": 2232.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 28.331727272727264,
+                "mean_arrival_wait_s": 7.618181818181818,
+                "mean_queue_vehicles": 0.7166666666666667,
+                "vehicle_time_loss_s": 3257.729999999998,
+                "vehicle_wait_s": 859.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 65,
+            "clearance_s": 255,
+            "max_occupied_red_s": 23
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -5.448333333333334,
+            "vehicle_time_loss_s": -7755.80000000001,
+            "arrived": 19,
+            "uninserted": 0,
+            "unfinished_in_network": -19,
+            "clearance_s": 129,
+            "stage_switches": 43,
+            "max_occupied_red_s": -8
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 530,
+            "arrived": 434,
+            "inserted": 529,
+            "mean_arrival_time_loss_s": 52.93679723502305,
+            "mean_arrival_wait_s": 21.092165898617512,
+            "mean_queue_vehicles": 9.210833333333333,
+            "vehicle_time_loss_s": 26968.590000000007,
+            "vehicle_wait_s": 11053.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 27
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 344,
+                "inserted": 427,
+                "mean_arrival_time_loss_s": 61.293313953488365,
+                "mean_arrival_wait_s": 25.13081395348837,
+                "mean_queue_vehicles": 8.778333333333334,
+                "vehicle_time_loss_s": 24983.65,
+                "vehicle_wait_s": 10534.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 90,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 20.996333333333336,
+                "mean_arrival_wait_s": 5.655555555555556,
+                "mean_queue_vehicles": 0.4325,
+                "vehicle_time_loss_s": 1984.9400000000003,
+                "vehicle_wait_s": 519.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 95,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 530,
+            "arrived": 448,
+            "inserted": 530,
+            "mean_arrival_time_loss_s": 33.00508928571428,
+            "mean_arrival_wait_s": 5.470982142857143,
+            "mean_queue_vehicles": 2.2383333333333333,
+            "vehicle_time_loss_s": 16142.770000000004,
+            "vehicle_wait_s": 2686.0,
+            "stage_switches": 83,
+            "green_seconds_by_axis": {
+              "north_south": 666,
+              "east_west": 285
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 15
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 360,
+                "inserted": 428,
+                "mean_arrival_time_loss_s": 35.53811111111112,
+                "mean_arrival_wait_s": 5.688888888888889,
+                "mean_queue_vehicles": 1.8658333333333332,
+                "vehicle_time_loss_s": 13949.41000000001,
+                "vehicle_wait_s": 2239.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 88,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 22.64272727272727,
+                "mean_arrival_wait_s": 4.579545454545454,
+                "mean_queue_vehicles": 0.3725,
+                "vehicle_time_loss_s": 2193.3599999999997,
+                "vehicle_wait_s": 447.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 82,
+            "clearance_s": 249,
+            "max_occupied_red_s": 15
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -6.9725,
+            "vehicle_time_loss_s": -10825.820000000003,
+            "arrived": 14,
+            "uninserted": -1,
+            "unfinished_in_network": -13,
+            "clearance_s": 123,
+            "stage_switches": 41,
+            "max_occupied_red_s": -16
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 521,
+            "arrived": 436,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 49.76844036697246,
+            "mean_arrival_wait_s": 19.26605504587156,
+            "mean_queue_vehicles": 8.2325,
+            "vehicle_time_loss_s": 24942.879999999983,
+            "vehicle_wait_s": 9879.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 26
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 339,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 57.22690265486724,
+                "mean_arrival_wait_s": 22.68731563421829,
+                "mean_queue_vehicles": 7.598333333333334,
+                "vehicle_time_loss_s": 22541.629999999983,
+                "vehicle_wait_s": 9118.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 23.702268041237105,
+                "mean_arrival_wait_s": 7.309278350515464,
+                "mean_queue_vehicles": 0.6341666666666667,
+                "vehicle_time_loss_s": 2401.249999999999,
+                "vehicle_wait_s": 761.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 85,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 521,
+            "arrived": 460,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 34.198717391304335,
+            "mean_arrival_wait_s": 6.058695652173913,
+            "mean_queue_vehicles": 2.390833333333333,
+            "vehicle_time_loss_s": 16413.649999999994,
+            "vehicle_wait_s": 2869.0,
+            "stage_switches": 83,
+            "green_seconds_by_axis": {
+              "north_south": 633,
+              "east_west": 315
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 12,
+              "east_west": 20
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 363,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 36.279311294765826,
+                "mean_arrival_wait_s": 5.410468319559229,
+                "mean_queue_vehicles": 1.685,
+                "vehicle_time_loss_s": 13773.079999999989,
+                "vehicle_wait_s": 2022.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 26.412577319587633,
+                "mean_arrival_wait_s": 8.484536082474227,
+                "mean_queue_vehicles": 0.7058333333333333,
+                "vehicle_time_loss_s": 2640.57,
+                "vehicle_wait_s": 847.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 61,
+            "clearance_s": 252,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -5.841666666666667,
+            "vehicle_time_loss_s": -8529.229999999989,
+            "arrived": 24,
+            "uninserted": 0,
+            "unfinished_in_network": -24,
+            "clearance_s": 126,
+            "stage_switches": 41,
+            "max_occupied_red_s": -11
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": -6.0875,
+          "min": -6.9725,
+          "max": -5.448333333333334
+        },
+        "vehicle_time_loss_s": {
+          "mean": -9036.95,
+          "min": -10825.820000000003,
+          "max": -7755.80000000001
+        },
+        "arrived": {
+          "mean": 19,
+          "min": 14,
+          "max": 24
+        },
+        "uninserted": {
+          "mean": -0.3333333333333333,
+          "min": -1,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": -18.666666666666668,
+          "min": -24,
+          "max": -13
+        },
+        "clearance_s": {
+          "mean": 126,
+          "min": 123,
+          "max": 129
+        },
+        "stage_switches": {
+          "mean": 41.666666666666664,
+          "min": 41,
+          "max": 43
+        },
+        "max_occupied_red_s": {
+          "mean": -11.666666666666666,
+          "min": -16,
+          "max": -8
+        }
+      }
+    },
+    {
+      "scenario": "right_turns",
+      "regime": "near_saturation",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 802,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 66.28082294264335,
+            "mean_arrival_wait_s": 26.33291770573566,
+            "mean_queue_vehicles": 22.70916666666667,
+            "vehicle_time_loss_s": 67478.32999999993,
+            "vehicle_wait_s": 27251.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 397,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 55.5668513853904,
+                "mean_arrival_wait_s": 21.68513853904282,
+                "mean_queue_vehicles": 8.721666666666666,
+                "vehicle_time_loss_s": 26242.999999999985,
+                "vehicle_wait_s": 10466.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 405,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 76.78316049382711,
+                "mean_arrival_wait_s": 30.88888888888889,
+                "mean_queue_vehicles": 13.9875,
+                "vehicle_time_loss_s": 41235.32999999998,
+                "vehicle_wait_s": 16785.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 220,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 748,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 89.28008021390376,
+            "mean_arrival_wait_s": 31.394385026737968,
+            "mean_queue_vehicles": 25.0475,
+            "vehicle_time_loss_s": 94527.12999999999,
+            "vehicle_wait_s": 30057.0,
+            "stage_switches": 65,
+            "green_seconds_by_axis": {
+              "north_south": 516,
+              "east_west": 489
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 24,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 375,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 81.8772,
+                "mean_arrival_wait_s": 30.304,
+                "mean_queue_vehicles": 11.976666666666667,
+                "vehicle_time_loss_s": 39968.31999999997,
+                "vehicle_wait_s": 14372.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 373,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 96.722654155496,
+                "mean_arrival_wait_s": 32.49061662198391,
+                "mean_queue_vehicles": 13.070833333333333,
+                "vehicle_time_loss_s": 54558.80999999998,
+                "vehicle_wait_s": 15685.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 274,
+            "clearance_s": 195,
+            "max_occupied_red_s": 24
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 2.338333333333331,
+            "vehicle_time_loss_s": 27048.80000000006,
+            "arrived": -54,
+            "uninserted": 0,
+            "unfinished_in_network": 54,
+            "clearance_s": 69,
+            "stage_switches": 23,
+            "max_occupied_red_s": -7
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 1018,
+            "arrived": 790,
+            "inserted": 1017,
+            "mean_arrival_time_loss_s": 70.11756962025318,
+            "mean_arrival_wait_s": 28.80253164556962,
+            "mean_queue_vehicles": 23.955,
+            "vehicle_time_loss_s": 69006.52000000005,
+            "vehicle_wait_s": 28746.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 388,
+                "inserted": 509,
+                "mean_arrival_time_loss_s": 57.678273195876294,
+                "mean_arrival_wait_s": 21.788659793814432,
+                "mean_queue_vehicles": 9.851666666666667,
+                "vehicle_time_loss_s": 30109.489999999994,
+                "vehicle_wait_s": 11822.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 402,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 82.12365671641787,
+                "mean_arrival_wait_s": 35.57213930348259,
+                "mean_queue_vehicles": 14.103333333333333,
+                "vehicle_time_loss_s": 38897.02999999994,
+                "vehicle_wait_s": 16924.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 227,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1018,
+            "arrived": 734,
+            "inserted": 1017,
+            "mean_arrival_time_loss_s": 97.44453678474119,
+            "mean_arrival_wait_s": 34.30653950953678,
+            "mean_queue_vehicles": 26.144166666666667,
+            "vehicle_time_loss_s": 98982.47000000006,
+            "vehicle_wait_s": 31373.0,
+            "stage_switches": 66,
+            "green_seconds_by_axis": {
+              "north_south": 510,
+              "east_west": 492
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 24,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 358,
+                "inserted": 509,
+                "mean_arrival_time_loss_s": 90.31768156424583,
+                "mean_arrival_wait_s": 32.61731843575419,
+                "mean_queue_vehicles": 12.7325,
+                "vehicle_time_loss_s": 47375.29999999996,
+                "vehicle_wait_s": 15279.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 376,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 104.23021276595746,
+                "mean_arrival_wait_s": 35.91489361702128,
+                "mean_queue_vehicles": 13.411666666666667,
+                "vehicle_time_loss_s": 51607.17,
+                "vehicle_wait_s": 16094.0
+              }
+            },
+            "uninserted": 1,
+            "unfinished_in_network": 283,
+            "clearance_s": 198,
+            "max_occupied_red_s": 24
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 2.1891666666666687,
+            "vehicle_time_loss_s": 29975.95000000001,
+            "arrived": -56,
+            "uninserted": 0,
+            "unfinished_in_network": 56,
+            "clearance_s": 72,
+            "stage_switches": 24,
+            "max_occupied_red_s": -7
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 782,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 66.89892583120195,
+            "mean_arrival_wait_s": 28.228900255754475,
+            "mean_queue_vehicles": 24.441666666666666,
+            "vehicle_time_loss_s": 68095.0099999999,
+            "vehicle_wait_s": 29330.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 31,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 377,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 61.550742705570286,
+                "mean_arrival_wait_s": 25.225464190981434,
+                "mean_queue_vehicles": 10.475833333333334,
+                "vehicle_time_loss_s": 29479.939999999995,
+                "vehicle_wait_s": 12571.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 405,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 71.87735802469138,
+                "mean_arrival_wait_s": 31.02469135802469,
+                "mean_queue_vehicles": 13.965833333333334,
+                "vehicle_time_loss_s": 38615.07000000003,
+                "vehicle_wait_s": 16759.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 240,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 730,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 89.53731506849314,
+            "mean_arrival_wait_s": 31.86027397260274,
+            "mean_queue_vehicles": 25.34,
+            "vehicle_time_loss_s": 94865.03000000006,
+            "vehicle_wait_s": 30408.0,
+            "stage_switches": 70,
+            "green_seconds_by_axis": {
+              "north_south": 498,
+              "east_west": 492
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 21,
+              "east_west": 21
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 355,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 83.80087323943661,
+                "mean_arrival_wait_s": 30.619718309859156,
+                "mean_queue_vehicles": 11.8725,
+                "vehicle_time_loss_s": 41778.379999999976,
+                "vehicle_wait_s": 14247.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 375,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 94.96781333333334,
+                "mean_arrival_wait_s": 33.034666666666666,
+                "mean_queue_vehicles": 13.4675,
+                "vehicle_time_loss_s": 53086.65000000003,
+                "vehicle_wait_s": 16161.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 292,
+            "clearance_s": 210,
+            "max_occupied_red_s": 21
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": 0.8983333333333334,
+            "vehicle_time_loss_s": 26770.020000000164,
+            "arrived": -52,
+            "uninserted": 0,
+            "unfinished_in_network": 52,
+            "clearance_s": 84,
+            "stage_switches": 28,
+            "max_occupied_red_s": -10
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": 1.8086111111111112,
+          "min": 0.8983333333333334,
+          "max": 2.338333333333331
+        },
+        "vehicle_time_loss_s": {
+          "mean": 27931.59000000008,
+          "min": 26770.020000000164,
+          "max": 29975.95000000001
+        },
+        "arrived": {
+          "mean": -54,
+          "min": -56,
+          "max": -52
+        },
+        "uninserted": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": 54,
+          "min": 52,
+          "max": 56
+        },
+        "clearance_s": {
+          "mean": 75,
+          "min": 69,
+          "max": 84
+        },
+        "stage_switches": {
+          "mean": 25,
+          "min": 23,
+          "max": 28
+        },
+        "max_occupied_red_s": {
+          "mean": -8,
+          "min": -10,
+          "max": -7
+        }
+      }
+    },
+    {
+      "scenario": "arterial_lanes",
+      "regime": "arterial",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 538,
+            "arrived": 470,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 25.183340425531952,
+            "mean_arrival_wait_s": 8.493617021276595,
+            "mean_queue_vehicles": 3.6141666666666667,
+            "vehicle_time_loss_s": 12658.350000000017,
+            "vehicle_wait_s": 4333.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 360,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 23.200611111111105,
+                "mean_arrival_wait_s": 8.363888888888889,
+                "mean_queue_vehicles": 2.6991666666666667,
+                "vehicle_time_loss_s": 8922.839999999997,
+                "vehicle_wait_s": 3236.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 31.672272727272745,
+                "mean_arrival_wait_s": 8.918181818181818,
+                "mean_queue_vehicles": 0.915,
+                "vehicle_time_loss_s": 3735.510000000002,
+                "vehicle_wait_s": 1097.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 68,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 538,
+            "arrived": 475,
+            "inserted": 538,
+            "mean_arrival_time_loss_s": 19.000357894736833,
+            "mean_arrival_wait_s": 3.5978947368421053,
+            "mean_queue_vehicles": 1.4808333333333332,
+            "vehicle_time_loss_s": 9472.479999999992,
+            "vehicle_wait_s": 1776.0,
+            "stage_switches": 97,
+            "green_seconds_by_axis": {
+              "north_south": 567,
+              "east_west": 342
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 11
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 413,
+                "arrived": 365,
+                "inserted": 413,
+                "mean_arrival_time_loss_s": 16.98419178082192,
+                "mean_arrival_wait_s": 3.3863013698630136,
+                "mean_queue_vehicles": 1.07,
+                "vehicle_time_loss_s": 6506.790000000001,
+                "vehicle_wait_s": 1283.0
+              },
+              "east_west": {
+                "scheduled": 125,
+                "arrived": 110,
+                "inserted": 125,
+                "mean_arrival_time_loss_s": 25.690363636363635,
+                "mean_arrival_wait_s": 4.3,
+                "mean_queue_vehicles": 0.41083333333333333,
+                "vehicle_time_loss_s": 2965.6899999999996,
+                "vehicle_wait_s": 493.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 63,
+            "clearance_s": 291,
+            "max_occupied_red_s": 11
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -2.1333333333333337,
+            "vehicle_time_loss_s": -3185.8700000000244,
+            "arrived": 5,
+            "uninserted": 0,
+            "unfinished_in_network": -5,
+            "clearance_s": 165,
+            "stage_switches": 55,
+            "max_occupied_red_s": -18
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 530,
+            "arrived": 455,
+            "inserted": 530,
+            "mean_arrival_time_loss_s": 21.09756043956041,
+            "mean_arrival_wait_s": 6.492307692307692,
+            "mean_queue_vehicles": 2.6491666666666664,
+            "vehicle_time_loss_s": 10394.389999999989,
+            "vehicle_wait_s": 3176.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 28,
+              "east_west": 28
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 365,
+                "inserted": 428,
+                "mean_arrival_time_loss_s": 21.168383561643832,
+                "mean_arrival_wait_s": 6.671232876712328,
+                "mean_queue_vehicles": 2.2075,
+                "vehicle_time_loss_s": 8429.820000000005,
+                "vehicle_wait_s": 2646.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 90,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 20.810333333333332,
+                "mean_arrival_wait_s": 5.766666666666667,
+                "mean_queue_vehicles": 0.44166666666666665,
+                "vehicle_time_loss_s": 1964.5700000000004,
+                "vehicle_wait_s": 530.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 75,
+            "clearance_s": 126,
+            "max_occupied_red_s": 28
+          },
+          "actuated": {
+            "scheduled": 530,
+            "arrived": 462,
+            "inserted": 530,
+            "mean_arrival_time_loss_s": 15.55792207792208,
+            "mean_arrival_wait_s": 2.4783549783549783,
+            "mean_queue_vehicles": 1.0058333333333334,
+            "vehicle_time_loss_s": 7667.690000000004,
+            "vehicle_wait_s": 1207.0,
+            "stage_switches": 87,
+            "green_seconds_by_axis": {
+              "north_south": 636,
+              "east_west": 303
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 11
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 428,
+                "arrived": 372,
+                "inserted": 428,
+                "mean_arrival_time_loss_s": 14.19935483870969,
+                "mean_arrival_wait_s": 2.0080645161290325,
+                "mean_queue_vehicles": 0.6508333333333334,
+                "vehicle_time_loss_s": 5640.250000000006,
+                "vehicle_wait_s": 781.0
+              },
+              "east_west": {
+                "scheduled": 102,
+                "arrived": 90,
+                "inserted": 102,
+                "mean_arrival_time_loss_s": 21.17333333333333,
+                "mean_arrival_wait_s": 4.4222222222222225,
+                "mean_queue_vehicles": 0.355,
+                "vehicle_time_loss_s": 2027.4399999999994,
+                "vehicle_wait_s": 426.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 68,
+            "clearance_s": 261,
+            "max_occupied_red_s": 11
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -1.643333333333333,
+            "vehicle_time_loss_s": -2726.6999999999844,
+            "arrived": 7,
+            "uninserted": 0,
+            "unfinished_in_network": -7,
+            "clearance_s": 135,
+            "stage_switches": 45,
+            "max_occupied_red_s": -17
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 521,
+            "arrived": 460,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 22.068130434782624,
+            "mean_arrival_wait_s": 7.247826086956522,
+            "mean_queue_vehicles": 2.9633333333333334,
+            "vehicle_time_loss_s": 10776.38000000001,
+            "vehicle_wait_s": 3553.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 28,
+              "east_west": 28
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 363,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 21.861625344352607,
+                "mean_arrival_wait_s": 7.223140495867769,
+                "mean_queue_vehicles": 2.325833333333333,
+                "vehicle_time_loss_s": 8458.420000000002,
+                "vehicle_wait_s": 2788.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 22.840927835051545,
+                "mean_arrival_wait_s": 7.34020618556701,
+                "mean_queue_vehicles": 0.6375,
+                "vehicle_time_loss_s": 2317.9599999999996,
+                "vehicle_wait_s": 765.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 61,
+            "clearance_s": 126,
+            "max_occupied_red_s": 28
+          },
+          "actuated": {
+            "scheduled": 521,
+            "arrived": 464,
+            "inserted": 521,
+            "mean_arrival_time_loss_s": 17.20344827586207,
+            "mean_arrival_wait_s": 3.1206896551724137,
+            "mean_queue_vehicles": 1.2391666666666667,
+            "vehicle_time_loss_s": 8294.250000000007,
+            "vehicle_wait_s": 1486.0,
+            "stage_switches": 87,
+            "green_seconds_by_axis": {
+              "north_south": 609,
+              "east_west": 327
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 11,
+              "east_west": 12
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 414,
+                "arrived": 367,
+                "inserted": 414,
+                "mean_arrival_time_loss_s": 15.563651226158028,
+                "mean_arrival_wait_s": 2.5068119891008176,
+                "mean_queue_vehicles": 0.7891666666666667,
+                "vehicle_time_loss_s": 5958.759999999996,
+                "vehicle_wait_s": 946.0
+              },
+              "east_west": {
+                "scheduled": 107,
+                "arrived": 97,
+                "inserted": 107,
+                "mean_arrival_time_loss_s": 23.407628865979387,
+                "mean_arrival_wait_s": 5.443298969072165,
+                "mean_queue_vehicles": 0.45,
+                "vehicle_time_loss_s": 2335.4900000000002,
+                "vehicle_wait_s": 540.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 57,
+            "clearance_s": 264,
+            "max_occupied_red_s": 12
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -1.7241666666666666,
+            "vehicle_time_loss_s": -2482.130000000003,
+            "arrived": 4,
+            "uninserted": 0,
+            "unfinished_in_network": -4,
+            "clearance_s": 138,
+            "stage_switches": 45,
+            "max_occupied_red_s": -16
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": -1.833611111111111,
+          "min": -2.1333333333333337,
+          "max": -1.643333333333333
+        },
+        "vehicle_time_loss_s": {
+          "mean": -2798.233333333337,
+          "min": -3185.8700000000244,
+          "max": -2482.130000000003
+        },
+        "arrived": {
+          "mean": 5.333333333333333,
+          "min": 4,
+          "max": 7
+        },
+        "uninserted": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": -5.333333333333333,
+          "min": -7,
+          "max": -4
+        },
+        "clearance_s": {
+          "mean": 146,
+          "min": 135,
+          "max": 165
+        },
+        "stage_switches": {
+          "mean": 48.333333333333336,
+          "min": 45,
+          "max": 55
+        },
+        "max_occupied_red_s": {
+          "mean": -17,
+          "min": -18,
+          "max": -16
+        }
+      }
+    },
+    {
+      "scenario": "arterial_lanes",
+      "regime": "near_saturation",
+      "pairs": [
+        {
+          "seed": 2401,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 841,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 44.04580261593345,
+            "mean_arrival_wait_s": 15.72294887039239,
+            "mean_queue_vehicles": 13.284166666666666,
+            "vehicle_time_loss_s": 43175.75999999999,
+            "vehicle_wait_s": 15941.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 417,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 23.210599520383695,
+                "mean_arrival_wait_s": 7.968824940047962,
+                "mean_queue_vehicles": 2.9833333333333334,
+                "vehicle_time_loss_s": 10469.86,
+                "vehicle_wait_s": 3580.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 424,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 64.53702830188676,
+                "mean_arrival_wait_s": 23.349056603773583,
+                "mean_queue_vehicles": 10.300833333333333,
+                "vehicle_time_loss_s": 32705.89999999999,
+                "vehicle_wait_s": 12361.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 181,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 861,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 41.53425087108014,
+            "mean_arrival_wait_s": 9.994192799070849,
+            "mean_queue_vehicles": 7.755833333333333,
+            "vehicle_time_loss_s": 38835.37999999999,
+            "vehicle_wait_s": 9306.0,
+            "stage_switches": 93,
+            "green_seconds_by_axis": {
+              "north_south": 363,
+              "east_west": 558
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 20,
+              "east_west": 15
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 492,
+                "arrived": 419,
+                "inserted": 492,
+                "mean_arrival_time_loss_s": 28.125250596658706,
+                "mean_arrival_wait_s": 10.916467780429594,
+                "mean_queue_vehicles": 4.1241666666666665,
+                "vehicle_time_loss_s": 12717.250000000002,
+                "vehicle_wait_s": 4948.0
+              },
+              "east_west": {
+                "scheduled": 530,
+                "arrived": 442,
+                "inserted": 530,
+                "mean_arrival_time_loss_s": 54.24549773755657,
+                "mean_arrival_wait_s": 9.119909502262443,
+                "mean_queue_vehicles": 3.631666666666667,
+                "vehicle_time_loss_s": 26118.129999999986,
+                "vehicle_wait_s": 4358.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 161,
+            "clearance_s": 279,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -5.528333333333332,
+            "vehicle_time_loss_s": -4340.379999999997,
+            "arrived": 20,
+            "uninserted": 0,
+            "unfinished_in_network": -20,
+            "clearance_s": 153,
+            "stage_switches": 51,
+            "max_occupied_red_s": -11
+          }
+        },
+        {
+          "seed": 2402,
+          "fixed": {
+            "scheduled": 1018,
+            "arrived": 855,
+            "inserted": 1018,
+            "mean_arrival_time_loss_s": 42.15309941520466,
+            "mean_arrival_wait_s": 15.801169590643275,
+            "mean_queue_vehicles": 12.253333333333334,
+            "vehicle_time_loss_s": 39280.08999999998,
+            "vehicle_wait_s": 14704.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 29,
+              "east_west": 31
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 431,
+                "inserted": 510,
+                "mean_arrival_time_loss_s": 23.083085846867732,
+                "mean_arrival_wait_s": 8.048723897911833,
+                "mean_queue_vehicles": 3.1991666666666667,
+                "vehicle_time_loss_s": 10957.889999999998,
+                "vehicle_wait_s": 3839.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 424,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 61.53794811320751,
+                "mean_arrival_wait_s": 23.681603773584907,
+                "mean_queue_vehicles": 9.054166666666667,
+                "vehicle_time_loss_s": 28322.199999999993,
+                "vehicle_wait_s": 10865.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 163,
+            "clearance_s": 126,
+            "max_occupied_red_s": 31
+          },
+          "actuated": {
+            "scheduled": 1018,
+            "arrived": 857,
+            "inserted": 1018,
+            "mean_arrival_time_loss_s": 35.447631271878656,
+            "mean_arrival_wait_s": 8.429404900816802,
+            "mean_queue_vehicles": 6.820833333333334,
+            "vehicle_time_loss_s": 33471.350000000035,
+            "vehicle_wait_s": 8185.0,
+            "stage_switches": 96,
+            "green_seconds_by_axis": {
+              "north_south": 354,
+              "east_west": 558
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 20,
+              "east_west": 13
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 510,
+                "arrived": 430,
+                "inserted": 510,
+                "mean_arrival_time_loss_s": 26.451883720930216,
+                "mean_arrival_wait_s": 9.693023255813953,
+                "mean_queue_vehicles": 3.9858333333333333,
+                "vehicle_time_loss_s": 12808.989999999989,
+                "vehicle_wait_s": 4783.0
+              },
+              "east_west": {
+                "scheduled": 508,
+                "arrived": 427,
+                "inserted": 508,
+                "mean_arrival_time_loss_s": 44.50658079625292,
+                "mean_arrival_wait_s": 7.156908665105386,
+                "mean_queue_vehicles": 2.835,
+                "vehicle_time_loss_s": 20662.35999999999,
+                "vehicle_wait_s": 3402.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 161,
+            "clearance_s": 288,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -5.4325,
+            "vehicle_time_loss_s": -5808.739999999947,
+            "arrived": 2,
+            "uninserted": 0,
+            "unfinished_in_network": -2,
+            "clearance_s": 162,
+            "stage_switches": 54,
+            "max_occupied_red_s": -11
+          }
+        },
+        {
+          "seed": 2403,
+          "fixed": {
+            "scheduled": 1022,
+            "arrived": 856,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 35.356285046728935,
+            "mean_arrival_wait_s": 11.565420560747663,
+            "mean_queue_vehicles": 9.2975,
+            "vehicle_time_loss_s": 33702.97999999998,
+            "vehicle_wait_s": 11157.0,
+            "stage_switches": 42,
+            "green_seconds_by_axis": {
+              "north_south": 549,
+              "east_west": 525
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 28,
+              "east_west": 29
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 414,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 22.410845410628024,
+                "mean_arrival_wait_s": 7.115942028985507,
+                "mean_queue_vehicles": 2.595,
+                "vehicle_time_loss_s": 9908.350000000006,
+                "vehicle_wait_s": 3114.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 442,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 47.48165158371042,
+                "mean_arrival_wait_s": 15.733031674208144,
+                "mean_queue_vehicles": 6.7025,
+                "vehicle_time_loss_s": 23794.63000000001,
+                "vehicle_wait_s": 8043.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 166,
+            "clearance_s": 126,
+            "max_occupied_red_s": 29
+          },
+          "actuated": {
+            "scheduled": 1022,
+            "arrived": 862,
+            "inserted": 1022,
+            "mean_arrival_time_loss_s": 37.95293503480282,
+            "mean_arrival_wait_s": 10.465197215777263,
+            "mean_queue_vehicles": 8.123333333333333,
+            "vehicle_time_loss_s": 35542.37000000002,
+            "vehicle_wait_s": 9747.0,
+            "stage_switches": 95,
+            "green_seconds_by_axis": {
+              "north_south": 351,
+              "east_west": 564
+            },
+            "max_occupied_red_s_by_axis": {
+              "north_south": 20,
+              "east_west": 13
+            },
+            "by_axis": {
+              "north_south": {
+                "scheduled": 481,
+                "arrived": 411,
+                "inserted": 481,
+                "mean_arrival_time_loss_s": 31.338369829683714,
+                "mean_arrival_wait_s": 12.97080291970803,
+                "mean_queue_vehicles": 4.865,
+                "vehicle_time_loss_s": 14029.81000000001,
+                "vehicle_wait_s": 5837.0
+              },
+              "east_west": {
+                "scheduled": 541,
+                "arrived": 451,
+                "inserted": 541,
+                "mean_arrival_time_loss_s": 43.98084257206212,
+                "mean_arrival_wait_s": 8.181818181818182,
+                "mean_queue_vehicles": 3.2583333333333333,
+                "vehicle_time_loss_s": 21512.560000000016,
+                "vehicle_wait_s": 3910.0
+              }
+            },
+            "uninserted": 0,
+            "unfinished_in_network": 160,
+            "clearance_s": 285,
+            "max_occupied_red_s": 20
+          },
+          "actuated_minus_fixed": {
+            "mean_queue_vehicles": -1.1741666666666664,
+            "vehicle_time_loss_s": 1839.3900000000358,
+            "arrived": 6,
+            "uninserted": 0,
+            "unfinished_in_network": -6,
+            "clearance_s": 159,
+            "stage_switches": 53,
+            "max_occupied_red_s": -9
+          }
+        }
+      ],
+      "actuated_minus_fixed": {
+        "mean_queue_vehicles": {
+          "mean": -4.045,
+          "min": -5.528333333333332,
+          "max": -1.1741666666666664
+        },
+        "vehicle_time_loss_s": {
+          "mean": -2769.9099999999694,
+          "min": -5808.739999999947,
+          "max": 1839.3900000000358
+        },
+        "arrived": {
+          "mean": 9.333333333333334,
+          "min": 2,
+          "max": 20
+        },
+        "uninserted": {
+          "mean": 0,
+          "min": 0,
+          "max": 0
+        },
+        "unfinished_in_network": {
+          "mean": -9.333333333333334,
+          "min": -20,
+          "max": -2
+        },
+        "clearance_s": {
+          "mean": 158,
+          "min": 153,
+          "max": 162
+        },
+        "stage_switches": {
+          "mean": 52.666666666666664,
+          "min": 51,
+          "max": 54
+        },
+        "max_occupied_red_s": {
+          "mean": -10.333333333333334,
+          "min": -11,
+          "max": -9
+        }
+      }
+    }
+  ]
+}

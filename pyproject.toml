@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "junctionrl"
+version = "0.1.0"
+description = "Reproducible traffic signal control experiments with SUMO"
+readme = "docs/install.md"
+requires-python = ">=3.10"
+authors = [{name = "Alvaro Cabrejas Egea"}]
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+
+[project.urls]
+Documentation = "https://github.com/ACabrejas/JunctionRL/blob/main/docs/index.md"
+Repository = "https://github.com/ACabrejas/JunctionRL"
+
+[project.optional-dependencies]
+sumo = [
+    "eclipse-sumo==1.29.0",
+    # The Linux executable links against version-specific libraries in sumo-data.
+    "sumo-data==1.29.0",
+    "traci==1.29.0",
+    "libsumo==1.29.0; sys_platform == 'win32'",
+]
+gymnasium = ["junctionrl[sumo]==0.1.0", "gymnasium>=1.2,<2", "numpy>=1.22"]
+sb3 = ["junctionrl[gymnasium]==0.1.0", "stable-baselines3>=2.7,<3"]
+experiment = ["junctionrl[sb3]==0.1.0", "PyYAML>=6,<7", "tensorboard>=2.16,<3", "psutil>=5.9"]
+advanced = ["junctionrl[experiment]==0.1.0", "sb3-contrib>=2.7,<3"]
+batch = ["torch>=2.6,<3"]
+films = ["junctionrl[gymnasium]==0.1.0", "pillow>=10", "imageio-ffmpeg>=0.5,<1"]
+vissim = ["gymnasium>=1.2,<2", "numpy>=1.22", "pywin32>=306; sys_platform == 'win32'"]
+uxsim = ["uxsim==1.16.0"]
+notebook = ["junctionrl[gymnasium]==0.1.0", "jupyterlab>=4,<5", "matplotlib>=3.8,<4"]
+docs = ["mkdocs>=1.6,<2"]
+print = ["markdown-it-py>=3,<5", "PyYAML>=6,<7", "typst>=0.15,<0.16", "pymupdf>=1.25,<3"]
+test = ["pytest>=8"]
+
+[project.scripts]
+junctionrl = "junctionrl.cli:main"
+junctionrl-compare = "junctionrl.experiment:main"
+junctionrl-corridor = "junctionrl.corridor_run:main"
+rl-tsc = "junctionrl.cli:main"
+rl-tsc-compare = "junctionrl.experiment:main"
+rl-tsc-corridor = "junctionrl.corridor_run:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["junctionrl*", "rl_tsc"]
+
+[tool.setuptools.package-data]
+junctionrl = ["data/*.net.xml", "experiments/dashboard.html"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

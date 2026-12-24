@@ -1,0 +1,28 @@
+# A short installation and data-pipeline check. No policy selection or research inference.
+environment:
+  kind: junction
+  scenario: protected_cross
+  duration_s: 72
+  demand: arterial
+  decision_s: 9
+  reward: queue_sum
+algorithm:
+  name: ppo
+  device: cpu
+  parameters:
+    n_steps: 8
+    batch_size: 8
+    n_epochs: 1
+training:
+  episodes: 4
+  policy_seeds: [15]
+  traffic_seeds: [30, 31, 32, 33]
+  checkpoint_every_episodes: 1
+  recording:
+    profile: diagnostic
+    every_episodes: 1
+    byte_limit: 1000000
+validation:
+  traffic_seeds: [40]
+evaluation:
+  traffic_seeds: [50, 51]

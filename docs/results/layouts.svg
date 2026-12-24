@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 386" role="img" aria-labelledby="title description">
+<title id="title">Mean queue difference across layouts</title>
+<desc id="description">Actuated minus fixed in vehicles. Each dot is the mean across evaluation seeds. Each line shows the observed minimum to maximum. Values below zero favor actuated control.</desc>
+<rect width="800" height="386" fill="#fff"/>
+<g font-family="Arial, sans-serif" fill="#17242c">
+<text x="20" y="32" font-size="23" font-weight="bold">Mean queue difference across layouts</text>
+<text x="20" y="58" font-size="14">Actuated minus fixed in vehicles · dot shows the mean · line shows the seed range</text>
+<path d="M392.86 98 V351" stroke="#677786" stroke-dasharray="4 3"/>
+<text x="392.86" y="90" text-anchor="middle" font-size="13">0</text>
+<text x="627" y="90" font-size="13" font-weight="bold">Mean [min, max]</text>
+<text x="20" y="105" font-size="15" font-weight="bold">Arterial</text>
+<text x="20" y="135" font-size="14">Straight cross</text>
+<path d="M282.25 130 H305.09" stroke="#366c83" stroke-width="3"/>
+<circle cx="295.00" cy="130" r="5" fill="#153e54"/>
+<text x="627" y="135" font-size="13">-3.27 [-3.69, -2.93]</text>
+<text x="20" y="161" font-size="14">Short blocks</text>
+<path d="M296.15 156 H324.20" stroke="#366c83" stroke-width="3"/>
+<circle cx="306.15" cy="156" r="5" fill="#153e54"/>
+<text x="627" y="161" font-size="13">-2.90 [-3.23, -2.29]</text>
+<text x="20" y="187" font-size="14">Right turns</text>
+<path d="M184.05 182 H229.69" stroke="#366c83" stroke-width="3"/>
+<circle cx="210.55" cy="182" r="5" fill="#153e54"/>
+<text x="627" y="187" font-size="13">-6.09 [-6.97, -5.45]</text>
+<text x="20" y="213" font-size="14">Two N/S lanes</text>
+<path d="M328.97 208 H343.65" stroke="#366c83" stroke-width="3"/>
+<circle cx="337.95" cy="208" r="5" fill="#153e54"/>
+<text x="627" y="213" font-size="13">-1.83 [-2.13, -1.64]</text>
+<text x="20" y="242" font-size="15" font-weight="bold">Near saturation</text>
+<text x="20" y="272" font-size="14">Straight cross</text>
+<path d="M472.47 267 H584.95" stroke="#366c83" stroke-width="3"/>
+<circle cx="527.88" cy="267" r="5" fill="#153e54"/>
+<text x="627" y="272" font-size="13">+4.51 [+2.66, +6.41]</text>
+<text x="20" y="298" font-size="14">Short blocks</text>
+<path d="M507.76 293 H548.99" stroke="#366c83" stroke-width="3"/>
+<circle cx="534.63" cy="293" r="5" fill="#153e54"/>
+<text x="627" y="298" font-size="13">+4.73 [+3.84, +5.21]</text>
+<text x="20" y="324" font-size="14">Right turns</text>
+<path d="M419.76 319 H462.89" stroke="#366c83" stroke-width="3"/>
+<circle cx="447.03" cy="319" r="5" fill="#153e54"/>
+<text x="627" y="324" font-size="13">+1.81 [+0.90, +2.34]</text>
+<text x="20" y="350" font-size="14">Two N/S lanes</text>
+<path d="M227.30 345 H357.70" stroke="#366c83" stroke-width="3"/>
+<circle cx="271.72" cy="345" r="5" fill="#153e54"/>
+<text x="627" y="350" font-size="13">-4.04 [-5.53, -1.17]</text>
+<text x="20" y="372" font-size="13">Negative values indicate fewer queued vehicles with actuated control.</text>
+</g></svg>

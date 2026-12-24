@@ -1,0 +1,38 @@
+name: Publish release to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published GitHub release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pypi
+    steps:
+      - name: Verify the GitHub release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = false
+          version="${TAG#v}"
+          wheel="junctionrl-$version-py3-none-any.whl"
+          source="junctionrl-$version.tar.gz"
+          gh release download "$TAG" -p "$wheel" -p "$source" -p SHA256SUMS
+          sha256sum -c --ignore-missing SHA256SUMS
+          mkdir dist
+          for file in "$wheel" "$source"; do
+            sha256sum "$file" | grep -Fx -f - SHA256SUMS
+            mv "$file" dist/
+          done
+      - uses: pypa/gh-action-pypi-publish@release/v1

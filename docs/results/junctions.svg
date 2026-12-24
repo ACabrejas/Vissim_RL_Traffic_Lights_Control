@@ -1,0 +1,247 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1220 846" role="img" aria-labelledby="title desc">
+<title id="title">Five SUMO junctions from simplest to most complex</title>
+<desc id="desc">North-up plans drawn from the generated lane geometry at a common scale. Each road arm is labelled with its number of incoming and outgoing lanes.</desc>
+<style>text{font-family:system-ui,sans-serif;fill:#183042}.heading{font-size:17px;font-weight:650}.arm{font-size:13px;font-weight:600}.note{font-size:13px}.road{stroke:#304a5c;stroke-linecap:butt}.divider{stroke:#b1c6d0;stroke-width:.65;stroke-dasharray:3 3}.centre{stroke:#d8bb77;stroke-width:1;stroke-dasharray:4 3}.stop{stroke:#fff;stroke-width:.8}</style>
+<rect width="1220" height="846" fill="#f4f8fa"/>
+<path d="M23 33 V12 M19 17 L23 12 L27 17" fill="none" stroke="#304a5c" stroke-width="1.5"/>
+<text x="35" y="27" class="note">North up. Approach labels show incoming/outgoing lanes</text>
+<path d="M1110 20 v7 m0 -3.5 h57.0 m0 -3.5 v7" fill="none" stroke="#304a5c" stroke-width="1.1"/>
+<text x="1138.5" y="39" text-anchor="middle" class="note">100 m</text>
+<g transform="translate(20 46)" aria-label="Urban T">
+<rect x="0.5" y="0.5" width="379" height="379" rx="8" fill="#fff" stroke="#d9e5eb"/>
+<text class="heading" x="18" y="29">Urban T</text>
+<text class="note" x="362" y="29" text-anchor="end">3 stages</text>
+<polygon fill="#304a5c" points="195.93,201.35 195.93,206.82 194.66,207.07 194.22,207.39 193.90,207.84 193.71,208.41 193.65,209.10 188.18,209.10 187.93,207.84 187.61,207.39 187.16,207.07 186.59,206.89 185.90,206.82 185.90,203.18 188.06,203.04 189.63,202.70 192.19,201.83 193.77,201.49"/>
+<polyline points="275.50,202.26 195.93,202.26" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="275.50,204.09 195.93,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="195.93,205.91 275.50,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="275.50,203.18 195.93,203.18" class="divider" fill="none"/>
+<polyline points="275.50,205.00 195.93,205.00" class="centre" fill="none"/>
+<polyline points="195.93,202.26 195.93,204.09" class="stop" fill="none"/>
+<text class="arm" x="283.50" y="209.00" text-anchor="start">E 2/1</text>
+<polyline points="192.74,276.25 192.74,209.10" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,276.25 190.91,209.10" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,209.10 189.09,276.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="191.82,276.25 191.82,209.10" class="divider" fill="none"/>
+<polyline points="190.00,276.25 190.00,209.10" class="centre" fill="none"/>
+<polyline points="192.74,209.10 190.91,209.10" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="292.25" text-anchor="middle">S 2/1</text>
+<polyline points="98.80,205.91 185.90,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="185.90,204.09 98.80,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="98.80,205.00 185.90,205.00" class="centre" fill="none"/>
+<text class="arm" x="90.80" y="209.00" text-anchor="end">W 1/1</text>
+</g>
+<g transform="translate(420 46)" aria-label="Arterial cross">
+<rect x="0.5" y="0.5" width="379" height="379" rx="8" fill="#fff" stroke="#d9e5eb"/>
+<text class="heading" x="18" y="29">Arterial cross</text>
+<text class="note" x="362" y="29" text-anchor="end">4 stages</text>
+<polygon fill="#304a5c" points="184.53,200.90 193.65,200.90 194.10,202.16 194.67,202.61 195.47,202.93 196.50,203.11 197.75,203.18 197.75,206.82 196.49,207.07 196.04,207.39 195.72,207.84 195.53,208.41 195.47,209.10 186.35,209.10 185.90,207.84 185.33,207.39 184.53,207.07 183.50,206.89 182.25,206.82 182.25,203.18 183.51,202.93 183.96,202.61 184.28,202.16 184.47,201.59"/>
+<polyline points="185.44,79.60 185.44,200.90" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="187.26,79.60 187.26,200.90" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,79.60 189.09,200.90" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="192.74,200.90 192.74,79.60" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,200.90 190.91,79.60" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="186.35,79.60 186.35,200.90" class="divider" fill="none"/>
+<polyline points="188.18,79.60 188.18,200.90" class="divider" fill="none"/>
+<polyline points="191.82,200.90 191.82,79.60" class="divider" fill="none"/>
+<polyline points="190.00,79.60 190.00,200.90" class="centre" fill="none"/>
+<polyline points="185.44,200.90 189.09,200.90" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="70.60" text-anchor="middle">N 3/2</text>
+<polyline points="278.35,204.09 197.75,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="197.75,205.91 278.35,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="278.35,205.00 197.75,205.00" class="centre" fill="none"/>
+<text class="arm" x="286.35" y="209.00" text-anchor="start">E 1/1</text>
+<polyline points="194.56,319.00 194.56,209.10" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="192.74,319.00 192.74,209.10" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,319.00 190.91,209.10" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="187.26,209.10 187.26,319.00" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,209.10 189.09,319.00" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="193.65,319.00 193.65,209.10" class="divider" fill="none"/>
+<polyline points="191.82,319.00 191.82,209.10" class="divider" fill="none"/>
+<polyline points="188.18,209.10 188.18,319.00" class="divider" fill="none"/>
+<polyline points="190.00,319.00 190.00,209.10" class="centre" fill="none"/>
+<polyline points="194.56,209.10 190.91,209.10" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="335.00" text-anchor="middle">S 3/2</text>
+<polyline points="107.35,205.91 182.25,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="182.25,204.09 107.35,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="107.35,205.00 182.25,205.00" class="centre" fill="none"/>
+<text class="arm" x="99.35" y="209.00" text-anchor="end">W 1/1</text>
+</g>
+<g transform="translate(820 46)" aria-label="Protected cross">
+<rect x="0.5" y="0.5" width="379" height="379" rx="8" fill="#fff" stroke="#d9e5eb"/>
+<text class="heading" x="18" y="29">Protected cross</text>
+<text class="note" x="362" y="29" text-anchor="end">8 stages</text>
+<polygon fill="#304a5c" points="182.70,197.25 193.65,197.25 194.31,198.51 195.13,198.96 196.28,199.28 197.76,199.47 199.58,199.53 199.58,206.82 198.31,207.49 197.87,208.31 197.55,209.46 197.36,210.94 197.30,212.75 186.35,212.75 185.69,211.49 184.87,211.04 183.72,210.72 182.24,210.53 180.42,210.47 180.42,203.18 181.69,202.51 182.13,201.69 182.45,200.54 182.64,199.06"/>
+<polyline points="183.62,79.60 183.62,197.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="185.44,79.60 185.44,197.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="187.26,79.60 187.26,197.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,79.60 189.09,197.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="192.74,197.25 192.74,79.60" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,197.25 190.91,79.60" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="184.53,79.60 184.53,197.25" class="divider" fill="none"/>
+<polyline points="186.35,79.60 186.35,197.25" class="divider" fill="none"/>
+<polyline points="188.18,79.60 188.18,197.25" class="divider" fill="none"/>
+<polyline points="191.82,197.25 191.82,79.60" class="divider" fill="none"/>
+<polyline points="190.00,79.60 190.00,197.25" class="centre" fill="none"/>
+<polyline points="183.62,197.25 189.09,197.25" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="70.60" text-anchor="middle">N 4/2</text>
+<polyline points="292.60,200.44 199.58,200.44" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="292.60,202.26 199.58,202.26" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="292.60,204.09 199.58,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="199.58,205.91 292.60,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="292.60,201.35 199.58,201.35" class="divider" fill="none"/>
+<polyline points="292.60,203.18 199.58,203.18" class="divider" fill="none"/>
+<polyline points="292.60,205.00 199.58,205.00" class="centre" fill="none"/>
+<polyline points="199.58,200.44 199.58,204.09" class="stop" fill="none"/>
+<text class="arm" x="300.60" y="209.00" text-anchor="start">E 3/1</text>
+<polyline points="196.38,319.00 196.38,212.75" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="194.56,319.00 194.56,212.75" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="192.74,319.00 192.74,212.75" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,319.00 190.91,212.75" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="187.26,212.75 187.26,319.00" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,212.75 189.09,319.00" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="195.47,319.00 195.47,212.75" class="divider" fill="none"/>
+<polyline points="193.65,319.00 193.65,212.75" class="divider" fill="none"/>
+<polyline points="191.82,319.00 191.82,212.75" class="divider" fill="none"/>
+<polyline points="188.18,212.75 188.18,319.00" class="divider" fill="none"/>
+<polyline points="190.00,319.00 190.00,212.75" class="centre" fill="none"/>
+<polyline points="196.38,212.75 190.91,212.75" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="335.00" text-anchor="middle">S 4/2</text>
+<polyline points="84.55,209.56 180.42,209.56" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="84.55,207.74 180.42,207.74" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="84.55,205.91 180.42,205.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="180.42,204.09 84.55,204.09" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="84.55,208.65 180.42,208.65" class="divider" fill="none"/>
+<polyline points="84.55,206.82 180.42,206.82" class="divider" fill="none"/>
+<polyline points="84.55,205.00 180.42,205.00" class="centre" fill="none"/>
+<polyline points="180.42,209.56 180.42,205.91" class="stop" fill="none"/>
+<text class="arm" x="76.55" y="209.00" text-anchor="end">W 3/1</text>
+</g>
+<g transform="translate(220 445)" aria-label="Skewed arterial">
+<rect x="0.5" y="0.5" width="379" height="379" rx="8" fill="#fff" stroke="#d9e5eb"/>
+<text class="heading" x="18" y="29">Skewed arterial</text>
+<text class="note" x="362" y="29" text-anchor="end">10 stages</text>
+<polygon fill="#304a5c" points="183.56,190.69 196.08,193.20 196.08,194.36 196.30,194.69 196.66,194.85 197.18,194.86 197.84,194.69 201.30,205.08 199.80,206.98 199.01,209.00 198.18,211.72 197.32,215.16 196.44,219.31 183.92,216.80 183.92,215.64 183.70,215.31 183.34,215.15 182.82,215.14 182.16,215.31 178.70,204.92 180.20,203.02 180.99,201.00 181.82,198.28 182.68,194.84"/>
+<polyline points="211.59,55.19 184.45,190.87" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="213.38,55.55 186.24,191.23" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="215.17,55.91 188.03,191.59" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="216.96,56.26 189.82,191.94" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="218.75,56.62 191.61,192.30" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="195.19,193.02 222.32,57.34" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="193.40,192.66 220.53,56.98" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="212.49,55.37 185.35,191.05" class="divider" fill="none"/>
+<polyline points="214.28,55.73 187.14,191.41" class="divider" fill="none"/>
+<polyline points="216.06,56.08 188.93,191.76" class="divider" fill="none"/>
+<polyline points="217.85,56.44 190.72,192.12" class="divider" fill="none"/>
+<polyline points="194.29,192.84 221.43,57.16" class="divider" fill="none"/>
+<polyline points="219.64,56.80 192.50,192.48" class="centre" fill="none"/>
+<polyline points="184.45,190.87 191.61,192.30" class="stop" fill="none"/>
+<text class="arm" x="219.64" y="47.80" text-anchor="middle">N 5/2</text>
+<polyline points="324.78,153.34 198.13,195.56" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="325.36,155.07 198.71,197.29" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="325.93,156.81 199.29,199.02" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="326.51,158.53 199.86,200.75" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="201.02,204.21 327.67,161.99" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="200.44,202.48 327.09,160.27" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="325.07,154.21 198.42,196.42" class="divider" fill="none"/>
+<polyline points="325.65,155.94 199.00,198.15" class="divider" fill="none"/>
+<polyline points="326.22,157.67 199.57,199.89" class="divider" fill="none"/>
+<polyline points="200.73,203.35 327.38,161.13" class="divider" fill="none"/>
+<polyline points="326.80,159.40 200.15,201.62" class="centre" fill="none"/>
+<polyline points="198.13,195.56 199.86,200.75" class="stop" fill="none"/>
+<text class="arm" x="334.80" y="163.40" text-anchor="start">E 4/2</text>
+<polyline points="169.55,349.11 195.55,219.13" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="167.76,348.75 193.76,218.77" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="165.97,348.39 191.97,218.41" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="164.18,348.04 190.18,218.06" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="162.39,347.68 188.39,217.70" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="184.81,216.98 158.82,346.96" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="186.60,217.34 160.61,347.32" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="168.65,348.93 194.65,218.95" class="divider" fill="none"/>
+<polyline points="166.86,348.57 192.86,218.59" class="divider" fill="none"/>
+<polyline points="165.08,348.22 191.07,218.24" class="divider" fill="none"/>
+<polyline points="163.29,347.86 189.28,217.88" class="divider" fill="none"/>
+<polyline points="185.71,217.16 159.71,347.14" class="divider" fill="none"/>
+<polyline points="161.50,347.50 187.50,217.52" class="centre" fill="none"/>
+<polyline points="195.55,219.13 188.39,217.70" class="stop" fill="none"/>
+<text class="arm" x="161.50" y="363.50" text-anchor="middle">S 5/2</text>
+<polyline points="63.77,253.81 181.87,214.44" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="63.19,252.08 181.29,212.71" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="62.62,250.34 180.71,210.98" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="62.04,248.62 180.14,209.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="178.98,205.79 60.88,245.16" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="179.56,207.52 61.46,246.88" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="63.48,252.94 181.58,213.58" class="divider" fill="none"/>
+<polyline points="62.90,251.21 181.00,211.85" class="divider" fill="none"/>
+<polyline points="62.33,249.48 180.43,210.11" class="divider" fill="none"/>
+<polyline points="179.27,206.65 61.17,246.02" class="divider" fill="none"/>
+<polyline points="61.75,247.75 179.85,208.38" class="centre" fill="none"/>
+<polyline points="181.87,214.44 180.14,209.25" class="stop" fill="none"/>
+<text class="arm" x="53.75" y="251.75" text-anchor="end">W 4/2</text>
+</g>
+<g transform="translate(620 445)" aria-label="Five-leg junction">
+<rect x="0.5" y="0.5" width="379" height="379" rx="8" fill="#fff" stroke="#d9e5eb"/>
+<text class="heading" x="18" y="29">Five-leg junction</text>
+<text class="note" x="362" y="29" text-anchor="end">12 stages</text>
+<polygon fill="#304a5c" points="182.70,194.93 193.65,194.93 194.12,195.81 194.70,195.76 195.53,195.40 196.58,194.70 197.87,193.69 201.38,197.89 200.65,198.75 200.62,199.09 200.82,199.37 201.23,199.60 201.87,199.77 199.89,210.53 198.12,210.78 197.44,211.37 196.91,212.28 196.52,213.51 196.26,215.05 185.38,213.89 184.73,212.48 183.78,211.86 182.43,211.29 180.67,210.78 178.50,210.32 180.46,199.56 181.71,199.22 182.15,198.60 182.45,197.68 182.64,196.46"/>
+<polyline points="183.62,73.90 183.62,194.93" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="185.44,73.90 185.44,194.93" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="187.26,73.90 187.26,194.93" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="189.09,73.90 189.09,194.93" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="192.74,194.93 192.74,73.90" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="190.91,194.93 190.91,73.90" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="184.53,73.90 184.53,194.93" class="divider" fill="none"/>
+<polyline points="186.35,73.90 186.35,194.93" class="divider" fill="none"/>
+<polyline points="188.18,73.90 188.18,194.93" class="divider" fill="none"/>
+<polyline points="191.82,194.93 191.82,73.90" class="divider" fill="none"/>
+<polyline points="190.00,73.90 190.00,194.93" class="centre" fill="none"/>
+<polyline points="183.62,194.93 189.09,194.93" class="stop" fill="none"/>
+<text class="arm" x="190.00" y="64.90" text-anchor="middle">N 4/2</text>
+<polyline points="333.66,224.94 201.70,200.66" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="333.33,226.73 201.37,202.46" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="333.00,228.53 201.04,204.25" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="332.67,230.33 200.71,206.04" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="200.05,209.63 332.00,233.91" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="200.39,207.84 332.33,232.11" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="333.49,225.84 201.54,201.56" class="divider" fill="none"/>
+<polyline points="333.16,227.63 201.21,203.35" class="divider" fill="none"/>
+<polyline points="332.83,229.43 200.88,205.15" class="divider" fill="none"/>
+<polyline points="200.22,208.74 332.17,233.01" class="divider" fill="none"/>
+<polyline points="332.50,231.22 200.55,206.94" class="centre" fill="none"/>
+<polyline points="201.70,200.66 200.71,206.04" class="stop" fill="none"/>
+<text class="arm" x="340.50" y="216.22" text-anchor="middle">E 4/2</text>
+<polyline points="182.67,333.93 195.36,214.95" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="180.85,333.73 193.55,214.76" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="179.04,333.54 191.73,214.56" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="177.23,333.35 189.92,214.37" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="186.29,213.98 173.60,332.96" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="188.10,214.18 175.41,333.15" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="181.76,333.83 194.45,214.86" class="divider" fill="none"/>
+<polyline points="179.95,333.64 192.64,214.66" class="divider" fill="none"/>
+<polyline points="178.13,333.44 190.83,214.47" class="divider" fill="none"/>
+<polyline points="187.20,214.08 174.51,333.06" class="divider" fill="none"/>
+<polyline points="176.32,333.25 189.01,214.27" class="centre" fill="none"/>
+<polyline points="195.36,214.95 189.92,214.37" class="stop" fill="none"/>
+<text class="arm" x="176.32" y="349.25" text-anchor="middle">S 4/2</text>
+<polyline points="60.60,187.91 178.66,209.42" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="60.93,186.12 178.99,207.63" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="61.26,184.32 179.32,205.83" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="61.58,182.52 179.64,204.04" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="180.30,200.45 62.24,178.94" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="179.97,202.25 61.92,180.74" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="60.77,187.01 178.83,208.53" class="divider" fill="none"/>
+<polyline points="61.10,185.22 179.15,206.73" class="divider" fill="none"/>
+<polyline points="61.42,183.42 179.48,204.94" class="divider" fill="none"/>
+<polyline points="180.13,201.35 62.08,179.84" class="divider" fill="none"/>
+<polyline points="61.75,181.63 179.81,203.14" class="centre" fill="none"/>
+<polyline points="178.66,209.42 179.64,204.04" class="stop" fill="none"/>
+<text class="arm" x="53.75" y="185.63" text-anchor="end">W 4/2</text>
+<polyline points="256.65,145.90 198.46,194.39" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="257.82,147.30 199.63,195.79" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="200.80,197.19 258.98,148.70" class="road" fill="none" stroke-width="1.852"/>
+<polyline points="257.23,146.60 199.04,195.09" class="divider" fill="none"/>
+<polyline points="258.40,148.00 200.21,196.49" class="centre" fill="none"/>
+<polyline points="198.46,194.39 199.63,195.79" class="stop" fill="none"/>
+<text class="arm" x="266.40" y="152.00" text-anchor="start">NE 2/1</text>
+</g>
+</svg>

@@ -1,0 +1,102 @@
+{
+  "schema_version": 2,
+  "scenario": "SUMO Single Cross Straight",
+  "sumo": {
+    "eclipse_sumo_package_version": "1.29.0",
+    "time_to_teleport_s": -1
+  },
+  "demand": {
+    "hourly_rate_per_approach": [
+      180,
+      330,
+      600,
+      430,
+      240,
+      240,
+      430,
+      600,
+      330,
+      180
+    ],
+    "arrivals": "independent Bernoulli trials by approach and second in equal time bins"
+  },
+  "timing": {
+    "minimum_green_s": 6,
+    "extension_s": 3,
+    "amber_s": 3,
+    "fixed_green_s": 25,
+    "all_red_s": 0
+  },
+  "evaluation_duration_s": 3600,
+  "pairs": [
+    {
+      "evaluation_seed": 1001,
+      "fixed_time": {
+        "scheduled": 1449,
+        "arrived": 1412,
+        "inserted": 1449,
+        "mean_arrival_time_loss_s": 35.34575779036829,
+        "mean_arrival_wait_s": 9.478045325779037,
+        "mean_queue_vehicles": 3.7736111111111112,
+        "vehicle_time_loss_s": 50400.940000000046,
+        "vehicle_wait_s": 13584.0
+      },
+      "longest_queue": {
+        "scheduled": 1449,
+        "arrived": 1412,
+        "inserted": 1449,
+        "mean_arrival_time_loss_s": 44.786359773371125,
+        "mean_arrival_wait_s": 11.092776203966006,
+        "mean_queue_vehicles": 4.369722222222222,
+        "vehicle_time_loss_s": 63610.950000000004,
+        "vehicle_wait_s": 15731.0
+      }
+    },
+    {
+      "evaluation_seed": 1002,
+      "fixed_time": {
+        "scheduled": 1423,
+        "arrived": 1387,
+        "inserted": 1423,
+        "mean_arrival_time_loss_s": 35.9647945205479,
+        "mean_arrival_wait_s": 9.35688536409517,
+        "mean_queue_vehicles": 3.6569444444444446,
+        "vehicle_time_loss_s": 50461.29999999992,
+        "vehicle_wait_s": 13165.0
+      },
+      "longest_queue": {
+        "scheduled": 1423,
+        "arrived": 1389,
+        "inserted": 1423,
+        "mean_arrival_time_loss_s": 46.09385889128868,
+        "mean_arrival_wait_s": 10.929445644348451,
+        "mean_queue_vehicles": 4.241666666666666,
+        "vehicle_time_loss_s": 64480.03999999999,
+        "vehicle_wait_s": 15270.0
+      }
+    },
+    {
+      "evaluation_seed": 1003,
+      "fixed_time": {
+        "scheduled": 1416,
+        "arrived": 1377,
+        "inserted": 1416,
+        "mean_arrival_time_loss_s": 31.555301379811223,
+        "mean_arrival_wait_s": 8.10893246187364,
+        "mean_queue_vehicles": 3.1213888888888888,
+        "vehicle_time_loss_s": 43844.10000000006,
+        "vehicle_wait_s": 11235.0
+      },
+      "longest_queue": {
+        "scheduled": 1416,
+        "arrived": 1377,
+        "inserted": 1416,
+        "mean_arrival_time_loss_s": 41.323609295570094,
+        "mean_arrival_wait_s": 9.82643427741467,
+        "mean_queue_vehicles": 3.7752777777777777,
+        "vehicle_time_loss_s": 57338.30000000002,
+        "vehicle_wait_s": 13589.0
+      }
+    }
+  ]
+}

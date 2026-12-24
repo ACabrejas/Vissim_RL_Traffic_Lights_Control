@@ -1,0 +1,22 @@
+environment:
+  kind: single_cross
+  scenario: single_cross
+  duration_s: 900
+  demand: balanced
+  reward: queue_sum
+algorithm:
+  name: dqn
+  device: cpu
+  parameters:
+    buffer_size: 20000
+    learning_starts: 128
+training:
+  episodes: 1500
+  policy_seeds: [41, 42, 43]
+  traffic_seeds: {start: 10000, count: 1600}
+  checkpoint_every_episodes: 100
+  tensorboard: true
+validation:
+  traffic_seeds: [501, 502, 503, 504]
+evaluation:
+  traffic_seeds: [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008]
