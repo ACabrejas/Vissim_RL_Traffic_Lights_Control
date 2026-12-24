@@ -3,60 +3,159 @@
 </h1>
 
 <p align="center">
+  <a href="https://pypi.org/project/junctionrl/"><img src="https://img.shields.io/pypi/v/junctionrl?color=0f766e" alt="PyPI version"></a>
+  <a href="https://pypi.org/project/junctionrl/"><img src="https://img.shields.io/pypi/pyversions/junctionrl" alt="Python versions"></a>
+  <a href="https://github.com/ACabrejas/JunctionRL/actions/workflows/tests.yml"><img src="https://github.com/ACabrejas/JunctionRL/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/ACabrejas/JunctionRL" alt="MIT Licence"></a>
+</p>
+
+<p align="center">
   <a href="https://acabrejas.github.io/JunctionRL/"><strong>Manual</strong></a> &nbsp;·&nbsp;
-  <a href="docs/first-run.md">First experiment</a> &nbsp;·&nbsp;
+  <a href="#installation">Installation</a> &nbsp;·&nbsp;
+  <a href="#quick-start">Quick start</a> &nbsp;·&nbsp;
+  <a href="docs/gui.md">Workbench</a> &nbsp;·&nbsp;
   <a href="docs/notebook.md">Notebooks</a> &nbsp;·&nbsp;
-  <a href="https://pypi.org/project/junctionrl/">PyPI</a> &nbsp;·&nbsp;
   <a href="https://github.com/ACabrejas/JunctionRL/releases/latest">Releases</a>
 </p>
 
-**JunctionRL** lets you train traffic signal controllers in SUMO, compare them with conventional control rules on the same journeys and inspect individual decisions. Use the local browser workbench, run a study from YAML or connect your own policy to a Gymnasium environment.
+**JunctionRL** is a Python toolkit and local browser workbench for reproducible **traffic signal control** and **reinforcement learning** experiments in [SUMO](https://eclipse.dev/sumo/).
 
-| [Design a study](docs/gui.md#1-design-a-short-experiment) | [Inspect a recorded run](docs/gui.md#4-inspect-the-result) |
-| --- | --- |
-| [![Designer showing an eight-stage crossing, traffic demand and training budget](docs/gui/designer.png)](docs/gui/designer.png) | [![Results showing the training history, validation checkpoints and held-out traffic](docs/gui/overview.png)](docs/gui/overview.png) |
-| Choose the junction, demand, signal timings and reward. | Follow a point on a learning curve down to the signal changes that produced it. |
+Most RL traffic-control scripts blur what an agent *requests* with what the signals *actually display*. JunctionRL enforces real signal clocks, evaluates learners against conventional baselines on **identical scheduled routes**, and records auditable decision histories you can inspect, rescore under new rewards, or train offline learners on—without restarting the simulator.
 
-## Run your first junction
+[![JunctionRL Decision Inspector comparing Requested Stage 7 (W split) against Executed Stage 1 (E–W through and right), showing 3 s remaining minimum green, 3 s amber, and 3 s all-red filling the 9 s interval](assets/decision-detail.png)](docs/gui.md#4-inspect-the-result)
 
-Start with a [Python 3.11 virtual environment](docs/install.md#prepare-python) on Windows or Linux. The following commands install the published release with SUMO and PyTorch, then open the workbench in your browser. The example runs on a CPU and needs no source checkout.
+*Requested vs. executed control on `protected_cross`: Stage 7 is requested while Stage 1 still owes 3 s of minimum green, followed by 3 s of amber and 3 s of all-red—so Stage 7 receives no green during that 9 s decision interval.*
+
+---
+
+## Why JunctionRL?
+
+- **Decoupled signal clocks** — `StageClock` and `TwoStageTiming` enforce minimum green, amber, all-red, and maximum green independently of the learner, exposing feasible `request_mask()` actions (vehicle-only) and exact `step_duration_s` for partial terminal holds.
+- **Physical-time discounting & interval fidelity** — Scale discount factors to physical seconds (`discount_factor`, `interval_reward`) and integrate 1 Hz measurements across each decision interval rather than relying on end-of-step snapshots.
+- **Route-matched, admission-aware evaluation** — Check scheduled `routes_sha256` digests, report `scheduled / inserted / arrived` trips alongside queues, run `Fixed` and `Queue` baselines at each variant's own decision interval, block train/validation/test seed overlap, and verify copied reports with `junctionrl verify-report`.
+- **Literature-cited reward catalogue** — 82 entries (66 definitions and 16 weight presets) linked to source papers and equations, with strict sign, unit, and missing-sensor validation—using identical standard-library code online and offline.
+- **Zero-dependency offline audit & crash-safe runs** — Core `junctionrl` uses only the Python standard library to relabel SHA-256-verified episodes, audit state-action coverage, and create leakage-free splits across repeated seeds and counterfactual branches via union-find; online runs use atomic checkpoint commits and byte-exact diagnostic recovery.
+
+---
+
+## Installation
+
+Requires **Python 3.10+** (**Python 3.11** is the tested reference version on Windows and Linux) inside a virtual environment—see [docs/install.md](docs/install.md#prepare-python) for venv commands.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.3.0"
+# 1. Core library only (zero dependencies: clocks, demand, reward catalogue, offline dataset audit)
+python -m pip install junctionrl
+
+# 2. SUMO 1.29.0 + Gymnasium environments (lightweight simulation, no PyTorch)
+python -m pip install "junctionrl[gymnasium]"
+
+# 3. Local browser workbench (design studies, inspect saved runs & export cluster plans—no simulator)
+python -m pip install "junctionrl[gui]"
+
+# 4. Full workbench + SUMO + online RL training (installs SUMO, Stable-Baselines3 & PyTorch; trains on CPU by default)
+python -m pip install "junctionrl[gui,experiment]"
+```
+
+> **Download size note:** `[experiment]`, `[advanced]`, and `[batch]` install `torch`. On Linux, PyPI serves multi-GB CUDA wheels by default; pre-install CPU-only PyTorch first (`python -m pip install "torch>=2.6,<3" --index-url https://download.pytorch.org/whl/cpu`) if you do not need GPU wheels.
+
+<details>
+<summary><strong>All optional extras &amp; installing from source</strong></summary>
+
+| Install command | What it adds |
+| --- | --- |
+| `python -m pip install "junctionrl[sumo]"` | `eclipse-sumo`, `sumo-data`, `traci`, and Windows in-process `libsumo` (all pinned to `1.29.0`) |
+| `python -m pip install "junctionrl[experiment]"` | `[gymnasium]` plus `stable-baselines3`, `torch`, `PyYAML`, `tensorboard`, and `psutil` |
+| `python -m pip install "junctionrl[advanced]"` | `[experiment]` plus `sb3-contrib` (`trpo`, `maskable_ppo`, `recurrent_ppo`, `qrdqn`) |
+| `python -m pip install "junctionrl[batch]"` | `torch` for CPU offline RL (`bc`, `fqi`, `cql`, `bcq`, `iql`, `fqe`) |
+| `python -m pip install "junctionrl[deploy]"` | Lightweight `junctionrl-deploy` CLI for Google Cloud Batch & Slurm bundles (no simulator) |
+| `python -m pip install "junctionrl[notebook]"` | `[gymnasium]` plus `jupyterlab` and `matplotlib` (notebooks live in `examples/` in the source archive) |
+| `python -m pip install "junctionrl[films]"` | `[gymnasium]` plus `pillow` and `imageio-ffmpeg` (`examples.films` requires a source checkout/archive) |
+| `python -m pip install "junctionrl[uxsim]"` | `uxsim==1.16.0` for fixed-plan replay (standalone corridor script `examples/corridor.py` is in the source archive) |
+| `python -m pip install "junctionrl[vissim]"` | `gymnasium`, `numpy`, and Windows `pywin32` for the experimental PTV Vissim COM wrapper |
+
+For an editable source checkout with examples, configs, notebooks, and tests, run `python -m pip install -e ".[experiment]"` beside `pyproject.toml`. Verify any install with `python -m pip check` and `junctionrl algorithms`.
+
+</details>
+
+---
+
+## Quick start
+
+Activate your Python 3.11 virtual environment (see [Installation](#installation) or [docs/install.md](docs/install.md#prepare-python)), then choose how you want to start:
+
+### 1. Python & Gymnasium API (fast simulation without PyTorch)
+
+Requires `"junctionrl[gymnasium]"` (or `"junctionrl[sumo]"` for the low-level `SingleCross` interface):
+
+```python
+from junctionrl.demand import PROFILES
+from junctionrl.simulators.sumo import make_env
+
+with make_env(
+    "protected_cross",
+    duration=72,
+    decision_s=9,
+    demand=PROFILES["arterial"],
+) as env:
+    obs, info = env.reset(options={"sumo_seed": 40})
+    done = False
+    while not done:
+        action = env.baseline("queue", obs)  # replace with your own policy
+        obs, reward, terminated, truncated, info = env.step(action)
+        done = terminated or truncated
+
+    m = info["traffic_metrics"]
+    print(
+        f"scheduled={m['scheduled']} inserted={m['inserted']} "
+        f"arrived={m['arrived']} mean_queue={m['mean_queue_vehicles']:.2f}"
+    )
+# SUMO 1.29.0: scheduled=44 inserted=44 arrived=11 mean_queue=3.97 (33 still in network at 72 s)
+```
+
+Call `env.decision_constraints()` to inspect active timing locks, or `env.request_mask()` for feasible actions (vehicle-only; requires `pedestrians=0`). Always use a `with` block on Windows: headless `libsumo` runs in-process and permits one active simulation per Python process.
+
+### 2. Local browser workbench
+
+Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"` to design studies and inspect existing runs without SUMO:
+
+```sh
 junctionrl-gui --workspace my-study
 ```
 
-1. In **Designer**, keep the starter study. A reinforcement learning controller (PPO) requests one of eight green stages every nine seconds. Each stage serves a group of compatible movements.
-2. Open **Review & jobs → Run locally**. Check the destination and select **Confirm and run**.
-3. In **Local jobs**, choose **Open results** when the study finishes. Select the learner, then **Decisions**. You should find six training episodes with twelve decisions each.
+Open **Designer** to inspect the starter eight-stage `protected_cross` PPO study, launch it under **Review & jobs → Run locally**, and explore **Overview** and **Decisions** once it finishes. Re-running the same command reconnects to saved jobs; opening a finished run folder (`junctionrl-gui runs/lesson`) needs neither SUMO nor the trained model.
 
-The same workspace command reopens your jobs. For an existing run, [open its folder directly](docs/gui.md#open-a-workspace). Inspection works without SUMO or the trained model.
+### 3. Reproducible YAML study from the CLI
 
-### What happened between 36 and 45 seconds?
+From a cloned repository or the [latest release source archive](https://github.com/ACabrejas/JunctionRL/releases/latest) (which supplies `examples/configs/`), install `"junctionrl[experiment]"` and run:
 
-In this recorded example the controller requested stage 7. Stage 1 was halfway through its six-second minimum green. The remaining three seconds of green, three seconds of amber and three seconds of all-red occupied the entire interval. **Stage 7 received no green during that decision.**
+```sh
+junctionrl check-config --config examples/configs/recorded-junction.yaml
+junctionrl train --config examples/configs/recorded-junction.yaml --run runs/lesson
+junctionrl validate-checkpoints --run runs/lesson
+junctionrl evaluate --run runs/lesson
+junctionrl report --run runs/lesson
+junctionrl verify-report --run runs/lesson
+```
 
-[![Decision 5 shows the requested west approach, the east–west movements still receiving green, and the three parts of the nine-second interval](assets/decision-detail.png)](docs/gui.md#4-inspect-the-result)
+This trains PPO on `protected_cross`, validates every checkpoint on reserved traffic, evaluates the final policy against matched `Fixed` and `Queue` baselines on unseen seeds, and writes a self-contained `runs/lesson/report.html` (also browsable in `junctionrl-gui runs/lesson`).
 
-Open **Agent inputs** to see what the controller could observe. Under **Measurements**, check what went into the reward. A vehicle can spend several seconds waiting and clear the junction before the next observation. The final queue alone would miss that delay.
+---
 
-## Design a comparison
+## Core components
 
-[![Five SUMO junctions drawn at a common scale, with three, four, eight, ten and twelve signal stages](docs/results/junctions.svg)](docs/junctions.md)
+### Local browser workbench
 
-The five junctions above sit alongside [four two-stage layouts](docs/layouts.md) and [four corridors](docs/sumo-corridor.md). All 13 support [pedestrian crossings](docs/pedestrians.md). The eight-stage `protected_cross` in the centre is the starter junction.
+`junctionrl-gui` serves a private loopback (`127.0.0.1`) interface for designing, running, and auditing experiments without editing YAML by hand:
 
-**Does it help to request green more often?** Reopen **Designer**. Under **Study**, keep the nine-second baseline and add a six-second alternative. Over the same 108 seconds the controller now makes 18 requests instead of 12. Choose **Review & jobs → Run locally** and confirm a new run with both variants.
+[![JunctionRL Workbench Designer showing protected_cross stages, directional demand profiles, and live simulated-time Study Budget](docs/gui/designer.png)](docs/gui.md#1-design-a-short-experiment)
 
-When both finish, open **Experiments**, select the learners from both variants and choose **Compare**. These short runs let you check the setup. The [matched experiment](docs/experiments-runner.md#compare-two-decision-intervals-locally) repeats both settings with three learner seeds and reserves separate traffic for validation and evaluation.
+- **Design & preflight** — Pick junctions, demand profiles, signal timing, rewards, algorithms, and explicit train/validation/held-out seed splits with live simulated-time budgets and seed-overlap checks.
+- **Recoverable local jobs** — Run CPU variants sequentially, monitor live stage logs, cancel safely, and resume interrupted runs from committed checkpoints—even after closing the browser tab.
+- **Route-matched comparison & inspection** — Compare learners across variants with route-digest verification, drill down from learning curves to individual signal decisions, or export self-contained deployment ZIPs.
 
-- Look for **Matched routes**. The same number of vehicles can take very different routes through a junction.
-- Read **Time loss** alongside the number of vehicles that entered and finished their trips. A controller can accumulate less time loss simply by admitting fewer vehicles.
-- Compare each learner with **Fixed** and **Queue** at its own decision interval. Their opportunities to switch change too.
+### Investigate a decision
 
-## Investigate a decision
-
-In **Decisions**, cite the request at 36 seconds and the first matching green at 45 seconds. Save both in a [research note](docs/research.md). The nine seconds between them measure the signal’s response. To study how long vehicles lost on their journeys, select held-out vehicle time loss instead.
+In the illustrated example, use **Decisions** to cite the request at 36 seconds and the first matching green at 45 seconds. Save both in a [research note](docs/research.md). The nine seconds between them measure the signal’s response. To study how long vehicles lost on their journeys, select held-out vehicle time loss instead.
 
 | [Trace the decision](docs/gui/research-note.png) | [Check the proposed study](docs/gui/research-plan.png) |
 | --- | --- |
@@ -71,67 +170,103 @@ Choose a saved CPU study and review the comparison, seeds and training budget. T
 
 You can close the browser while the job runs. Reopen the same workspace to inspect the report. If the recorded routes differ, JunctionRL withholds the paired estimate. You decide what to test next.
 
-## Reproduce a study from YAML
+### Road environments, traffic & baselines
 
-This separate [four-episode example](examples/configs/recorded-junction.yaml) records the measurements needed to check a reward calculation. Download the [0.3.0 source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.3.0.zip), open a terminal beside `pyproject.toml` and use the environment installed above. Choose a fresh run directory.
+JunctionRL provides **13 synthetic SUMO road environments** across three families, **5 built-in demand profiles** (`balanced`, `arterial`, `tidal`, `near_saturation`, `overnight`), and custom binned N/E/S/W arrival rates:
 
-```sh
-junctionrl check-config --config examples/configs/recorded-junction.yaml
-junctionrl train --config examples/configs/recorded-junction.yaml --run runs/lesson
-junctionrl validate-checkpoints --run runs/lesson
-junctionrl evaluate --run runs/lesson
-junctionrl report --run runs/lesson
-junctionrl verify-report --run runs/lesson
-```
+[![Five SUMO multi-stage junctions drawn from netconvert lane geometry at a common 100 m scale: urban_t, arterial_cross, protected_cross, skewed_arterial, and five_leg](docs/results/junctions.svg)](docs/junctions.md)
 
-Open `runs/lesson/report.html` to inspect the four checkpoints and the evaluation on two held-out traffic seeds. To browse the decisions, run `junctionrl-gui runs/lesson`. See [training and recovery](docs/experiments-runner.md) if the run stops early.
+*Five multi-stage junctions rendered directly from `netconvert`-generated SUMO lane geometry at a common 100 m scale.*
 
-### Check all 32 rewards without restarting SUMO
+| Family | Class | Scenarios | Action space & focus |
+| --- | --- | --- | --- |
+| **Multi-stage junctions** | `JunctionEnv` | `urban_t` (3 stages), `arterial_cross` (4), `protected_cross` (8), `skewed_arterial` (10), `five_leg` (12) | `Discrete(n_stages)` · conflict-checked protected turns, split & overlap stages ([guide](docs/junctions.md)) |
+| **Two-stage crossroads** | `SingleCrossEnv` | `single_cross`, `short_blocks`, `right_turns`, `arterial_lanes` | `Discrete(2)` · geometry ablations: arm storage, shared right turns, lane count ([guide](docs/layouts.md)) |
+| **Arterial corridors** | `CorridorEnv` | `tee` (1 signal), `pair` (2, 180 m), `arterial3` (3, 180 m), `short_pair` (2, 45 m) | `MultiDiscrete([2] * n_signals)` · green-wave offsets, platoons & spillback ([guide](docs/sumo-corridor.md)) |
 
-The YAML setting `queue_sum` counts halted vehicles once per second. Training adds those penalties over each decision interval. To reproduce the total from the recording, use `queue_integral`, which scores the accumulated vehicle-seconds of waiting. The catalogue entry `queue_sum` scores a single snapshot.
+[![Southbound vehicle trajectories on a time–space diagram with stop-line signal bands and a heatmap of incoming queues across two coordinated signals](docs/results/progression.svg)](docs/sumo-corridor.md)
+
+*Time–space progression on `pair`: southbound trajectories, stop-line signal indications, and all-approach queue heatmap under a 15 s corridor offset.*
+
+- **Multimodal traffic on all 13 layouts** — Enable pedestrian crossings (`pedestrians=0..3600` persons/h per junction, served by an exclusive all-walk phase with vehicle-clearance verification) and mixed vehicle fleets (`cars`, `mixed_urban`, `freight`, `bus_corridor`, or custom passenger/delivery/bus/truck shares). See [docs/pedestrians.md](docs/pedestrians.md).
+- **Conventional baselines** — `fixed` and `queue` (`longest_queue`) are built into `env.baseline()` and `junctionrl evaluate` across all 13 SUMO layouts. Two-stage corridors additionally support `coordinated` (offset green waves), `actuated`, `pressure` (max-pressure), and `webster` plans via `junctionrl.plans` and `junctionrl-corridor` ([docs/signal-plans.md](docs/signal-plans.md)).
+
+### Algorithms, rewards & offline learning
+
+Run `junctionrl algorithms` (works in a zero-dependency install) to inspect the live registry, accepted parameters, and supported environment kinds.
+
+| Mode & status | Family | Methods | Corridor support | Extra |
+| --- | --- | --- | --- | --- |
+| **Online · Supported** | On-policy & value | `ppo`, `a2c`, `dqn` | `ppo`, `a2c` only | `[experiment]` |
+| **Online · Experimental** | On-policy (extended) | `trpo`, `maskable_ppo` *(vehicle-only; `pedestrians=0`)*, `recurrent_ppo` | Yes | `[advanced]` |
+| **Online · Experimental** | Value-based | `double_dqn`, `dueling_dqn`, `double_dueling_dqn` | No (single junction) | `[experiment]` |
+| **Online · Experimental** | Distributional & actor–critic with replay | `c51`, `rainbow`, `discrete_sac`, `qrdqn` (`[advanced]`) | No (single junction) | `[experiment]` / `[advanced]` |
+| **Offline · Experimental** | CPU batch RL & evaluation | `bc`, `fqi`, `cql`, `bcq`, `iql`, plus `fqe` (Fitted Q Evaluation) | No (single junction) | `[batch]` |
+
+- **Reward catalogue (82 entries)** — 66 base definitions and 16 named weight presets covering queues, wait times, time loss, speed, throughput, multimodal vehicle+pedestrian objectives, delay fairness, momentum, network pressure, spillback, and switching penalties. Online SUMO training supports the 74 entries whose measurements SUMO collects (37 vehicle/mixed + 37 multimodal when `pedestrians > 0`); 8 entries require external/offline measurements, and `score_composite` combines rewards in Python/offline workflows ([docs/rewards.md](docs/rewards.md), [docs/reward-reference.md](docs/reward-reference.md)).
+- **Zero-simulator offline relabelling & leakage-free splits** — Episodes recorded during training or via `junctionrl collect` are stored as SHA-256-verified compressed blocks. Using only the Python standard library, `OfflineData` verifies measurement availability, rescores trajectories under alternative rewards, projects observations, and keeps repeated traffic seeds and counterfactual branch families together across train/validation/evaluation splits:
 
 ```python
-from junctionrl.dataset import Dataset
-from junctionrl.reward_catalog import score_reward
+from junctionrl.offline import OfflineData
 
-data = Dataset("runs/lesson/policies/15/experience")
-checked = 0
-for header, decisions in data.episodes():
-    for row in decisions:
-        reward = score_reward("queue_integral", row["measurements"])
-        assert reward == row["reward"]
-        checked += 1
-print(f"Verified {checked} decisions")
+data = OfflineData(["runs/lesson/policies/15/experience"])  # recorded by Quick start #3
+split = data.split(seed=314, validation=0.2, held_out=0.25)
+if "queue_mean" in data.available_rewards():
+    rows = list(data.transitions(reward="queue_mean", projection="queues_stage", families=split.train))
+    print(f"Relabelled {len(rows)} training transitions across {len(split.train)} families")
 ```
 
-The [reward catalogue](docs/reward-reference.md) gives worked examples for 66 definitions and 16 presets. You can [rescore a recording](docs/offline.md) wherever it contains the required measurements. To investigate how traffic would have changed under a different action, see [experimental replay and branching](docs/reconstruction.md) for Windows and libsumo.
+- **Counterfactual replay & branching** *(experimental, Windows `libsumo 1.29.0`)* — Fork from a qualified recorded decision (`junctionrl branch` or `junctionrl.counterfactual`) to test alternative signal requests under identical upstream traffic while preserving episode family lineage ([docs/reconstruction.md](docs/reconstruction.md)).
 
-## Work with JunctionRL
+### Playback, sweeps & cluster deployment
 
-| Task | Guides and examples |
-| --- | --- |
-| Implement a controller | [Change a queue rule and test it](docs/first-contribution.md) · [Observation features](docs/observations.md) · [Signal timing](docs/timing.md) |
-| Train an agent | [13 online methods and supported action spaces](docs/methods.md) · [Input processing](docs/inputs.md) · [Learning and loss plots](docs/diagnostics.md) |
-| Build an offline dataset | [Record trajectories](docs/collection.md) · [Coverage and splits](docs/offline.md) · [Five offline learners and policy evaluation](docs/batch-learning.md) |
-| Run several experiments | [Parallel sweeps](docs/sweeps.md) · [Resource estimates](docs/performance.md) · [Google Batch and Slurm exports](docs/deployment.md) |
-| Present a result | [Read the report](docs/reports.md) · [Watch a policy in SUMO](docs/watch.md) · [Make a film](docs/films.md) |
+- **Watch, notebooks & films** — Replay rules or saved checkpoints in SUMO-GUI (`python -m junctionrl.watch --run runs/lesson --gui`; experimental desktop check), follow 6 self-contained Jupyter notebooks (`examples/*.ipynb`, [docs/notebook.md](docs/notebook.md)), or render MP4 replays and lane maps (`python -m examples.films`, [docs/films.md](docs/films.md)) from a source checkout.
+- **Parallel sweeps & resource planning** — Estimate runtime and disk budgets (`python -m junctionrl.estimate`), run multi-worker local sweeps (`python -m junctionrl.sweep`), and build multi-run HTML comparison dashboards (`python -m junctionrl.experiments.dashboard`).
+- **Google Cloud Batch & Slurm** — Export self-contained offline scheduler bundles with SHA-256 verification via `junctionrl-deploy` or the workbench without cloud credentials. Open the workbench with `--batch-preview` to review a Google Batch job offline, or `--batch-live` / `BatchOperator` for experimental live submission, disconnect recovery, and verified archive retrieval ([docs/deployment.md](docs/deployment.md)).
 
-### Before sending a job to a cluster
+---
 
-The workbench runs locally by default. You can export a ZIP for Google Cloud Batch or Slurm without a cloud account. To [review one Batch job offline](docs/gui.md#6-preview-one-google-batch-job-offline), stop the workbench and reopen the same workspace with the preview flag.
+## Support & compatibility
 
-```sh
-junctionrl-gui --workspace my-study --batch-preview
+| Area | Status | Scope & boundaries |
+| --- | --- | --- |
+| **SUMO 1.29.0 headless** (workbench, YAML runner, baselines, rewards, offline audit) | **Supported** | Tested on **Windows** (`libsumo`) and **Linux** (`traci`), Python 3.10+ (3.11 reference); macOS unverified. Interactive SUMO-GUI playback is **Experimental**. |
+| **Online & offline RL** | **Supported / Experimental** | `ppo`, `a2c`, and `dqn` have end-to-end verified workflows; the other 10 online methods and 6 CPU offline batch methods are **Experimental** (fixture-verified). |
+| **Counterfactual replay & branching** | **Experimental** | Qualified on Windows + `libsumo 1.29.0`, cars-only, zero pedestrians, 5 generated junctions, default timing clock & unmodified stages, `queue_integral`/`queue_sum` reward. |
+| **Google Cloud Batch & Slurm** | **Offline supported · Live experimental** | Offline ZIP export and `--batch-preview` are local and verified. Live Batch controls are **Experimental** (`BatchOperator` verified on a synthetic `europe-west2` collection job; browser live submission tested with simulated responses; remote training and live Slurm unverified). |
+| **UXsim 1.16.0** ([guide](docs/uxsim.md)) | **Compatibility** | Fixed-plan single-cross replay (`junctionrl.simulators.uxsim`) sharing demand schedules and timing clocks, plus standalone deterministic corridor script `examples/corridor.py` (no Gymnasium/training). |
+| **PTV Vissim COM** ([guide](docs/vissim.md)) | **Compatibility** | Windows `VissimEnv` Gymnasium wrapper verified against mock COM doubles; live licensed verification pending. |
+
+*Upgrading from `rl-tsc`?* Compatibility imports (`import rl_tsc`) and CLI aliases (`rl-tsc`, `rl-tsc-compare`, `rl-tsc-corridor`) remain available—see [docs/changes.md](docs/changes.md).
+
+---
+
+## Documentation
+
+Read the searchable **[Online Manual](https://acabrejas.github.io/JunctionRL/)** (offline HTML and PDF editions are attached to each [GitHub Release](https://github.com/ACabrejas/JunctionRL/releases/latest)), or jump directly to a guide:
+
+- **Getting started:** [Foundations (no install)](docs/foundations.md) · [Installation](docs/install.md) · [Graphical workbench](docs/gui.md) · [First experiment](docs/first-run.md) · [Six notebooks](docs/notebook.md) · [Troubleshooting](docs/troubleshooting.md)
+- **Traffic & junctions:** [Signal stages](docs/stages.md) · [Multi-stage junctions](docs/junctions.md) · [Two-stage layouts](docs/layouts.md) · [SUMO corridors](docs/sumo-corridor.md) · [Pedestrians & fleets](docs/pedestrians.md) · [Signal plans](docs/signal-plans.md)
+- **Controllers & rewards:** [Implement a rule](docs/first-contribution.md) · [Observations & inputs](docs/observations.md) · [Timing & timescales](docs/timing.md) · [Learning methods](docs/methods.md) · [Choosing a reward](docs/rewards.md) · [Reward catalogue](docs/reward-reference.md)
+- **Studies & offline RL:** [Experimental design](docs/design.md) · [Training & recovery](docs/experiments-runner.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
+- **Scaling & reference:** [Watch in SUMO-GUI](docs/watch.md) · [Make films](docs/films.md) · [Sweeps & resource estimates](docs/sweeps.md) · [Google Batch & Slurm](docs/deployment.md) · [CLI & Python API](docs/interfaces.md) · [Source & test map](docs/coverage.md) · [Changes](docs/changes.md)
+
+---
+
+## Contributing, citation & licence
+
+JunctionRL began from doctoral research on traffic signal control and is maintained as a standalone open-source engineering toolkit.
+
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for development setup, test suites, and review guidelines.
+- **Licence:** Released under the [MIT Licence](LICENSE). See [NOTICE](NOTICE) for third-party notices and dependency licences.
+- **Citation:** Structured metadata is maintained in [CITATION.cff](CITATION.cff):
+
+```bibtex
+@software{cabrejas_egea_junctionrl,
+  author  = {Cabrejas Egea, Alvaro},
+  title   = {JunctionRL},
+  version = {0.3.0},
+  year    = {2026},
+  url     = {https://github.com/ACabrejas/JunctionRL}
+}
 ```
-
-Select **Review Batch** and compare the seeds, worker size and destination with your study. The review stays in the workspace. [Live browser controls](docs/gui.md#7-use-google-batch-with-explicit-approval) are experimental and require a separate `--batch-live` launch. Uploading an image, storing files and running a job can incur charges.
-
-The [Python Batch operator](docs/deployment.md) completed one live collection job in London and verified the downloaded archive. The check covered 12 seconds of synthetic traffic at `protected_cross`. Remote training remains unverified. Tests of browser submission used simulated provider responses.
-
-## Compatibility and project history
-
-**Simulator support.** SUMO supports the complete workflow. [UXsim](docs/uxsim.md) provides selected teaching examples. The [Vissim adapter](docs/vissim.md) requires a licensed Windows installation and has been checked with simulated COM objects.
-
-JunctionRL grew out of doctoral research on traffic signal control in Vissim. For projects using the earlier `rl_tsc` imports, see the [migration guide](docs/changes.md).
-
-[Contribute](CONTRIBUTING.md) · [Cite JunctionRL](CITATION.cff) · [MIT licence](LICENSE) · [Third-party notices](NOTICE)
