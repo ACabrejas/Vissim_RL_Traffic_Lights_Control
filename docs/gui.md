@@ -13,7 +13,7 @@ junctionrl-gui --workspace my-study
 
 The terminal prints the local URL. Use `--no-browser` to open it yourself. Without `--workspace`, drafts and jobs go under `JunctionRL` in your home directory. Choose a trusted, private workspace. Keep that directory and its job records when you reconnect. The server listens only on the IPv4 loopback interface. Other local processes may have access.
 
-To inspect a completed run without training, give its folder as an argument. Keep each run directory intact when moving between machines.
+To inspect a completed run without training, give its folder as an argument. Keep each run directory intact when moving between machines. For example, after completing the [matched training example](experiments-runner.md#compare-two-decision-intervals-locally), open both runs together.
 
 ```sh
 junctionrl-gui runs/matched-9s runs/matched-6s

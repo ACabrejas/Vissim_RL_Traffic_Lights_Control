@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1440 348" width="1440" height="348" role="img" aria-labelledby="title desc">
+  <title id="title">JunctionRL</title>
+  <desc id="desc">Traffic signal control in Python. A junction shows two green approaches, permitted turns and waiting traffic.</desc>
+  <defs>
+    <linearGradient id="sky">
+      <stop stop-color="#0d2435"/><stop offset="1" stop-color="#103c49"/>
+    </linearGradient>
+    <linearGradient id="veil">
+      <stop stop-color="#0d2435"/><stop offset=".45" stop-color="#0d2435" stop-opacity=".97"/>
+      <stop offset=".62" stop-color="#0d2435" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="4" cy="4" r="1.3" fill="#8ce4dc" opacity=".22"/>
+    </pattern>
+    <clipPath id="frame"><rect width="1440" height="348" rx="24"/></clipPath>
+    <g id="car">
+      <rect width="34" height="15" x="-17" y="-7.5" rx="5" fill="currentColor"/>
+      <path d="M-9-5h4v10h-4zM6-5l5 1v8L6 5z" fill="#102d42" opacity=".75"/>
+    </g>
+    <g id="corner">
+      <path d="M-570-70H-110Q-70-70-70-110V-500H-570Z" fill="url(#sky)" stroke="#6290a1" stroke-width="2"/>
+      <path d="M-570-70H-110Q-70-70-70-110V-500H-570Z" fill="url(#grid)"/>
+      <path d="M-126-88H-440V-280H-88V-126Q-88-88-126-88Z" fill="none" stroke="#518292" opacity=".42"/>
+      <path d="M-86-66v132" stroke="#97b9c6" stroke-width="13" stroke-dasharray="4 6" opacity=".5"/>
+      <path d="M-101 3v61" stroke="#b5d2d9" stroke-width="3"/>
+      <path d="M-550-3h460M-550 3h445" fill="none" stroke="#75929e" stroke-width="1.6"/>
+      <path d="M-560-35h451M-560 35h451" fill="none" stroke="#7996a5" stroke-dasharray="11 10" stroke-width="2"/>
+    </g>
+    <g id="phase">
+      <path d="M-545 19H540M-512 52H-118Q-52 52-52 118V410" fill="none" stroke="#51e3c2" stroke-width="4.5"/>
+      <path d="M25 11l14 8-14 8m-85 112 8 14 8-14" fill="none" stroke="#51e3c2" stroke-width="5" stroke-linejoin="round"/>
+      <use xlink:href="#car" transform="translate(-172 19)" color="#f4fffe"/>
+      <use xlink:href="#car" transform="translate(125 19)" color="#53ddbf"/>
+      <use xlink:href="#car" transform="translate(273 19)" color="#c3dbe4"/>
+      <use xlink:href="#car" transform="translate(-236 52)" color="#60eacb"/>
+      <use xlink:href="#car" transform="translate(-310 19)" color="#91b5cd"/>
+      <use xlink:href="#car" transform="translate(-71 71) rotate(45)" color="#e7fffc"/>
+      <g transform="rotate(90)">
+        <use xlink:href="#car" transform="translate(-130 19)" color="#ffc55a"/>
+        <use xlink:href="#car" transform="translate(-177 19)" color="#8aaec6"/>
+        <use xlink:href="#car" transform="translate(-223 19)" color="#c7dce5"/>
+        <use xlink:href="#car" transform="translate(-145 52)" color="#e1ecf1"/>
+        <use xlink:href="#car" transform="translate(-195 52)" color="#749db2"/>
+        <path d="M-104 6v56" stroke="#ffba4b" stroke-width="4"/>
+      </g>
+    </g>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="1440" height="348" fill="url(#sky)"/>
+    <g transform="translate(1103 174) rotate(-16)">
+      <path d="M-580 0H580M0-510V510" stroke="#102333" stroke-width="148"/>
+      <use xlink:href="#corner"/><use xlink:href="#corner" transform="rotate(90)"/>
+      <use xlink:href="#corner" transform="rotate(180)"/><use xlink:href="#corner" transform="rotate(270)"/>
+      <use xlink:href="#phase"/><use xlink:href="#phase" transform="rotate(180)"/>
+    </g>
+    <rect width="1440" height="348" fill="url(#veil)"/>
+    <g transform="translate(72 99) scale(2.65)" fill="none" stroke="#52dfbf" stroke-width="4">
+      <path d="M11 1v5q0 5-5 5H1M21 31v-5q0-5 5-5h5M1 21h5q5 0 5 5v5M31 11h-5q-5 0-5-5V1"/>
+      <circle cx="16" cy="16" r="2" fill="white" stroke="none"/>
+    </g>
+    <g font-family="Arial, Helvetica, sans-serif">
+      <text x="184" y="181" fill="white" font-size="112" font-weight="700" letter-spacing="-5">Junction<tspan fill="#52dfbf">RL</tspan></text>
+      <text x="75" y="251" fill="#c5dce7" font-size="40" letter-spacing=".6">Traffic signal control in Python</text>
+    </g>
+  </g>
+</svg>
