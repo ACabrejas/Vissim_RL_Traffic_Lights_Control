@@ -4,7 +4,6 @@ from copy import deepcopy
 from hashlib import sha256
 import json
 from pathlib import Path
-import sqlite3
 import subprocess
 from types import SimpleNamespace
 
@@ -210,6 +209,9 @@ def test_binding_rejects_missing_or_replaced_journal(server, preview, damage):
         other, = set(server.batch_root.glob("*/job.sqlite")) - {path}
         path.write_bytes(other.read_bytes())
     else:
+        # Loading SQLite before libsumo during Windows test collection can
+        # select the wrong native library. Only this corruption case needs it.
+        import sqlite3
         with sqlite3.connect(path) as db:
             del receipt["local_verified"]
             receipt["review"]["files"]["run.sh"] = "changed"
