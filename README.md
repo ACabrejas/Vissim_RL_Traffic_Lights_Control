@@ -22,7 +22,7 @@
 Start with a [Python 3.11 virtual environment](docs/install.md#prepare-python) on Windows or Linux. The following commands install the published release with SUMO and PyTorch, then open the workbench in your browser. The example runs on a CPU and needs no source checkout.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.2.2"
+python -m pip install "junctionrl[gui,experiment]==0.3.0"
 junctionrl-gui --workspace my-study
 ```
 
@@ -54,9 +54,26 @@ When both finish, open **Experiments**, select the learners from both variants a
 - Read **Time loss** alongside the number of vehicles that entered and finished their trips. A controller can accumulate less time loss simply by admitting fewer vehicles.
 - Compare each learner with **Fixed** and **Queue** at its own decision interval. Their opportunities to switch change too.
 
+## Investigate a decision
+
+In **Decisions**, cite the request at 36 seconds and the first matching green at 45 seconds. Save both in a [research note](docs/research.md). The nine seconds between them measure the signal’s response. To study how long vehicles lost on their journeys, select held-out vehicle time loss instead.
+
+| [Trace the decision](docs/gui/research-note.png) | [Check the proposed study](docs/gui/research-plan.png) |
+| --- | --- |
+| [![A note cites the request and the first matching green](docs/gui/research-note.png)](docs/gui/research-note.png) | [![The preview lists both intervals, traffic draws and training budget](docs/gui/research-plan.png)](docs/gui/research-plan.png) |
+
+Choose a saved CPU study and review the comparison, seeds and training budget. The built-in comparison agent uses local rules and needs no model download or API key.
+
+| Action | What happens next |
+| --- | --- |
+| **Propose only** | Read the proposed change, ask for a correction or save it as a new draft. Training stays off. |
+| **Run and report** | Confirm one fixed investigation. The local worker runs the variants, checks traffic coverage and returns measurements and cited commentary to the note. |
+
+You can close the browser while the job runs. Reopen the same workspace to inspect the report. If the recorded routes differ, JunctionRL withholds the paired estimate. You decide what to test next.
+
 ## Reproduce a study from YAML
 
-This separate [four-episode example](examples/configs/recorded-junction.yaml) records the measurements needed to check a reward calculation. Download the [0.2.2 source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.2.zip), open a terminal beside `pyproject.toml` and use the environment installed above. Choose a fresh run directory.
+This separate [four-episode example](examples/configs/recorded-junction.yaml) records the measurements needed to check a reward calculation. Download the [0.3.0 source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.3.0.zip), open a terminal beside `pyproject.toml` and use the environment installed above. Choose a fresh run directory.
 
 ```sh
 junctionrl check-config --config examples/configs/recorded-junction.yaml

@@ -14,7 +14,7 @@ The [installation guide](install.md) explains which libraries to choose and how 
 
 Then work through [the first junction](first-run.md). You will compare two rules at a crossroads, trace one request through the signal clock and calculate the reward by hand. The second half of the lesson trains a small policy and opens the resulting report. You will need Python 3.11, a copy of the source examples and a terminal. The lesson runs locally on a CPU.
 
-If you prefer to see vehicles moving, follow the [playback guide](watch.md). The [notebooks](notebook.md) let you change a setting and examine its effect in the same document. For installation failures, look up the symptom in [troubleshooting](troubleshooting.md).
+If you prefer to see vehicles moving, follow the [playback guide](watch.md). The [Jupyter notebooks](notebook.md) let you change a setting and examine its effect in the same document. For installation failures, look up the symptom in [troubleshooting](troubleshooting.md).
 
 ## Choose a route through the manual
 
@@ -22,6 +22,7 @@ Once you have followed a single decision you can take several routes through the
 
 | I have… | Where to begin | What to check afterwards |
 | --- | --- | --- |
+| A signal that changed later than expected | [Cite the request and the green](research.md) in the workbench notebook. Review a proposed comparison or authorise one local investigation. | Check how often a request went unserved before interpreting the average wait. |
 | A junction plan | Match its turns to the [available stage groups](junctions.md) and choose [demand](experiments.md). | Check [clearance and service](stages.md) and the number of vehicles able to enter. |
 | An idea for a controller | [Implement a rule](first-contribution.md) and decide which [observations](observations.md) it may use. | Compare its decisions with a rule that has the same information. |
 | A question about learning | Choose a [reward](rewards.md) and [method](methods.md), then write an [experimental design](design.md). | Check [validation and traffic outcomes](reports.md) alongside the [optimisation traces](diagnostics.md). |

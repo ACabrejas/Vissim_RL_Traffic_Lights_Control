@@ -10,7 +10,7 @@ Every command accepts `--help` to display its exact option names, defaults and p
 
 | Command | Inputs | Result |
 | --- | --- | --- |
-| `junctionrl-gui` | See [the workbench](gui.md) | Opens the local workbench. Use `--batch-preview` for offline review or `--batch-live` for experimental Google Batch operations. |
+| `junctionrl-gui` | See [the workbench](gui.md) | Opens the local workbench. Use `--workspace PATH` to return to [notes, investigations](research.md) and jobs. Use `--batch-preview` for offline review or `--batch-live` for experimental Google Batch operations. |
 | `junctionrl-deploy` | See [the deployment guide](deployment.md) | Prepares files for a scheduler without submitting a job |
 | `junctionrl check-config` | `--config FILE` | JSON containing the package version and normalized training configuration. Requires PyYAML. |
 | `junctionrl algorithms` | No arguments | JSON listing registered online providers, defaults, parameter names and supported environments |

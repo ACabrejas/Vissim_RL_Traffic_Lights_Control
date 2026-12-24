@@ -3,7 +3,7 @@
 window.Jobs=(()=>{
   let selected=null;
   const stages=['train','validate-checkpoints','evaluate','report'];
-  const title={train:'Training',resume:'Resuming', 'validate-checkpoints':'Checkpoints',evaluate:'Evaluation',report:'Report'};
+  const title={train:'Training',resume:'Resuming', 'validate-checkpoints':'Checkpoints',evaluate:'Evaluation',report:'Report',analysis:'Investigation report'};
   const running=s=>['queued','running','cancelling'].includes(s);
   const label=s=>s?String(s).slice(0,1).toUpperCase()+String(s).slice(1):'Unknown';
   const short=id=>String(id||'').slice(0,12);
@@ -78,7 +78,8 @@ window.Jobs=(()=>{
       else error(plan.reason||'Local execution is unavailable.');
     }catch(e){body.textContent='Unable to prepare this study.';error(e.message)}
   }
-  function show(){
+  function show(requested){
+    if(requested)selected=requested;
     const view=document.querySelector('#view');
     document.querySelector('#toolbar').innerHTML=`<div class="wb-head"><div><h1>Local jobs</h1>
       <p>Runs continue when this tab closes. Reopen a job here to check its status.</p></div>
@@ -96,6 +97,7 @@ window.Jobs=(()=>{
           <p id="jobMessage"></p>
           <div role="alert" class="job-error" id="jobResultError"></div>
           <div class="job-actions"><button hidden id="jobResults" class="primary">Open results</button>
+            <button hidden id="jobInvestigation">View investigation</button>
             <button hidden id="jobRecover" class="primary">Recover</button>
             <button hidden id="jobCancel">Cancel job</button></div>
           <details><summary>Execution details</summary><dl id="jobMeta"></dl></details>
@@ -135,7 +137,16 @@ window.Jobs=(()=>{
       known=rendered;el('#jobList').innerHTML=rendered;
       for(const b of node.querySelectorAll('[data-job-id]')){
         if(b.dataset.jobId===focused)b.focus({preventScroll:true});
-        b.onclick=()=>{selected=b.dataset.jobId;refresh()};
+        b.onclick=()=>{
+          selected=b.dataset.jobId;
+          if(requested){
+            requested=selected;
+            const url=new URL(location.href);
+            url.searchParams.set('monitor',requested);
+            history.replaceState(null,'',url);
+          }
+          refresh();
+        };
       }
     }
     function draw(j){
@@ -145,8 +156,9 @@ window.Jobs=(()=>{
       if(el('#jobStatus').textContent!==label(state))el('#jobStatus').innerHTML=badge(state);
       el('#jobMetrics').innerHTML=field('Variant',j.variant+' / '+j.total)+field('Current stage',title[j.stage]||label(j.stage))+
         field('Attempt',j.attempt)+field('Updated',stamp(j.updatedAt));
-      const pos=stages.indexOf(j.stage==='resume'?'train':j.stage);
-      el('#jobSteps').innerHTML=stages.map((key,i)=>{
+      const steps=j.investigation?[...stages,'analysis']:stages;
+      const pos=steps.indexOf(j.stage==='resume'?'train':j.stage);
+      el('#jobSteps').innerHTML=steps.map((key,i)=>{
         const done=state==='completed'||pos>i;
         return '<li class="'+(done?'done':pos===i?'now':'')+'">'+(done?'✓ ':i+1+' · ')+title[key]+'</li>';
       }).join('');
@@ -154,7 +166,14 @@ window.Jobs=(()=>{
       el('#jobCancel').hidden=!['queued','running'].includes(state);
       el('#jobRecover').hidden=!['failed','cancelled','interrupted'].includes(state);
       el('#jobResults').hidden=!j.results?.length;
+      el('#jobInvestigation').hidden=!window.Research||!j.investigation;
+      el('#jobInvestigation').textContent=state==='completed'?'View investigation report':'View investigation';
       el('#jobMeta').innerHTML=[['Job ID',j.id],['Attempt ID',j.attemptId],['Definition',j.definitionId],['Created',stamp(j.createdAt)],
+        ...(j.investigation?[
+          ['Question',j.investigation.question],
+          ['Attempt history',j.attempts?.join(', ')],
+          ...(j.missingVariants?.length?[['Unfinished variants',j.missingVariants.join(', ')]]:[])
+        ]:[]),
         ['Exit code',j.exitCode],['Available results',j.results?.join(', ')]].map(([key,value])=>'<dt>'+key+'</dt><dd>'+esc(value??'—')+'</dd>').join('');
       el('.job-detail').hidden=false;
     }
@@ -167,7 +186,15 @@ window.Jobs=(()=>{
         const rows=await request('/jobs');
         if(ticket!==sequence||!active())return;
         busy=rows.some(r=>running(r.state));
-        if(!rows.some(j=>j.id===selected))selected=rows[0]?.id;
+        if(!rows.some(j=>j.id===selected)){
+          if(requested){
+            list(rows);
+            el('.job-detail').hidden=true;
+            notice('The linked job is unavailable. Check the workspace or select another job.');
+            return;
+          }
+          selected=rows[0]?.id;
+        }
         list(rows);
         el('#jobEmpty').hidden=!!selected;
         if(selected!==activeId){
@@ -213,6 +240,9 @@ window.Jobs=(()=>{
       accept.classList.toggle('job-danger',stop);
       accept.disabled=false;
     }
+    el('#jobInvestigation').onclick=()=>{
+      if(job?.id===selected&&job.investigation)Research.forJob(selected);
+    };
     el('#jobCancel').onclick=()=>confirmAction('cancel');
     el('#jobRecover').onclick=()=>confirmAction('recover');
     el('#jobResults').onclick=async e=>{

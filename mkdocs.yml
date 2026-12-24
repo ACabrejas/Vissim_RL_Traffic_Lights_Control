@@ -18,7 +18,7 @@ nav:
       - Installation options: docs/install.md
       - Graphical workbench: docs/gui.md
       - Your first experiment: docs/first-run.md
-      - Working in a notebook: docs/notebook.md
+      - Working in Jupyter: docs/notebook.md
       - Watching a controller: docs/watch.md
       - Troubleshooting: docs/troubleshooting.md
   - Modelling traffic:
@@ -43,6 +43,7 @@ nav:
       - Centralised corridor control: docs/corridor-training.md
   - Designing and running studies:
       - Experimental design: docs/design.md
+      - Investigating a recorded decision: docs/research.md
       - Training and evaluation: docs/experiments-runner.md
       - Recording and recovery: docs/runner-reference.md
       - Reading the report: docs/reports.md

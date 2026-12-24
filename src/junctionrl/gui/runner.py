@@ -108,7 +108,7 @@ def _record(path):
     row = _read(path / "status.json")
     if (not isinstance(row, dict) or row.get("id") != path.name
             or row["state"] not in _ACTIVE | _RETRY | {"completed"}
-            or row["stage"] not in (*_STAGES, "resume")
+            or row["stage"] not in (*_STAGES, "resume", "analysis")
             or not re.fullmatch(r"[0-9a-f]{32}", row["attemptId"])
             or type(row["attempt"]) is not int or row["attempt"] < 1
             or type(row["variant"]) is not int or type(row["total"]) is not int
@@ -120,6 +120,14 @@ def _record(path):
         raise ValueError("Incomplete local job record.")
     for key in ("createdAt", "updatedAt"):
         datetime.fromisoformat(row[key])
+    if "investigation" in row or row["stage"] == "analysis":
+        from junctionrl.gui.completion import validate_context
+        validate_context(row["investigation"], row["definitionId"])
+        ids = row["attempts"]
+        if (not isinstance(ids, list) or len(ids) != row["attempt"]
+                or ids[-1] != row["attemptId"] or len(set(ids)) != len(ids)
+                or any(not re.fullmatch(r"[0-9a-f]{32}", value) for value in ids)):
+            raise ValueError("Invalid investigation attempt history.")
     return row
 
 
@@ -140,6 +148,15 @@ def _status(path):
             and (path / name / 'evaluation.json').is_file() and name not in row['results']):
         row['results'].append(name)
     row['progress'] = _progress(path, row)
+    row.pop("measurement", None)
+    row.pop("measurementDigest", None)
+    row.pop("commentary", None)
+    row.pop("commentaryError", None)
+    if "investigation" in row and row["state"] in _RETRY:
+        done = row["total"] if row["stage"] == "analysis" else row["variant"] - 1
+        row["missingVariants"] = list(range(done + 1, row["total"] + 1))
+        row["message"] += (f" {done}/{row['total']} variants finished."
+                           f" Pending from {row['stage']}. Investigation report missing.")
     return row
 
 
@@ -192,7 +209,10 @@ def _start(path, row):
     previous = row.get("attemptId")
     if previous:
         _write(path / ("attempt-" + previous + ".json"), row)
-    _save(path, row, attempt=row.get("attempt", 0) + 1, attemptId=uuid4().hex,
+    attempt_id = uuid4().hex
+    if "investigation" in row:
+        row["attempts"] = [*row.get("attempts", []), attempt_id]
+    _save(path, row, attempt=row.get("attempt", 0) + 1, attemptId=attempt_id,
           previousAttemptId=previous, state="queued", message="Starting local worker.", exitCode=None)
     flags = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
              if os.name == "nt" else {"start_new_session": True})
@@ -208,11 +228,16 @@ def _start(path, row):
     return row
 
 
-def submit(root, job_id, configs, yaml_texts, definition_id):
+def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=None):
     from importlib.metadata import version
     from junctionrl.experiments.config import normalize
     import yaml
     path = _folder(root, job_id)
+    if investigation is not None:
+        from junctionrl.gui.completion import validate_context
+        validate_context(investigation, definition_id)
+        if len(configs) > 2:
+            raise ValueError("An investigation supports at most two variants.")
     if not 1 <= len(configs) <= 6 or len(configs) != len(yaml_texts):
         raise ValueError("Expected one YAML document per variant.")
     for config, text in zip(configs, yaml_texts):
@@ -225,15 +250,19 @@ def submit(root, job_id, configs, yaml_texts, definition_id):
             existing = status(root, job_id)
             if existing["state"] == "unreadable":
                 raise ValueError(existing["message"])
-            if existing["definitionId"] != definition_id or existing["yamlDigests"] != hashes:
+            if (existing["definitionId"] != definition_id or existing["yamlDigests"] != hashes
+                    or existing.get("investigation") != investigation):
                 raise ValueError("This job ID already belongs to a different experiment.")
             return existing
         for i, text in enumerate(yaml_texts, 1):
             with (path / f"variant-{i}.yaml").open("x", encoding="utf-8", newline="") as stream:
                 stream.write(text)
-        return _start(path, dict(id=job_id, definitionId=definition_id, yamlDigests=hashes,
-                                 packageVersion=version("junctionrl"), target="local",
-                                 total=len(configs), createdAt=_now(), variant=1, stage="train", results=[]))
+        row = dict(id=job_id, definitionId=definition_id, yamlDigests=hashes,
+                   packageVersion=version("junctionrl"), target="local",
+                   total=len(configs), createdAt=_now(), variant=1, stage="train", results=[])
+        if investigation is not None:
+            row["investigation"] = investigation.copy()
+        return _start(path, row)
 
 
 def _expected(root, job_id, expected_attempt_id):
@@ -266,6 +295,12 @@ def recover(root, job_id, expected_attempt_id):
         with _lease(path / ".worker") as free:
             if not free:
                 raise ValueError("The previous worker is still stopping.")
+            if "investigation" in row:
+                # Recover the private checkpoint, excluding derived display fields.
+                saved = _record(path)
+                saved.update(state=row["state"], message=row["message"])
+                _start(path, saved)
+                return _status(path)
             return _start(path, row)
 
 
@@ -297,7 +332,8 @@ def _execute(path, row, args, stop):
 def _run(path, row):
     from junctionrl.experiments.config import load_config
     stop = path / ("cancel-" + row["attemptId"])
-    for i in range(row["variant"], row["total"] + 1):
+    first = row["total"] + 1 if row["stage"] == "analysis" else row["variant"]
+    for i in range(first, row["total"] + 1):
         run = path / f"variant-{i}"
         source = path / f"variant-{i}.yaml"
         if run.resolve() != run or source.resolve() != source:
@@ -341,7 +377,12 @@ def _run(path, row):
         if i < row["total"]:
             # Commit the completed result and the next cursor in one atomic write.
             _save(path, row, variant=i+1, stage="train", message=f"Preparing variant {i+1}.")
-    _save(path, row, state="completed", exitCode=0, message="All variants completed.")
+    if "investigation" in row:
+        from junctionrl.gui.completion import finish
+        _save(path, row, stage="analysis", state="running", message="Preparing investigation report.")
+        finish(path, row, stop)
+    else:
+        _save(path, row, state="completed", exitCode=0, message="All variants completed.")
 
 
 def _worker(path, attempt_id):
@@ -353,7 +394,7 @@ def _worker(path, attempt_id):
             if not free:
                 time.sleep(.05)
                 continue
-            row = _read(path / "status.json")
+            row = _record(path)
             if row["attemptId"] != attempt_id or row["state"] != "queued":
                 return
             try:

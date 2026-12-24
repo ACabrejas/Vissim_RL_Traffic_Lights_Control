@@ -1,4 +1,5 @@
 """Small local draft library, independent of the selected run folders."""
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
@@ -32,15 +33,10 @@ def read_entries(folder: Path, source: str | None):
             "skipped": skipped}
 
 
-def save_entry(folder: Path, request):
-    draft = request["draft"]
-    key = draft["id"]
-    if not re.fullmatch(r"[a-f0-9-]{36}", key) or draft["schema"] != 1:
+@contextmanager
+def _locked(folder, key):
+    if not isinstance(key, str) or not re.fullmatch(r"[a-f0-9-]{36}", key):
         raise ValueError("Invalid draft identity")
-    if not isinstance(draft["name"], str) or not draft["name"].strip():
-        raise ValueError("Choose a draft name first")
-    if not isinstance(draft["config"], dict) or type(draft["revision"]) is not int:
-        raise ValueError("Invalid draft format")
     folder.mkdir(exist_ok=True, parents=True)
     path = folder / (key + ".json")
     # Concurrent tabs and independent GUI launchers must not overwrite newer edits.
@@ -50,6 +46,35 @@ def save_entry(folder: Path, request):
     except FileExistsError:
         raise Conflict("Draft busy. Retry or duplicate it to save a separate copy.")
     try:
+        if path.is_symlink():
+            raise ValueError("Linked draft files are unsupported.")
+        yield path
+    finally:
+        lock.unlink(missing_ok=True)
+
+
+@contextmanager
+def pinned(folder, key, token):
+    """Exclude competing saves during the final review or launch check."""
+    with _locked(folder, key) as path:
+        if not path.is_file() or path.stat().st_size > MAX_BYTES:
+            raise Conflict("Saved draft unavailable.")
+        item = json.loads(path.read_text(encoding="utf-8"))
+        if not token or item.get("token") != token or item["draft"]["id"] != key:
+            raise Conflict("Saved draft changed. Preview it again.")
+        yield item["draft"]
+
+
+def save_entry(folder: Path, request):
+    draft = request["draft"]
+    key = draft["id"]
+    if draft["schema"] != 1:
+        raise ValueError("Invalid draft identity")
+    if not isinstance(draft["name"], str) or not draft["name"].strip():
+        raise ValueError("Choose a draft name first")
+    if not isinstance(draft["config"], dict) or type(draft["revision"]) is not int:
+        raise ValueError("Invalid draft format")
+    with _locked(folder, key) as path:
         existing = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
         if (existing or {}).get("token") != request.get("token") or (
                 existing and existing["draft"]["source"] != draft["source"]):
@@ -67,8 +92,6 @@ def save_entry(folder: Path, request):
         finally:
             temp.unlink(missing_ok=True)
         return item
-    finally:
-        lock.unlink(missing_ok=True)
 
 
 def study_index(folder):

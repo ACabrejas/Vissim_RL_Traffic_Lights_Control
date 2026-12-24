@@ -1,5 +1,17 @@
 # Changes and migration
 
+## JunctionRL 0.3.0
+
+### From a decision to a study
+
+The [workbench notebook](research.md) lets you save a question beside the recorded intervals that prompted it. You can return to the original observations after appending a correction. The built-in comparison agent uses local rules to prepare an interval comparison and explain the measurements.
+
+**Propose only** is the default. Accepting a proposal saves a new draft and leaves the original intact. **Run and report** authorises a single local CPU investigation. It takes the reviewed settings through training, validation, evaluation and reporting. A further study requires a new instruction. Google Batch and Slurm retain their separate [deployment procedures](deployment.md).
+
+### Bringing earlier work forward
+
+Finish or recover existing jobs with the environment that created them. Install 0.3.0 in a separate environment and open an earlier run in a new workspace. Keep the original folder intact. You need the relevant episode recordings to cite a training decision. An older summary may still be useful for inspection when that evidence is missing. Save the settings you intend to investigate in the new workspace and check the ordered seeds before preparing a proposal.
+
 ## JunctionRL 0.2.2
 
 ### Upgrading an existing workspace

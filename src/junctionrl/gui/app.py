@@ -24,7 +24,7 @@ ASSETS.update({"visual.css": "text/css", "designer.css": "text/css"})
 
 
 ASSETS["workbench.html"] = "text/html"
-for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch"):
+for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch", "research", "review"):
     ASSETS[module + ".js"] = "text/javascript"
     ASSETS[module + ".css"] = "text/css"
 
@@ -46,6 +46,7 @@ def initialize(server, roots, workspace, *, batch_preview=False, batch_live=Fals
     if batch_preview and batch_live:
         raise ValueError("Choose either Batch preview or live mode.")
     server.library = workspace / "drafts"
+    server.notebook = workspace / "notebook"
     server.jobs_root = workspace / "jobs"
     server.batch_root = workspace / "batch"
     server.batch_enabled = batch_preview or batch_live
@@ -123,6 +124,48 @@ def _batch_action(server, action, data):
     return _add_results(server, [folder], 1)
 
 
+def _research(server, action, data):
+    from . import investigation, notebook
+
+    if not isinstance(data, dict):
+        raise ValueError("Expected an object.")
+    roots = list(dict.fromkeys(p for p in server.runs if p is not None))
+    if action == "list" and not data:
+        return dict(notes=notebook.heads(server.notebook),
+                    drafts=read_entries(server.library, None)["items"],
+                    investigations=investigation.summaries(server))
+    if action == "cite" and set(data) == {"index", "episode", "step", "interval"}:
+        index = data["index"]
+        if type(index) is not int or not 0 <= index < len(server.runs) or server.runs[index] is None:
+            raise ValueError("Select an opened recording.")
+        seed = server.seeds[index]
+        if seed is None:
+            seed = load_run(server.runs[index])["learner"]["seed"]
+        return {"citation": notebook.cite_decision(
+            server.runs[index], seed=seed, episode=data["episode"],
+            step=data["step"], interval=data["interval"])}
+    if action == "save" and set(data) <= {"entry", "noteId", "predecessor"}:
+        return {"entry": notebook.append(server.notebook, data["entry"], roots=roots,
+                                       note_id=data.get("noteId"), predecessor=data.get("predecessor"))}
+    if action == "read" and set(data) == {"noteId"}:
+        note = notebook.read_note(server.notebook, data["noteId"], roots=roots)
+        locations = {}
+        for entry in note["entries"]:
+            for citation in entry["citations"]:
+                key = citation["citationId"]
+                if key in locations or note["checks"][key] != "verified":
+                    continue
+                root = notebook.resolve(citation, roots)
+                for i, path in enumerate(server.runs):
+                    if path == root and server.seeds[i] in (None, citation["learnerSeed"]):
+                        locations[key] = i
+                        break
+        return dict(note, locations=locations)
+    if action in {"preview", "propose", "run", "detail", "decide", "commentary"}:
+        return investigation.dispatch(server, action, data)
+    raise ValueError("Unknown research action or invalid fields.")
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, data, status=200):
         payload = json.dumps(data, allow_nan=False).encode()
@@ -145,6 +188,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= MAX_BYTES:
                 return self.reply({"error": "Request exceeds the local editor limit."}, 413)
             data = json.loads(self.rfile.read(size))
+            if self.path.startswith("/research/"):
+                return self.reply(_research(self.server, self.path[len("/research/"):], data))
             if self.path.startswith("/batch/"):
                 if not self.server.batch_enabled:
                     return self.reply({"error": "Batch is disabled."}, 404)

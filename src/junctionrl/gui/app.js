@@ -93,7 +93,7 @@ function go(k){
     if(window.Workbench&&wanted&&!run.availableEpisodes?.includes(+wanted)){
       view.innerHTML='<div class="box">No committed recording for episode '+esc(wanted)+'. Open Overview for the available measurements.</div>';
     }else if(window.Workbench&&run.recording?.paged)Workbench.pageInspector(run);
-    else if(run.decisions.length && (!run.selectedEpisode || run.decisions.some(d=>d.episode===run.selectedEpisode)))renderInspector(view,run);
+    else if(run.decisions.length && (!run.selectedEpisode || run.decisions.some(d=>d.episode===run.selectedEpisode)))renderInspector(view,run,index);
     else view.innerHTML='<div class="box">Recorded decisions are unavailable. Check the learner’s research recording. Saved scores remain available in Overview.</div>';
     delete run.selectedEpisode;
   }

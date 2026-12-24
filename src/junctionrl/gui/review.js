@@ -1,0 +1,311 @@
+'use strict';
+// The server validates and pins a plan. Views never derive execution instructions from agent text.
+window.ResearchReview = (() => {
+  const heading = metric => metric === 'response' ? 'Signal response · training' : 'Vehicle time loss · held-out';
+  const json = value => esc(JSON.stringify(value, null, 2));
+  const raw = (label, value) => `<details><summary>${esc(label)}</summary><pre tabindex="0">${json(value)}</pre></details>`;
+  const line = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const chip = (key, value) => `<div><small>${esc(key)}</small><b>${esc(value)}</b></div>`;
+  const button = (id, label, primary = false) =>
+    `<button type="button" id="research${id}"${primary ? ' class="primary"' : ''}>${esc(label)}</button>`;
+  const reviewer = name => `<label>Reviewer<input id="researchReviewer" value="${esc(name)}" required autocomplete="off"></label>`;
+
+  function view(ctx, html) {
+    const section = document.createElement('section');
+    section.className = 'rr';
+    section.innerHTML = html;
+    ctx.root.replaceChildren(section);
+    const q = selector => section.querySelector(selector);
+    const active = () => section.isConnected && ctx.active();
+    let pending = false;
+    async function work(task) {
+      if (pending || !active()) return;
+      ctx.message('');
+      pending = section.inert = true;
+      section.setAttribute('aria-busy','true');
+      try {
+        await task();
+      } catch (error) {
+        if (active()) ctx.message(error.message);
+      } finally {
+        pending = section.inert = false;
+        section.removeAttribute('aria-busy');
+      }
+    }
+    function bind(action, handler) {
+      const control = q('#research' + action);
+      if (control) control.onclick = () => { if (!pending && active()) handler(); };
+    }
+    async function submit(action, data) {
+      await work(async () => {
+        const result = await ctx.post(action, data);
+        if (active()) ctx.openDetail(result.id);
+      });
+    }
+    return {q, bind, active, work, submit};
+  }
+
+  function evidence(rows, ids) {
+    if (!rows.length) return '<p>No recording citations in this entry.</p>';
+    return `<div class="rr-links">${rows.map(c => `<button type="button" data-review-cite="${esc(c.citationId)}">
+      ${ids?.includes(c.citationId) ? 'Cited · ' : ''}Seed ${esc(c.learnerSeed)} · Ep ${esc(c.episode)} · Decision ${esc(c.step)}
+      · Interval ${esc(c.interval)} · ${esc(c.intervalStartSeconds)} s ↗</button>`).join('')}</div>`;
+  }
+
+  function linkEvidence(ctx, ui, noteId) {
+    for (const control of ui.q('.rr-links')?.querySelectorAll('[data-review-cite]') || []) {
+      control.onclick = () => ui.work(async () => {
+        const id = control.dataset.reviewCite;
+        const note = await ctx.post('read', {noteId});
+        if (!ui.active()) return;
+        const citation = note.entries.flatMap(e => e.citations).find(c => c.citationId === id);
+        const index = note.locations?.[id];
+        if (!citation || note.checks[id] !== 'verified' || !Number.isSafeInteger(index) || index < 0)
+          throw Error('Evidence ' + (note.checks[id] || 'unavailable') + '. Reopen the matching recording before following this citation.');
+        ctx.evidence(index, citation);
+      });
+    }
+  }
+
+  function scope(plan) {
+    const {definition:{variants,definitionId}, request, workload:w} = plan;
+    const base = request.base.config;
+    const intervals = variants.map(v => (v.config.environment.decision_s ?? 3) + ' s').join(' vs ');
+    const seedRows = [['Learner','training','policy_seeds'],['Training','training'],
+      ['Validation','validation'],['Held-out','evaluation']].map(([label,phase,key='traffic_seeds']) => {
+      const list = c => c[phase][key].join(', ');
+      const saved = list(base), values = variants.map(v => list(v.config));
+      return line(label, values.every(v => v === saved) ? saved : saved + ' → ' + values.join(' / '));
+    }).join('');
+    return `<article class="box">
+      <div class="rr-row"><h2>${esc(intervals)} · ${esc(base.algorithm.name.toUpperCase())}</h2><span class="tag">Validated plan</span></div>
+      <p>Revision ${esc(request.base.revision)} · ${esc(base.environment.scenario.replaceAll('_',' '))} · ${esc(heading(plan.metric))}</p>
+      <p>${plan.alternative == null ? 'Use the saved study without changes.' :
+        'Only add a ' + esc(plan.alternative) + ' s decision interval. Keep every other setting fixed.'}</p>
+      <div class="rr-stats">${chip('Variants',w.variants)}${chip('Learner runs',w.learners)}
+        ${chip('Training episodes',w.episodes)}${chip('Simulated seconds',Planner.num(w.seconds))}</div>
+      <p>Local CPU · ${esc(w.workers)} worker · ${esc(Planner.num(w.recordingBytes))} recording bytes. Training totals exclude validation and evaluation. Allow additional time and storage.</p>
+      <h3>Ordered seeds · all variants</h3><dl class="rr-facts">${seedRows}</dl>
+      <details><summary>Definition and provenance</summary>
+        <dl class="rr-facts">${line('Draft',plan.draftId)}${line('Definition',definitionId)}
+        ${line('Note',plan.noteId)}${line('Entry',plan.entryId)}${line('Plan',plan.planId)}</dl>
+        <pre tabindex="0">${json(plan.definition)}</pre></details></article>`;
+  }
+
+  function disclosure(request) {
+    return `<article class="box"><h2>Local agent access</h2>
+      <p>The offline planner receives this question, hypothesis, intended test, uncertainty, citations, base study, comparison and metric.</p>
+      ${raw('Inspect the exact request', request)}
+      <p>After a run, the analyst receives the question, metric definition, units, phase, reference, coverage, findings, limitations and citation IDs. It cannot start another study.</p>
+      </article>`;
+  }
+
+  function preview(ctx, note, drafts, investigations = []) {
+    const entry = note.entries.at(-1);
+    if (!drafts.length) {
+      view(ctx, '<article class="box"><h2>Save a baseline first</h2><p>Open Designer, save a study, then return to this note to preview it.</p></article>');
+      return;
+    }
+    const ui = view(ctx, `<div class="rr-grid"><article class="box">
+      <h2>Study and measurement</h2><form id="researchSetup">
+      <label>Saved revision<select id="researchDraft">${drafts.map(({draft:d}) =>
+        `<option value="${esc(d.id)}">${esc(d.name)} · Rev ${esc(d.revision)} · ${esc(d.config.environment.decision_s ?? 3)} s</option>`).join('')}</select></label>
+      <label>Alternative interval in seconds<input type="number" min="1" step="1" id="researchAlternative" placeholder="Keep saved settings"></label>
+      <small id="researchLimit"></small>
+      <label>Measurement<select id="researchMetric"><option value="response">Signal response · training</option>
+        <option value="timeLoss">Vehicle time loss · held-out</option></select></label>
+      <small id="researchDefinition"></small>${reviewer('')}
+      <button class="primary" id="researchPreview" type="submit">Preview plan</button></form>
+      <p>Preview checks the saved study locally. No agent call or job starts.</p></article>
+      <article class="box"><h2>${esc(entry.question)}</h2><h3>Hypothesis</h3><p>${esc(entry.hypothesis)}</p>
+      <h3>Intended test</h3><p>${esc(entry.intendedTest)}</p><h3>Uncertainty</h3><p>${esc(entry.uncertainty)}</p>
+      <h3>Evidence in this entry</h3>${evidence(entry.citations)}</article></div><div id="researchPlan"></div>`);
+    const {q, bind, active} = ui;
+    linkEvidence(ctx, ui, note.noteId);
+    const form = q('#researchSetup'), draft = q('#researchDraft'), alternative = q('#researchAlternative');
+    const output = q('#researchPlan'), metric = q('#researchMetric');
+    const selected = () => drafts[draft.selectedIndex];
+    const baseline = drafts.find(row => row.draft.id === entry.study?.draftId) ||
+      drafts.find(row => row.draft.comparison?.values?.length === 0);
+    if (baseline) draft.value = baseline.draft.id;
+    function options() {
+      alternative.value = '';
+      alternative.disabled = !!selected().draft.comparison?.values?.length;
+      q('#researchLimit').textContent = alternative.disabled ? 'This revision already contains a comparison. Use its saved settings, or select a single baseline to add an interval.' :
+        'Leave blank to use the saved study, or enter one new interval.';
+    }
+    function explain() {
+      q('#researchDefinition').textContent = metric.value === 'response' ?
+        'Measure the wait from the first request to matching green. Repeats keep the original start time. At each boundary, check for green before counting a superseded request. Count unserved requests separately. Record every training episode in research mode.' :
+        'Compare total vehicle time loss per matched held-out traffic draw, averaging draws per learner and weighting learners equally.';
+    }
+    draft.onchange = options;
+    metric.onchange = explain;
+    options(); explain();
+    form.oninput = form.onchange = () => output.replaceChildren();
+    form.onsubmit = event => {
+      event.preventDefault();
+      const reviewer = q('#researchReviewer').value.trim();
+      if (!reviewer) return ctx.message('Enter the reviewer name.');
+      const data = {noteId:note.noteId, entryId:entry.entryId, draftId:draft.value, token:selected().token,
+        alternative:alternative.value ? alternative.valueAsNumber : null, metric:metric.value, reviewer, target:'local'};
+      ui.work(async () => {
+        output.replaceChildren();
+        const plan = await ctx.post('preview', data);
+        if (!active()) return;
+        const {planId} = plan;
+        const used = investigations.find(item => item.id === planId);
+        output.innerHTML = `<div class="rr-grid">${scope(plan)}<div class="rr-stack">
+          ${disclosure(plan.request)}<article class="box rr-choice"></article></div></div>`;
+        output.scrollIntoView({block:'start'});
+        if (used) {
+          q('.rr-choice').innerHTML = `<h2>Already reviewed</h2>
+            <p>This exact plan has an investigation. Reopen it to check its status. To run an accepted comparison, select the saved child draft.</p>
+            ${button('Existing','Open investigation',true)}`;
+          bind('Existing', () => ctx.openDetail(planId));
+          return;
+        }
+        instruction();
+        function instruction() {
+          q('.rr-choice').innerHTML = `<h2>Choose one instruction</h2>
+            <p>Propose only asks for a draft to review. Run and report authorizes one fixed local job.</p>
+            <div class="rr-actions">${button('Propose','Propose only',true)}${button('Run','Run and report…')}</div>`;
+          bind('Propose', () => ui.submit('propose', {planId}));
+          bind('Run', () => {
+            q('.rr-choice').innerHTML = `<h2>Authorize this local study once?</h2>
+              <p>${esc(plan.reviewer)} · Revision ${esc(plan.request.base.revision)} · ${esc(heading(plan.metric))} · Local CPU</p>
+              <p>The local worker will train ${esc(plan.workload.episodes)} episodes across ${plan.workload.variants === 1 ? "one variant" : "both variants"}, evaluate, report and stop. Closing the browser leaves the worker running.</p>
+              <div class="rr-actions">${button('Back','Back')}${button('ConfirmRun','Confirm run and report',true)}</div>`;
+            bind('Back', instruction);
+            bind('ConfirmRun', () => ui.submit('run', {planId, confirm:true}));
+            q('#researchBack').focus();
+          });
+        }
+      });
+    };
+  }
+
+  function proposalCard(detail) {
+    const {proposal:p, plan, status, childId, history} = detail;
+    const deciding = detail.mode === 'propose' && status === 'proposed';
+    return `<article class="box">
+      <div class="rr-row"><h2>${history.some(h=>h.decision==='correct')?'Revised proposal':'Agent proposal'}</h2><span class="tag">${esc(status)}</span></div>
+      ${p ? `<p>Author · ${esc(p.author)}</p><p>${esc(p.rationale)}</p>
+      <h3>Expected outcome</h3><p>${esc(p.expectedOutcome)}</p>
+      <h3>Uncertainty</h3><p>${esc(p.uncertainty)}</p>
+      ${raw('Comparison before and after', {saved:plan.request.base.comparison, proposed:p.comparison})}` : ''}
+      <h3>Source decisions</h3>${evidence(plan.request.evidence, p?.citationIds)}
+      ${history.length ? `<details><summary>Review history (${history.length})</summary>
+        ${history.map(h => `<h3>${esc(({correct:'Correction requested', accept:'Accepted', reject:'Rejected'})[h.decision])} · ${esc(h.reviewer)}</h3>
+          <p>${esc(h.reason || 'No comment.')}</p>
+          <details><summary>Proposal at review</summary>
+            <p>${esc(h.proposal.author)} · ${esc(h.proposal.rationale)}</p>
+            <p>${esc(h.proposal.expectedOutcome)}</p><p>${esc(h.proposal.uncertainty)}</p>
+            ${raw('Comparison and citations', {comparison:h.proposal.comparison,citationIds:h.proposal.citationIds})}
+          </details>`).join('')}</details>` : ''}
+      ${deciding ? `<div class="rr-review"><h3>Review proposal · Version ${history.length+1}</h3>${reviewer(plan.reviewer)}
+        <label>Reason or correction<textarea id="researchReason" rows="3" placeholder="Required for correction or rejection"></textarea></label>
+        <p>Correction sends the reason to the local planner. Acceptance saves one new draft without starting a job.</p>
+        <div class="rr-actions">${button('Accept','Accept as new draft',true)}${button('Correct','Request correction')}${button('Reject','Reject')}</div></div>` :
+        `<p>Reviewer · ${esc(plan.reviewer)}</p>`}
+      ${childId ? `<p>Child draft · ${esc(childId)}</p>${button('Child','Review child draft →')}` : ''}
+      ${status === 'accepted' ? '<p>Draft saved. No job started. For a separate run, preview this child from the note with its saved settings.</p>' : ''}
+      </article>`;
+  }
+
+  function reportCard(report) {
+    const {summary:s, commentary:c, commentaryError} = report;
+    const {coverage:v, findings:f} = s;
+    const differences = f.differences || [];
+    const maximum = Math.max(...differences.map(Math.abs)) || 1;
+    return `<article class="box">
+      <div class="rr-row"><h2>Measured results</h2><span class="tag">${f.inconclusive ? 'Inconclusive' : 'Descriptive'}</span></div>
+      <p>${esc(heading(s.metric))} · ${esc(s.unit)}</p><p>${esc(s.definition)}</p>
+      <p>Reference · ${esc(s.reference)}</p>
+      <div class="rr-stats">${chip('Expected',v.expected)}${chip('Verified',v.verified)}${chip('Matched',v.matched)}
+        ${chip('Coverage',v.complete ? 'Complete' : 'Incomplete')}</div>
+      ${(v.variants || []).map(row => `<p>Variant ${esc(row.variant)} · ${esc(row.verified)} verified${row.served != null ?
+        ' · '+esc(row.served)+' served · '+esc(row.superseded)+' superseded · '+esc(row.unserved)+' unserved' : ''}</p>`).join('')}
+      <p><strong>${esc(f.description)}</strong></p>
+      ${v.complete && differences.length ? `<h3>Alternative minus baseline · ${esc(s.unit)}</h3>
+        <dl class="rr-facts">${differences.map((d,i)=>`<div><dt>Seed ${esc(f.learners[i])}</dt>
+          <dd class="rr-difference"><span aria-hidden="true"><i style="left:${50+Math.min(d,0)/maximum*50}%;width:${Math.abs(d)/maximum*50}%"></i></span>
+          ${esc(Planner.num(d))}</dd></div>`).join('')}
+        ${line('Mean difference',Planner.num(f.meanDifference))}</dl>` : ''}
+      ${s.limitations.map(text=>'<p>'+esc(text)+'</p>').join('')}
+      ${raw('Measurements and coverage', {findings:f, coverage:v})}
+      ${raw('Source files and hashes ('+s.citations.length+')', s.citations)}
+      ${raw('Job and attempts', {context:report.context, job:report.jobId, attempt:report.attemptId, attempts:report.attempts})}
+      </article>
+      <article class="box"><h2>Agent interpretation</h2>
+      ${c ? `<p>${esc(c.author)}</p><p>${esc(c.text)}</p>${raw('Cited evidence IDs',c.citationIds)}` :
+        '<p>Measurements are available without commentary.</p>'}
+      ${commentaryError ? `<p role="alert">${esc(commentaryError)}</p>
+        <p>Retry uses the saved measurements. Training will not restart.</p>
+        ${button('Commentary','Retry commentary')}` : ''}</article>`;
+  }
+
+  function follow(ctx, ui, item) {
+    const status = ui.q('#researchStatus');
+    async function poll() {
+      if (!ui.active()) return;
+      try {
+        const res = await fetch('/jobs/'+encodeURIComponent(item.jobId), {cache:'no-store'});
+        if (!res.ok) throw Error();
+        const job = await res.json();
+        if (!ui.active()) return;
+        if (job.id !== item.jobId) throw Error();
+        status.textContent = [job.state, 'Attempt '+job.attempt, 'Variant '+job.variant+' / '+job.total,
+          job.stage, job.progress, job.message].filter(Boolean).join(' · ');
+        if (['queued','running','cancelling'].includes(job.state)) {
+          setTimeout(poll, 2400);
+        } else if (!item.report || (job.attemptId && job.attemptId !== item.report.attemptId)) {
+          const current = await ctx.post('detail',{id:item.id});
+          if (!ui.active()) return;
+          if (current.report && current.report.attemptId !== item.report?.attemptId) {
+            detail(ctx,current);
+          } else if (!current.report) {
+            status.textContent += ' · '+(job.results?.length ?? 0)+' completed variants. No report available. Check Local jobs.';
+          }
+        }
+      } catch {
+        if (ui.active()) status.textContent = 'Job status unavailable. Check Local jobs before taking further action.';
+      }
+    }
+    poll();
+  }
+
+  function detail(ctx, item) {
+    const {plan, id, jobId, report} = item;
+    // A correction replaces the proposal under the same investigation ID.
+    const revision = item.history.length;
+    const ui = view(ctx, `<article class="box">
+      <div class="rr-row"><h2>${esc(plan.question)}</h2>
+        <div class="rr-actions">${button('Note','Open note')}</div></div>
+      ${item.error ? '<p role="alert">'+esc(item.error)+'</p>' : ''}
+      ${jobId ? `<div class="rr-row"><div><h3>Local job · ${esc(jobId)}</h3>
+        <p role="status" id="researchStatus">Reading local job…</p></div>
+        ${button('Jobs','Local jobs →',true)}</div><p>Use Local jobs for progress, logs, cancellation and explicit recovery.</p>` : ''}
+      </article>
+      ${report ? '<div class="rr-grid">'+reportCard(report)+'</div>' : ''}
+      <div class="rr-grid">${proposalCard(item)}<div class="rr-stack">${scope(plan)}${disclosure(plan.request)}</div></div>`);
+    const {q,bind} = ui;
+    bind('Note', () => ctx.openNote(plan.noteId));
+    bind('Jobs', () => Workbench.jobs(jobId));
+    bind('Child', () => Workbench.reviewDraft(item.childId,ctx.message));
+    bind('Commentary', () => ui.submit('commentary', {id}));
+    for (const decision of ['accept','reject','correct']) {
+      bind(decision[0].toUpperCase()+decision.slice(1), () => {
+        const reviewer = q('#researchReviewer').value.trim();
+        const reason = q('#researchReason').value.trim();
+        if (!reviewer) return ctx.message('Enter the reviewer name.');
+        if (!reason && decision !== 'accept') return ctx.message('Enter a reason for this decision.');
+        ui.submit('decide', {id,decision,revision,reviewer,reason});
+      });
+    }
+    linkEvidence(ctx,ui,plan.noteId);
+    if (jobId) follow(ctx,ui,item);
+  }
+
+  return {preview, detail};
+})();

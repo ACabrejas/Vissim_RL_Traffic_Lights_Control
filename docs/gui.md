@@ -67,6 +67,10 @@ Even on identical routes, Fixed and Queue can produce different results for each
 
 To investigate a point on a training curve, focus the chart, use the arrow keys to select an episode and press Enter. Choose **Decisions** beside the learner of interest. This link requires a recording of that episode. **Return to chart** restores the selection. These recordings show training traffic. A held-out score alone cannot tell you which signal changes produced it.
 
+### Follow up a recorded decision
+
+If you spot a request that waited through several signal changes, keep both ends of the wait in **Notebook**. The [investigation lesson](research.md) shows how to cite the intervals, save a hypothesis and compare two decision intervals with the same traffic. **Propose only** lets you review the changes without starting a worker. **Run and report** authorises one local study and returns a report to the note. You can keep using the ordinary **Run locally** workflow independently.
+
 ## 5. Transfer settings or prepare an offline deployment
 
 **Export definition** saves a portable planning file. On another installation with the same package version choose **Check definition file** in Review, inspect any differences and choose **Open as new draft**. The new draft starts with one local worker. Changing the worker count preserves the definition ID. Reordering the seeds changes the ID because the order can affect training. The resolved plan documents the workload. Keep the explicit seed lists when reproducing a study. A count-based sweep generates new seeds. To share measured evidence, separately copy the completed run directory.

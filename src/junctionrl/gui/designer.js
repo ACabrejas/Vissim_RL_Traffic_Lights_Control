@@ -331,6 +331,13 @@ window.Designer=(()=>{
         ${origin?`<div class="foot"><b>Proposal · ${esc(origin.author)}</b><p class="sub">${esc(origin.reason)}</p><small>${origin.modified?'Edited since acceptance':'Accepted into draft'}</small></div>`:''}
         <div class="d-buttons">${review?`${window.Jobs?'<button class="primary" id="runLocal" disabled>Run locally…</button>':''}${window.Deploy?'<button id="deployPlan" disabled>Export deployment plan</button>':''}<button id="resolved" ${disabled}>Export resolved plan</button><button id="summary" ${disabled}>Download review</button><button id="backDesigner">Edit draft</button>`:
         '<button class="primary" id="reviewDraft">Review & jobs →</button>'}</div>`;
+      if (window.Research && /^[a-f0-9]{64}$/.test(origin?.investigationId)) {
+        const link=document.createElement('button');
+        link.id='draftInvestigation';
+        link.textContent='View investigation';
+        link.onclick=()=>Workbench.notebook('detail/'+origin.investigationId);
+        aside.querySelector('.d-buttons').append(link);
+      }
       aside.querySelectorAll('[data-fix]').forEach(el=>el.onclick=()=>route(el.dataset.fix));
       if(review){
         if(window.Portable)bindPortable(d,result,n);
@@ -448,6 +455,12 @@ window.Designer=(()=>{
       <div class="d-actions d-pad"><button id="sample">Try sample</button><button id="loadProposal">Import proposal</button><button id="template">Download template</button></div>
       <details class="d-pad"><summary>Proposal format · revision ${d.revision}</summary><pre>${esc(JSON.stringify(sample,null,2))}</pre></details>
       <div id="proposalPreview" aria-live="polite"></div></div>`;
+    if(window.Research){
+      panel.insertAdjacentHTML('afterbegin',`<div class="box d-block"><div class="head"><h2>Local agent proposals</h2>
+        <button id="openNotebook">Open Notebook →</button></div>
+        <p class="sub">Save your study before choosing it in Notebook. Open a note to plan a comparison or review an existing investigation.</p></div>`);
+      $('#openNotebook').onclick=()=>Workbench.notebook();
+    }
     $('#template').onclick=()=>download('proposal',sample);
     $('#sample').onclick=()=>preview(sample);
     $('#loadProposal').onclick=()=>pickFile(preview);

@@ -1,5 +1,5 @@
 /* Training decisions are collected throughout learning, independently of evaluation. */
-function renderInspector(container, run) {
+function renderInspector(container, run, runIndex) {
   const rows = run.decisions || [];
   if (!rows.length) {
     container.innerHTML = '<section class="ji-box">Recorded experience unavailable. Check the learner’s experience folder and manifest.</section>';
@@ -140,7 +140,9 @@ function renderInspector(container, run) {
         <div class="ji-head">
           <div class="ji-row"><select aria-label="Training episode" data-ji="episode" ${workbench&&run.recording?.paged?'hidden':''}>${episodes.map(n=>`<option value="${fmt(n)}" ${n===episode?'selected':''}>Episode ${fmt(n)}</option>`).join('')}</select>
           <span>Training · Traffic seed ${fmt(d.traffic_seed)}</span>${help('Each tile is one recorded training decision. Its colour strip shows the signals that ran, in time order. These decisions may precede the saved checkpoint.')}</div>
-          <div class="ji-row"><button id="copyDecision">Copy decision</button><button data-ji="prev" aria-label="Previous decision" ${index===0?'disabled':''}>←</button>
+          <div class="ji-row"><button id="copyDecision">Copy decision</button>
+          ${workbench&&window.Research?'<button class="primary" id="citeInterval">Cite interval</button>':''}</div>
+          <div class="ji-row"><button data-ji="prev" aria-label="Previous decision" ${index===0?'disabled':''}>←</button>
           <strong>Decision ${fmt(d.step)} / ${fmt(steps.length)}</strong>
           <button data-ji="next" aria-label="Next decision" ${index===steps.length-1?'disabled':''}>→</button></div>
         </div>
@@ -188,6 +190,11 @@ function renderInspector(container, run) {
         </details>
       </section></div>`;
     const target = name => container.querySelector('[data-ji="'+name+'"]');
+    const cite = container.querySelector('#citeInterval');
+    if(cite)cite.onclick=()=>{
+      player.pause();
+      Research.cite({index:runIndex,episode,step:d.step,interval});
+    };
     const copy = container.querySelector('#copyDecision');
     copy.onclick = async () => {
       const context = {
@@ -215,6 +222,7 @@ function renderInspector(container, run) {
     if(restore) target(restore)?.focus({preventScroll:true});
     const strip = container.querySelector('.ji-steps'), active = target('d'+index);
     strip.scrollLeft = active.offsetLeft - strip.clientWidth/2 + active.clientWidth/2;
+    if(workbench)window.Research?.mount?.(container);
   }
   if(workbench){
     const panel=document.createElement('section');
@@ -481,5 +489,5 @@ function recordedPlayer(panel,phases,fmt,show){
     }
     transform();
   }
-  return {load,seek,zoomControls,bindMaps};
+  return {load,seek,pause,zoomControls,bindMaps};
 }
