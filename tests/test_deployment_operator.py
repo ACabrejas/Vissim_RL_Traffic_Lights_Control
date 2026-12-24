@@ -316,23 +316,95 @@ def test_cancel_reconnect_and_retry(pair):
     assert [r["state"] for r in operator.history()] == ["CANCELLED", "RUNNING"]
 
 
-def test_stalled_upload_cannot_submit_after_replacement(pair):
+def test_active_upload_blocks_replacement(pair):
     operator, cloud = pair
     request = operator.prepare(SWEEP, **TARGET)
     other = BatchOperator(operator.journal, run=cloud)
 
     def paused(*args, **kwargs):
         response = cloud(*args, **kwargs)
-        with pytest.raises(ValueError):
-            other.submit(request["review_sha256"])
-        other.retry(request["review"]["attempt"])
+        if cloud.calls[-1] == "stage":
+            assert other.current()["state"] == "STAGING"
+            with pytest.raises(ValueError, match="busy"):
+                other.submit(request["review_sha256"])
+            with pytest.raises(ValueError, match="busy"):
+                other.retry(request["review"]["attempt"])
         return response
 
     operator.run = paused
-    with pytest.raises(ValueError, match="Stale"):
+    assert operator.submit(request["review_sha256"])["state"] == "RUNNING"
+    assert cloud.calls == ["stage", "submit", "describe"]
+    assert len(other.history()) == 1
+
+
+def test_interrupted_upload_releases_journal_for_retry(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+
+    def interrupted(*args, **kwargs):
+        cloud(*args, **kwargs)
+        raise KeyboardInterrupt
+
+    operator.run = interrupted
+    with pytest.raises(KeyboardInterrupt):
         operator.submit(request["review_sha256"])
+    other = BatchOperator(operator.journal, run=cloud)
+    assert other.current()["state"] == "STAGING"
+    successor = other.retry(request["review"]["attempt"])
+    assert successor["state"] == "PREPARED"
+    assert successor["review"]["predecessor"] == request["review"]["attempt"]
+    assert successor["review_sha256"] != request["review_sha256"]
     assert cloud.calls == ["stage"]
-    assert other.current()["state"] == "PREPARED"
+
+
+def test_refresh_and_cancel_exclude_each_other_through_followup_poll(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    attempt = request["review"]["attempt"]
+    operator.submit(request["review_sha256"])
+    other = BatchOperator(operator.journal, run=cloud)
+    observed = []
+
+    def paused(*args, **kwargs):
+        response = cloud(*args, **kwargs)
+        observed.append(other.current()["state"])
+        with pytest.raises(ValueError, match="busy"):
+            other.refresh()
+        with pytest.raises(ValueError, match="busy"):
+            other.cancel(attempt)
+        return response
+
+    operator.run = paused
+    assert operator.refresh()["state"] == "RUNNING"
+    assert operator.cancel(attempt)["state"] == "CANCELLATION_IN_PROGRESS"
+    assert observed == ["RUNNING", "CANCEL_UNCERTAIN", "CANCEL_REQUESTED"]
+    assert cloud.calls == ["stage", "submit", "describe", "describe", "cancel", "describe"]
+    cloud.state = "CANCELLED"
+    assert other.refresh()["state"] == "CANCELLED"
+
+
+def test_rename_failure_leaves_receipt_unchanged_and_allows_retrieval(pair, tmp_path, monkeypatch):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    attempt = request["review"]["attempt"]
+    cloud.state = "SUCCEEDED"
+    before = operator.submit(request["review_sha256"])
+    destination = tmp_path / "failed"
+
+    def fail_rename(path, target):
+        assert target == destination / ARCHIVE
+        raise PermissionError("rename denied")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "rename", fail_rename)
+        with pytest.raises(PermissionError, match="rename denied"):
+            operator.retrieve(attempt, ARCHIVE, destination)
+    assert not list(destination.iterdir())
+    other = BatchOperator(operator.journal, run=cloud)
+    assert other.current() == before
+    result = other.retrieve(attempt, ARCHIVE, tmp_path / "fresh")
+    assert other.current()["archive_sha256"] == sha256(result.read_bytes()).hexdigest()
+    assert cloud.calls.count("download") == 2
 
 
 def test_retrieval_rejects_wrong_incomplete_or_unsafe_results(pair, tmp_path):

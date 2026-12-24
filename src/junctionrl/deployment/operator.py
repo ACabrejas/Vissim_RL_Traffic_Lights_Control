@@ -2,6 +2,7 @@
 
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from functools import wraps
 import gzip
 from hashlib import sha256
 import json
@@ -197,6 +198,28 @@ def _check_archive(path, inputs, attempt):
     return digest.hexdigest()
 
 
+def _exclusive(action):
+    """Keep the journal readable while one operator owns the entire CLI action."""
+    @wraps(action)
+    def guarded(self, *args, **kwargs):
+        journal = self.journal.resolve()
+        # Closing releases the OS lock, even on process exit. Keep the file
+        # in place so concurrent openers always lock the same object.
+        with journal.with_name(journal.name + ".lock").open("a+b") as lock:
+            lock.seek(0)
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as exc:
+                raise ValueError("Batch journal busy. Reopen the current attempt.") from exc
+            return action(self, *args, **kwargs)
+    return guarded
+
+
 class BatchOperator:
     """One local SQLite journal per logical job. Each retry needs a new review.
 
@@ -274,12 +297,9 @@ class BatchOperator:
         db.execute("INSERT INTO attempts VALUES (?, ?)", (attempt, json.dumps(receipt)))
         return receipt
 
+    @_exclusive
     def retry(self, attempt):
-        """Retry a failed, cancelled or interrupted pre-submission upload.
-
-        Creating a successor supersedes the old uploader. Its transition
-        from STAGING to SUBMISSION_UNKNOWN then fails the atomic state check.
-        """
+        """Prepare a successor after failure, cancellation or interrupted staging."""
         with self._db() as db:
             last = self._read(db)
             if (not last or last["review"]["attempt"] != attempt
@@ -307,6 +327,7 @@ class BatchOperator:
         return self._call(review, "batch", "jobs", action, review["attempt"],
                           "--location=" + review["region"], "--format=json", *args)
 
+    @_exclusive
     def submit(self, approved_sha256):
         """Stage once. Any ambiguous submission must be reconciled by polling."""
         receipt = self.current()
@@ -333,10 +354,14 @@ class BatchOperator:
                 raise
             self._update(receipt, state="SUBMISSION_UNKNOWN")
             self._job(review, "submit", "--config=" + str(job))
-        return self.refresh()
+        return self._refresh()
 
+    @_exclusive
     def refresh(self):
         """Poll the recorded namespace. On a transport error the previous receipt survives."""
+        return self._refresh()
+
+    def _refresh(self):
         receipt = self.current()
         if not receipt or receipt["state"] in {"PREPARED", "STAGING"} | _TERMINAL:
             return receipt
@@ -353,6 +378,7 @@ class BatchOperator:
             return receipt
         return self._update(receipt, state=state)
 
+    @_exclusive
     def cancel(self, attempt):
         receipt = self.current()
         if not receipt or receipt["review"]["attempt"] != attempt or receipt["state"] not in _ACTIVE:
@@ -366,8 +392,9 @@ class BatchOperator:
             self._update(receipt, state="CANCEL_FAILED", cancel_outcome="command failed")
             raise
         self._update(receipt, state="CANCEL_REQUESTED", cancel_outcome="accepted")
-        return self.refresh()
+        return self._refresh()
 
+    @_exclusive
     def retrieve(self, attempt, archive, destination):
         """Fetch a successful run's archive into a fresh directory. Record its SHA-256."""
         _validate(archive, r"artifacts-[0-9a-f]{32}\.tar\.gz", "archive name")
@@ -383,6 +410,6 @@ class BatchOperator:
             digest = _check_archive(path, review["files"], attempt)
             if receipt.get("archive_sha256", digest) != digest:
                 raise ValueError("Result archive differs from the previous retrieval")
-            self._update(receipt, archive_sha256=digest, archive=archive)
             path.rename(root / archive)
+            self._update(receipt, archive_sha256=digest, archive=archive)
         return root / archive
