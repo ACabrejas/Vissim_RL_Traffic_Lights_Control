@@ -17,7 +17,7 @@ from .features import model_parameters
 from .recording import TrainingDataset, TrainingRecorder
 from .storage import (
     SCHEMA_VERSION, latest_checkpoint, load_replay, lock_run, manifest, policy_directory, read_json,
-    runtime, save_checkpoint, source_revision, write_json,
+    retained_checkpoints, runtime, save_checkpoint, source_revision, validate_measurements, write_json,
 )
 from .traffic import baseline_metrics, decision_bound, learned_metrics, make_environment
 
@@ -249,8 +249,15 @@ def _measure(run, config, phase, run_runtime):
     checkpoints = _finished_checkpoints(run, config)
     checkpoint_names = {seed: checkpoint.name for seed, checkpoint in checkpoints.items()}
     output = run / f"{phase}.json"
-    if phase == "validation" and output.exists() and read_json(output)["checkpoints"] == checkpoint_names:
-        return
+    if phase == "validation" and output.exists():
+        try:
+            cached = read_json(output)
+            if cached["checkpoints"] == checkpoint_names:
+                validate_measurements(config, phase, cached)
+                return
+        except (ValueError, KeyError, TypeError, AttributeError):
+            # A partial validation file is recoverable from the committed models.
+            pass
     algorithm = ALGORITHMS[config["algorithm"]["name"]]
     models = {seed: algorithm.load(path / "model.zip", device=_device(config)) for seed, path in checkpoints.items()}
     environment = config["environment"]
@@ -260,13 +267,13 @@ def _measure(run, config, phase, run_runtime):
         baselines = {}
         if phase == "evaluation":
             baselines = {name: baseline_metrics(environment, traffic_seed, name) for name in ("fixed", "queue")}
-        if len({metrics["scheduled"] for metrics in (*policies.values(), *baselines.values())}) != 1:
-            raise RuntimeError(f"Policies used different scheduled demand for traffic seed {traffic_seed}")
         pairs.append({"traffic_seed": traffic_seed, "policies": policies, "baselines": baselines})
-    write_json(output, {
+    result = {
         "schema_version": SCHEMA_VERSION, "phase": phase, "checkpoints": checkpoint_names,
         "runtime": run_runtime, "pairs": pairs,
-    })
+    }
+    validate_measurements(config, phase, result)
+    write_json(output, result)
 
 
 def _continue(run, config):
@@ -328,17 +335,12 @@ def validate_checkpoints(run):
         seeds = config["validation"]["traffic_seeds"]
         rows = []
         for seed, final in latest.items():
-            history = read_json(final / "state.json")["episodes"]
-            for path in sorted(final.parent.glob("episode-*")):
-                state = read_json(path / "state.json")
-                count = state["completed_episodes"]
-                if state["episodes"] != history[:count] or (count == len(history) and path != final):
-                    continue
+            for path, count, decisions in retained_checkpoints(final):
                 model = algorithm.load(path / "model.zip", device=_device(config))
                 for traffic in seeds:
                     metrics = learned_metrics(config["environment"], traffic, model)
                     rows.append(dict(policy_seed=int(seed), checkpoint=path.name,
-                                     completed_episodes=count, decisions=state["decisions"],
+                                     completed_episodes=count, decisions=decisions,
                                      traffic_seed=traffic, metrics=metrics))
         output = run / "checkpoint-validation.json"
         write_json(output, dict(phase="validation", checkpoints={k: v.name for k, v in latest.items()},

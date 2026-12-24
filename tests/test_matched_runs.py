@@ -1,14 +1,16 @@
 """Local runs keep explicit seeds through training and held-out evaluation."""
 
 import json
+from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
 
 import pytest
 
 from junctionrl.cli import main
-from junctionrl.experiments.config import load_config
+from junctionrl.experiments.config import demand_profile, load_config
 from junctionrl.experiments.storage import latest_checkpoint, read_json
+from junctionrl.junctions import write_routes
 
 
 CONFIGS = Path(__file__).resolve().parents[1] / "examples" / "configs"
@@ -53,13 +55,24 @@ def test_matched_local_run(seconds, tmp_path, monkeypatch):
     assert config["training"]["traffic_seeds"] == traffic
     assert config["validation"]["traffic_seeds"] == [23]
     assert config["evaluation"]["traffic_seeds"] == [24, 25]
+    # Compare both intervals to the same reference plan, including exact turns
+    # and departure times. Equal vehicle counts would not establish this.
+    routes = tmp_path / "expected.rou.xml"
+    expected = {}
+    for draw in [*traffic, 23, 24, 25]:
+        write_routes(routes, "protected_cross", demand_profile("arterial"), draw, 108)
+        expected[draw] = sha256(routes.read_bytes()).hexdigest()
     for seed in seeds:
         _, state = latest_checkpoint(run / "policies" / str(seed))
         assert [episode["traffic_seed"] for episode in state["episodes"]] == traffic
+        assert [episode["traffic_metrics"]["routes_sha256"] for episode in state["episodes"]] == [
+            expected[draw] for draw in traffic
+        ]
         assert state["decisions"] == 6 * (108 // seconds)
 
     main(["validate-checkpoints", *args])
     rows = read_json(run / "checkpoint-validation.json")["pairs"]
+    assert all(row["metrics"]["routes_sha256"] == expected[23] for row in rows)
     assert sorted((r["policy_seed"], r["completed_episodes"], r["traffic_seed"]) for r in rows) == [
         (seed, episode, 23) for seed in seeds for episode in (2, 4, 6)
     ]
@@ -70,5 +83,8 @@ def test_matched_local_run(seconds, tmp_path, monkeypatch):
     for pair in pairs:
         assert set(pair["policies"]) == {"11", "12", "13"}
         assert set(pair["baselines"]) == {"fixed", "queue"}
+        for metrics in [*pair["policies"].values(), *pair["baselines"].values()]:
+            assert metrics["routes_sha256"] == expected[pair["traffic_seed"]]
     main(["report", *args])
+    assert read_json(run / "report.json")["routes_verified"] is True
     assert (run / "summary.md").is_file()

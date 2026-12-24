@@ -9,14 +9,14 @@ import pytest
 from junctionrl.deployment.batch import batch_files
 
 
-def _task_spec(filename="sweep.json"):
-    job = json.loads(batch_files(2, filename)["job.json"])
+def _task_spec(filename="sweep.json", script=""):
+    job = json.loads(batch_files(2, filename, script)["job.json"])
     return job["taskGroups"][0]["taskSpec"]
 
 
 @pytest.mark.parametrize("workers, machine_cpus", [(1, 2), (2, 2), (3, 4), (4, 4), (5, 8), (8, 8)])
 def test_batch_sizes_one_standard_vm(workers, machine_cpus):
-    files = batch_files(workers, "sweep.json")
+    files = batch_files(workers, "sweep.json", "exit 0")
     assert set(files) == {"job.json"}
     assert files["job.json"].endswith("\n")
     job = json.loads(files["job.json"])
@@ -49,12 +49,12 @@ def test_batch_sizes_one_standard_vm(workers, machine_cpus):
 @pytest.mark.parametrize("workers", [True, 0, 9, 2.0, "2"])
 def test_batch_rejects_invalid_worker_counts(workers):
     with pytest.raises(ValueError, match="workers"):
-        batch_files(workers, "sweep.json")
+        batch_files(workers, "sweep.json", "exit 0")
 
 
 def test_batch_rejects_input_paths():
     with pytest.raises(ValueError, match="input"):
-        batch_files(1, "staged/config.yaml")
+        batch_files(1, "staged/config.yaml", "exit 0")
 
 
 @pytest.fixture
@@ -68,8 +68,10 @@ def local_batch(tmp_path):
     scratch = tmp_path / "scratch"
     scratch.mkdir()
 
-    def run(filename="sweep.json", run_id="local-run"):
-        spec = _task_spec(filename)
+    def run(filename="sweep.json", run_id="local-run", reviewed=None):
+        if reviewed is None and (source / "run.sh").exists():
+            reviewed = (source / "run.sh").read_bytes().decode()
+        spec = _task_spec(filename, reviewed or "")
         (volume,) = spec["volumes"]
         flags, command = spec["runnables"][0]["container"]["commands"]
         return subprocess.run(
@@ -120,7 +122,19 @@ exit {status}
         "results/example.txt": b"result",
         "run.log": b"example-stdout\nexample-stderr\n",
         "exit-code.txt": f"{status}\n".encode("ascii"),
+        "attempt-id.txt": b"local-run\n",
     }
+
+
+def test_batch_rejects_changed_runner_before_execution(local_batch):
+    source, run = local_batch
+    (source / "plan.json").write_bytes(b"{}")
+    (source / "sweep.json").write_bytes(b"{}")
+    (source / "run.sh").write_bytes(b"echo unexpected-execution")
+    result = run(reviewed="exit 0")
+    assert result.returncode != 0
+    assert "checksum mismatch" in result.stdout
+    assert "unexpected-execution" not in result.stdout
 
 
 def test_batch_archives_staging_failure(local_batch):

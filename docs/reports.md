@@ -9,19 +9,37 @@ junctionrl evaluate --run runs/lesson
 junctionrl report --run runs/lesson
 ```
 
-If any learner checkpoint changes after evaluation, both `junctionrl report` and the multi-run dashboard builder refuse to proceed with a `ValueError` asking you to evaluate again. That guard ensures that `report.html`, `report.json` and `report.csv` always describe the exact model weights referenced by `latest.json`.
+If any learner checkpoint changes after evaluation, both `junctionrl report` and the multi-run dashboard builder refuse to proceed with a `ValueError` asking you to evaluate again. The guard compares checkpoint identifiers. It cannot detect changes made directly to the model weights under the same identifier.
+
+## Check a copy on another computer
+
+If a colleague sends you a report, keep its files together. A chart alone cannot tell you whether the evaluation table was replaced after the chart was drawn. From version 0.2.1, the report command writes `report-checksums.json` alongside the report. It records a SHA-256 digest for each generated chart, the HTML, CSV, JSON and Markdown summaries, the run manifest, the held-out evaluation and any validation tables present at report time.
+
+Copy those files into a new directory, for example `review/lesson`. The following check works with the base package, without SUMO or the trained models.
+
+```sh
+junctionrl verify-report --run review/lesson
+```
+
+A successful check prints the verified filenames and exits with code 0. A missing file or changed measurement gives an error with exit code 2. If a file differs, recover the original copy before drawing conclusions. Running `report` again creates a new set of checksums and loses that comparison. For older reports without checksums, keep the original copy and ask the author for the source run.
+
+The check covers the listed files. It cannot authenticate the sender, verify model weights or validate a recorded transition dataset. Use [the dataset checks](collection.md) for recordings. Treat the original path in `report.json` as a record of where the evaluation ran. The checksum check resolves filenames in the directory you specify.
+
+When the Workbench finishes a local variant, it also saves `job-receipt.json`. Keep it with the report to trace that variant to its study, job, attempt and reviewed YAML. The attempt identifies the worker that finished the variant. A retry of a later variant leaves the earlier receipt in place.
 
 ## Separate training, validation and evaluation splits
 
 Before reading a graph, confirm which traffic seeds produced it. `JunctionRL` separates traffic into three distinct roles inside the run configuration.
 
 1. **Training traffic seeds** cycle in order across episodes inside `SeededEpisodes` while the neural network updates. A learner's return on episode 10 reflects both the changing weights and the specific arrival schedule drawn for that episode.
-2. **Validation traffic seeds** test saved checkpoints on fixed traffic draws without updating the weights. Run `junctionrl validate-checkpoints --run runs/lesson` after training to score every retained `episode-*` checkpoint belonging to the final checkpoint's history prefix. For example, three retained checkpoints for each of four learners across five validation seeds require `3 × 4 × 5 = 60` extra simulations. Orphaned checkpoints from abandoned branches or duplicate copies of the final episode count are skipped automatically.
+2. **Validation traffic seeds** test saved checkpoints on fixed traffic draws without updating the weights. Run `junctionrl validate-checkpoints --run runs/lesson` after training to score each retained checkpoint in the learner's committed history. For example, three retained checkpoints for each of four learners across five validation seeds require `3 × 4 × 5 = 60` extra simulations. An interruption can leave a saved model on disk before the learner publishes its name in `latest.json`. These extra copies are ignored. Older runs lack the history list, so JunctionRL compares their episode records. If two intermediate copies match the same history, validation stops. Use a verified backup to identify the committed copy before continuing.
 3. **Evaluation traffic seeds** stay untouched until final scoring via `junctionrl evaluate`. Neither training nor checkpoint selection should inspect these draws.
 
 Selecting a checkpoint because it scored lowest on the validation seeds consumes the independence of those validation draws. Report the final pre-committed checkpoint on the evaluation split, or reserve a separate test split whenever you perform checkpoint selection. The dashboard validator enforces basic isolation inside every run by checking that evaluation traffic seeds are unique, disjoint from training traffic seeds and matched identically in `scheduled` vehicle counts against every reference controller.
 
 If you run `junctionrl validate-checkpoints` after a run finishes, rerun `junctionrl report --run runs/lesson` so `report.html` picks up the validation panel. Whenever checkpoints are updated, `dashboard.py` checks that `checkpoint-validation.json` reports `phase` equal to `validation` and matches the exact checkpoint names recorded in `evaluation.json`, raising a `ValueError` if the validation file is stale.
+
+Read `routes_verified` in `report.json` to check whether the route files matched across controllers for each held-out seed. Older runs may only contain scheduled counts. The summary flags these comparisons as unverified. When comparing different runs, check the per-seed `routes_sha256` values across runs as well. A changed XML representation can produce a different digest even if the journeys are equivalent.
 
 ## Find the files inside a run directory
 

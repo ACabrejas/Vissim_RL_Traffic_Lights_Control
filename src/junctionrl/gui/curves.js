@@ -39,6 +39,15 @@
       warnings.push('Validation traffic seeds differ. Points use each run’s own draws.');
     if(phase==='training'&&different(runs.map(r=>r.config?.training?.traffic_seeds)))
       warnings.push('Training draws differ. Matching episode numbers do not imply matched traffic.');
+    const routes=new Map();
+    for(const run of runs)for(const row of run[phase]||[]){
+      if(!row.routes_sha256)continue;
+      if(routes.has(row.traffic_seed)&&routes.get(row.traffic_seed)!==row.routes_sha256){
+        warnings.push('The scheduled routes differ on traffic seed '+row.traffic_seed+'. Inspect the curves separately.');
+        return {warnings,returnAllowed:false};
+      }
+      routes.set(row.traffic_seed,row.routes_sha256);
+    }
     if(phase==='training'&&rewardMismatch)warnings.push('Return is unavailable because reward definitions differ or are unknown.');
     return {warnings,returnAllowed:phase==='training'&&!rewardMismatch&&!durationMismatch&&!intervalMismatch};
   }
@@ -155,7 +164,8 @@
       if(counts.get(r.episode)!==1||!Number.isSafeInteger(r.traffic_seed)||!Number.isSafeInteger(r.episode)||
         ![r.return,r.vehicle_time_loss_s,r.scheduled,r.episode_decisions].every(finite))continue;
       const old=last.get(r.traffic_seed);
-      if(old&&old.episode<r.episode&&old.scheduled===r.scheduled&&old.episode_decisions===r.episode_decisions&&
+        if(old&&old.episode<r.episode&&old.scheduled===r.scheduled&&old.episode_decisions===r.episode_decisions&&
+            old.routes_sha256===r.routes_sha256&&
           r.return>old.return&&r.vehicle_time_loss_s>old.vehicle_time_loss_s)
         notes.set(r.episode,'Episode '+r.episode+' vs '+old.episode+' on traffic '+r.traffic_seed+
           ' · Return improved ('+number(old.return)+' → '+number(r.return)+') while time loss rose ('+

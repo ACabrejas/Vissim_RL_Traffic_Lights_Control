@@ -201,6 +201,9 @@ def verify_explicit_run(image, host):
 
     report = invoke(mount, "report", "--run", run_path)
     assert report == read(run / "report.json")
+    assert report["routes_verified"] is True
+    checked = invoke("/verify", "verify-report", "--run", f"/verify/{run.name}")
+    assert {"evaluation.json", "report.html", "manifest.json"} <= set(checked["verified"])
     assert report["policies"][0]["checkpoint"] == checkpoint[str(policy_seed)]
     assert (run / "report.html").stat().st_size > 0
     assert len(list((policy / "experience").glob("*.episode"))) == 4

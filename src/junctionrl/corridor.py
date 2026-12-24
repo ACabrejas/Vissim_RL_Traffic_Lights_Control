@@ -12,7 +12,7 @@ from .corridor_network import SCENARIOS, SIGNALS, SPEED_M_S, build_network
 from .demand import APPROACHES, PROFILES, DemandProfile, iter_departures
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
 from .plans import TIMING
-from .fleet import assign_fleet
+from .fleet import finalize_routes
 from .sumo import MAX_SEED, _start_connection, _sumo_binary
 
 
@@ -133,9 +133,7 @@ class Corridor:
             self._scheduled = _write_routes(
                 routes, self._network.routes, self.demand, self.seed, self.duration, self.count,
             )
-            assign_fleet(routes, self.composition, self.seed)
-            if self._pedestrian_service:
-                self._pedestrian_service.write_routes(routes)
+            self._routes_sha256 = finalize_routes(routes, self.composition, self.seed, self._pedestrian_service)
             connection = self._connection = _start_connection([
                 _sumo_binary(), "--net-file", str(network), "--route-files", str(routes),
                 "--seed", str(self.seed), "--no-step-log", "true",
@@ -254,6 +252,7 @@ class Corridor:
         result = {
             "simulator_version": self.simulator_version,
             "scheduled": sum(self._scheduled.values()),
+            "routes_sha256": self._routes_sha256,
             "inserted": len(trips),
             "arrived": len(arrived),
             "scheduled_by_stream": dict(self._scheduled),

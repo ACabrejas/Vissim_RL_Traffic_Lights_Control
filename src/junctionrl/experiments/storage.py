@@ -107,6 +107,30 @@ def manifest(run):
     return document
 
 
+def validate_measurements(config, phase, result):
+    """Check coverage and matched demand. Older runs can only verify vehicle counts."""
+    learners = {str(seed) for seed in config["training"]["policy_seeds"]}
+    references = {"fixed", "queue"} if phase == "evaluation" else set()
+    pairs = result["pairs"]
+    if (result["phase"] != phase or set(result["checkpoints"]) != learners
+            or [row["traffic_seed"] for row in pairs] != config[phase]["traffic_seeds"]):
+        raise ValueError(f"Unexpected {phase} checkpoint or traffic seed coverage")
+    verified = True
+    for row in pairs:
+        if set(row["policies"]) != learners or set(row["baselines"]) != references:
+            raise ValueError(f"Incomplete {phase} policy or reference coverage")
+        metrics = [*row["policies"].values(), *row["baselines"].values()]
+        digests = {item.get("routes_sha256") for item in metrics}
+        if len({item["scheduled"] for item in metrics}) != 1 or len(digests) != 1:
+            raise ValueError(f"Different scheduled demand for traffic seed {row['traffic_seed']}")
+        digest = digests.pop()
+        if digest is None:
+            verified = False
+        elif not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("Invalid SUMO route digest")
+    return verified
+
+
 def policy_directory(run, seed):
     return run / "policies" / str(seed)
 
@@ -131,8 +155,50 @@ def load_replay(model, checkpoint):
         model.load_replay_buffer(handle)
 
 
+def retained_checkpoints(final):
+    """Follow committed checkpoint names. A crash can leave an unpublished directory."""
+    pointer = read_json(final.parent.parent / "latest.json")
+    names = pointer.get("history")
+    if names is not None and (
+        not isinstance(names, list) or not names or names[-1] != final.name
+        or not all(isinstance(n, str) for n in names) or len(set(names)) != len(names)
+    ):
+        raise ValueError("Inconsistent committed checkpoint list")
+    allowed = set(names) if names is not None else None
+    episodes = read_json(final / "state.json")["episodes"]
+    retained = {}
+    for path in final.parent.glob("episode-*"):
+        if allowed is not None and path.name not in allowed:
+            continue
+        if path.resolve().parent != final.parent.resolve():
+            raise ValueError("Checkpoint must resolve within the run")
+        state = read_json(path / "state.json")
+        count = state["completed_episodes"]
+        if not 0 < count <= len(episodes) or state["episodes"] != episodes[:count]:
+            if allowed is not None:
+                raise ValueError("Checkpoint history disagrees with the published learner")
+            continue
+        if count == len(episodes) and path != final:
+            continue
+        if count in retained:
+            raise ValueError(f"Ambiguous legacy checkpoint at episode {count}. Keep only the committed copy.")
+        retained[count] = path, count, state["decisions"]
+    if names is not None and [retained[n][0].name for n in sorted(retained)] != names:
+        raise ValueError("Missing or unordered committed checkpoint. Restore the original run.")
+    for count in sorted(retained):
+        yield retained[count]
+
+
 def save_checkpoint(directory, algorithm, model, state):
     checkpoints = directory / "checkpoints"
+    pointer = directory / "latest.json"
+    history = []
+    if pointer.exists():
+        history = read_json(pointer).get("history")
+        if history is None:
+            # Upgrade an older run once, while latest.json still points at its last commit.
+            previous, _ = latest_checkpoint(directory)
+            history = [path.name for path, _, _ in retained_checkpoints(previous)]
     checkpoints.mkdir(parents=True, exist_ok=True)
     name = f"episode-{state['completed_episodes']:06d}-{uuid4().hex[:10]}"
     with TemporaryDirectory(dir=checkpoints) as temporary:
@@ -146,7 +212,7 @@ def save_checkpoint(directory, algorithm, model, state):
         state = {**state, "checkpoint_payload_bytes": sum(p.stat().st_size for p in staged.iterdir() if p.is_file())}
         write_json(staged / "state.json", state)
         staged.rename(checkpoints / name)
-    write_json(directory / "latest.json", {"checkpoint": name})
+    write_json(pointer, {"checkpoint": name, "history": [*history, name]})
 
 
 def select_checkpoint(run, config, seed=None, checkpoint='latest'):

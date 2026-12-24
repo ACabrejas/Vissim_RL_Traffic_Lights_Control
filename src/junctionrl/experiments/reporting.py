@@ -3,7 +3,7 @@
 from statistics import mean
 
 from .storage import (
-    SCHEMA_VERSION, latest_checkpoint, lock_run, manifest, policy_directory, read_json, write_json,
+    SCHEMA_VERSION, latest_checkpoint, lock_run, manifest, policy_directory, read_json, validate_measurements, write_json,
 )
 
 
@@ -48,6 +48,7 @@ def report(run):
         if not source.is_file():
             raise ValueError("Run evaluate before generating a report")
         evaluation = read_json(source)
+        verified = validate_measurements(config, "evaluation", evaluation)
         pairs = evaluation["pairs"]
         summaries = []
         for policy_seed in config["training"]["policy_seeds"]:
@@ -72,6 +73,7 @@ def report(run):
             "requested_episodes": config["training"]["episodes"],
             "all_policies_at_least_1500_episodes": all(item["completed_episodes"] >= 1500 for item in summaries),
             "evaluation_traffic_seeds": config["evaluation"]["traffic_seeds"],
+            "routes_verified": verified,
             "policies": summaries,
             "raw_measurements": str(source),
         }
@@ -80,6 +82,8 @@ def report(run):
         build(policies, run / "report.html")
         output["figures"] = _summary(run, config, policies, output)
         write_json(run / "report.json", output)
+        from .receipts import record_report
+        record_report(run, output["figures"])
     return output
 
 
@@ -88,7 +92,9 @@ def _summary(run, config, policies, output):
     lines = [f"# {config['algorithm']['name']} on {config['environment']['scenario']}", "",
              "[Interactive report](report.html) · [Paired data](report.csv) · [Configuration](manifest.json)",
              "", f"{len(policies)} learner seeds and {len(output['evaluation_traffic_seeds'])} matched traffic draws per learner.",
-             "Each comparison uses the same scheduled demand. A negative time loss difference favours the learner.",
+             ("Each comparison uses identical SUMO route files." if output["routes_verified"]
+              else "Scheduled counts match. Route identity is unverified for this run."),
+             "A negative time loss difference favours the learner.",
              "Inspect unfinished trips and admission before comparing travel times.", ""]
     summaries = {s["policy_seed"]: s for s in output["policies"]}
     for p in policies:

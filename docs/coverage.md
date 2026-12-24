@@ -21,7 +21,7 @@ Module names below are relative to `junctionrl`. For example, `junction_env` cor
 | Operation and manual chapter | Modules | Acceptance check |
 | --- | --- | --- |
 | [Design a study and inspect results](gui.md) | `gui`, `gui.__main__`, `gui.app`, `gui.adapter`, `gui.draft_store`, `gui.execution`, `gui.runner`, `gui.deploy` | `test_gui_installed.py`, `test_gui_runner.py`, `test_gui_deploy.py` check the local server, job lifecycle and offline export |
-| [Prepare a scheduler job](deployment.md) | `deployment`, `deployment.__main__`, `deployment.batch`, `deployment.slurm`, `deployment.runner` | `test_deployment.py`, `test_deployment_batch.py`, `test_deployment_slurm.py` check the resolved plan and provider recipes |
+| [Prepare a scheduler job](deployment.md) | `deployment`, `deployment.__main__`, `deployment.batch`, `deployment.slurm`, `deployment.runner`, `deployment.operator` | `test_deployment.py`, `test_deployment_batch.py`, `test_deployment_slurm.py`, `test_deployment_operator.py` check the resolved plan and provider recipes |
 | [Time a request](timing.md) and [schedule stages](stages.md) | `control`, `plans`, `stages` | `test_control.py`, `test_plans.py`, `test_stages.py` cover holds, clearances and forced changes |
 | [Build traffic](experiments.md) and [serve pedestrians](pedestrians.md) | `demand`, `fleet`, `pedestrians`, `pedestrian_network` | `test_traffic_profiles.py`, `test_pedestrians.py` check schedules, vehicle classes and crossing service |
 | [Choose a simulator](interfaces.md) and [launch SUMO](first-run.md) | `simulators`, `simulators.sumo`, `sumo`, `sumo_tools` | `test_simulator_api.py`, `test_sumo.py` check capabilities and simulator control |
@@ -37,7 +37,7 @@ Module names below are relative to `junctionrl`. For example, `junction_env` cor
 | [Fit a policy or estimate its values](batch-learning.md) | `batch_learning` | `test_batch_learning.py` checks targets, validation isolation, reward units and reloads |
 | [Reconstruct a decision](reconstruction.md) | `reconstruction`, `counterfactual` | `test_reconstruction.py` checks replay and branching. Respect the qualified simulator, layout and version limits |
 | [Allocate local workers](sweeps.md) and [estimate resource use](performance.md) | `sweep`, `estimate` | `test_sweep.py`, `test_estimate.py` check task dependencies, seed allocation and disk arithmetic |
-| [Read diagnostics](diagnostics.md), [report](reports.md) and [watch](watch.md) | `experiments.diagnostics`, `experiments.reporting`, `experiments.dashboard`, `experiments.figures`, `watch` | `test_diagnostics.py`, `test_dashboard.py`, `test_watch.py` check probes, committed records, pairing and playback |
+| [Read diagnostics](diagnostics.md), [report](reports.md) and [watch](watch.md) | `experiments.diagnostics`, `experiments.reporting`, `experiments.receipts`, `experiments.dashboard`, `experiments.figures`, `watch` | `test_diagnostics.py`, `test_dashboard.py`, `test_watch.py`, `test_portability.py` check probes, committed records, pairing and playback |
 
 ## Public commands
 
@@ -57,6 +57,7 @@ Use `--help` on a command or subcommand for the installed arguments.
 | `check-config` | Read training YAML and print the normalized settings and package version |
 | `train`, `resume` | Start from YAML or continue a run directory from its committed checkpoints |
 | `validate-checkpoints` | Score saved policies on the reserved validation traffic |
+| `verify-report` | Check a copied report against its original checksums |
 | `evaluate`, `report` | Run the final paired evaluation, then build summaries and plots |
 | `collect`, `inspect` | Write episodes from JSON settings, then check dataset integrity |
 | `branch` | Reproduce a selected decision and write linked alternatives |

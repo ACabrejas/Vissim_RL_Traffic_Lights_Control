@@ -54,6 +54,8 @@ The [13 SUMO layouts](docs/layouts.md) include four simple crossings, the five j
 
 ## Run an experiment from the terminal
 
+Working from the development branch? Install the checkout with `python -m pip install ".[gui,experiment]"` and use its own examples. The release links below refer to the published package.
+
 Download the [v0.2.0 examples](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.2.0.zip) and open a terminal in the extracted directory. With the installation above, run the following commands in order. Use a fresh output directory.
 
 ```sh

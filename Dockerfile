@@ -28,9 +28,12 @@ RUN case "$JUNCTIONRL_EXTRA" in experiment|advanced) ;; *) echo 'JUNCTIONRL_EXTR
     && python -c "from junctionrl.reconstruction import replay_capabilities; assert not replay_capabilities()['available']" \
     && junctionrl --help \
     && junctionrl-deploy --help \
+    && python -I -c "from junctionrl.deployment.operator import BatchOperator" \
     && command -v tar && command -v gzip && command -v mktemp && command -v cp \
     && sumo --version \
     && netconvert --version
 
+ARG SOURCE_REVISION=unknown
+LABEL org.opencontainers.image.revision=$SOURCE_REVISION
 WORKDIR /work
 ENTRYPOINT ["python", "-m", "junctionrl.sweep"]

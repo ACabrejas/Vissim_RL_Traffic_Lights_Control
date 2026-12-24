@@ -1,0 +1,343 @@
+"""Offline Google CLI transport. No credentials, network or cloud SDK required."""
+
+from hashlib import sha256
+from io import BytesIO
+import json
+import os
+from pathlib import Path
+import subprocess
+import tarfile
+from types import SimpleNamespace
+
+import pytest
+
+from junctionrl.deployment.operator import BatchOperator
+
+
+TARGET = dict(project="test-project", region="us-central1", bucket="test-output",
+              image="us-central1-docker.pkg.dev/test-project/repo/demo@sha256:" + "a" * 64,
+              service_account="worker@test-project.iam.gserviceaccount.com")
+SWEEP = dict(root="local", seed=1234, tasks=[
+    dict(id="first", kind="collect", settings=dict(scenario="protected_cross", duration=12))
+])
+ARCHIVE = "artifacts-" + "1" * 32 + ".tar.gz"
+
+
+class FakeCloud:
+    """Simulate gcloud with the real command argument lists and local files."""
+
+    def __init__(self):
+        self.calls = []
+        self.state = "RUNNING"
+        self.fault = None
+
+    def __call__(self, args, **options):
+        assert args[0] == "gcloud" and args[-2:] == ["--project=test-project", "--quiet"]
+        assert options["check"] and options["timeout"] > 0
+        out = ""
+        if args[1:3] == ["storage", "cp"]:
+            if args[3] == "--if-generation-match=0":
+                action = "stage"
+                self.staged = {Path(f).name: Path(f).read_bytes() for f in args[4:-3]}
+                self.prefix = args[-3]
+            else:
+                action = "download"
+                assert args[3] == self.prefix + ARCHIVE
+                path = Path(args[4])
+                if self.fault == "download":
+                    path.write_bytes(b"partial")
+                else:
+                    with tarfile.open(path, "w:gz") as tar:
+                        attempt = self.prefix.rstrip("/").split("/")[-1]
+                        plan = json.loads(self.staged["plan.json"])["resolved"]
+                        members = {**self.staged, "exit-code.txt": b"0\n",
+                                   "attempt-id.txt": (attempt + "\n").encode()}
+                        if self.fault == "incomplete":
+                            members["results/.lock"] = b""
+                        elif "sweep.json" in self.staged:
+                            members["results/sweep.json"] = json.dumps(plan).encode()
+                            members["results/summary.json"] = json.dumps({
+                                "tasks": [{"id": "first", "status": "complete"}],
+                                "counts": {"complete": 1, "failed": 0, "blocked": 0},
+                            }).encode()
+                        else:
+                            files = ["manifest.json", "evaluation.json", "report.json", "report.html",
+                                     "report.csv", "summary.md"]
+                            members.update({"results/" + name: b"{}" for name in files})
+                            learners = [str(seed) for seed in plan["training"]["policy_seeds"]]
+                            metrics = {"scheduled": 3, "routes_sha256": "a" * 64}
+                            evaluation = {
+                                "phase": "evaluation",
+                                "checkpoints": dict.fromkeys(learners, "episode-000006-test"),
+                                "pairs": [
+                                    {"traffic_seed": seed, "policies": dict.fromkeys(learners, metrics),
+                                     "baselines": dict.fromkeys(["fixed", "queue"], metrics)}
+                                    for seed in plan["evaluation"]["traffic_seeds"]
+                                ],
+                            }
+                            if self.fault == "manifest":
+                                plan["training"]["policy_seeds"].reverse()
+                            if self.fault == "seed":
+                                evaluation["pairs"].reverse()
+                            if self.fault == "policy":
+                                evaluation["pairs"][0]["policies"].pop(learners[0])
+                            members["results/manifest.json"] = json.dumps({"config": plan}).encode()
+                            members["results/evaluation.json"] = json.dumps(evaluation).encode()
+                            members["results/report-checksums.json"] = json.dumps({
+                                "schema_version": 1,
+                                "sha256": {n: sha256(members["results/" + n]).hexdigest() for n in files}
+                            }).encode()
+                            if self.fault == "checksum":
+                                members["results/report.html"] = b"changed"
+                        if self.fault == "attempt":
+                            members["attempt-id.txt"] = b"another-job\n"
+                        if self.fault == "changed":
+                            members["plan.json"] = b"{}"
+                        if self.fault == "unsafe":
+                            members["../sentinel"] = b"x"
+                        for name, data in members.items():
+                            member = tarfile.TarInfo("./" + name)
+                            member.size = len(data)
+                            tar.addfile(member, BytesIO(data))
+                    if self.fault == "truncated":
+                        path.write_bytes(path.read_bytes()[:-4])
+        else:
+            assert args[1:3] == ["batch", "jobs"]
+            action, attempt = args[3:5]
+            assert args[5:7] == ["--location=us-central1", "--format=json"]
+            assert self.prefix == f"gs://test-output/runs/{attempt}/"
+            if action == "submit":
+                self.job = json.loads(Path(args[7].removeprefix("--config=")).read_text())
+                assert self.job["labels"]["junctionrl-attempt"] == attempt
+                spec = self.job["taskGroups"][0]["taskSpec"]
+                assert spec["environment"]["variables"]["JUNCTIONRL_RUN_ID"] == attempt
+                plan = json.loads(self.staged["plan.json"])
+                assert set(self.staged) == {"plan.json", "run.sh", plan["input"]}
+                command = spec["runnables"][0]["container"]["commands"][1]
+                assert sha256(self.staged["run.sh"]).hexdigest() in command
+                assert sha256(self.staged["plan.json"]).hexdigest().encode() in self.staged["run.sh"]
+                assert sha256(self.staged[plan["input"]]).hexdigest() == plan["input_sha256"]
+                assert spec["runnables"][0]["container"]["imageUri"] == TARGET["image"]
+                assert spec["volumes"][0]["gcs"]["remotePath"] == TARGET["bucket"]
+            elif action == "describe":
+                labels = {} if self.fault == "wrong" else self.job["labels"]
+                out = json.dumps(dict(labels=labels, status=dict(state=self.state)))
+            else:
+                assert action == "cancel"
+                self.state = "CANCELLATION_IN_PROGRESS"
+        self.calls.append(action)
+        if action == self.fault:
+            raise subprocess.TimeoutExpired(args, 120)
+        if self.fault == "denied":
+            raise subprocess.CalledProcessError(1, args, stderr="permission denied")
+        return SimpleNamespace(stdout=out)
+
+
+@pytest.fixture
+def pair(tmp_path):
+    cloud = FakeCloud()
+    return BatchOperator(tmp_path / "job.db", run=cloud), cloud
+
+
+def test_preview_keeps_order_and_requires_review(pair):
+    operator, cloud = pair
+    yaml = pytest.importorskip("yaml")
+    example = Path(__file__).resolve().parents[1] / "examples/configs/matched-9s.yaml"
+    config = yaml.safe_load(example.read_text(encoding="utf-8"))
+    config["training"]["policy_seeds"] = [12, 11, 13]
+    review = operator.prepare(config, definition_id="def-123", variant=2, **TARGET)
+    assert review["review"]["variant"] == 2 and review["review"]["definition_id"] == "def-123"
+    files = review["review"]["files"]
+    plan = json.loads(files["plan.json"])
+    assert plan["input_sha256"] == sha256(files["config.yaml"].encode()).hexdigest()
+    assert plan["resolved"]["training"]["policy_seeds"] == [12, 11, 13]
+    with pytest.raises(ValueError, match="Approval"):
+        operator.submit("stale")
+    with pytest.raises(ValueError, match="already exists"):
+        operator.prepare(config, **TARGET)
+    assert cloud.calls == []
+
+
+@pytest.mark.parametrize("bad", [dict(project="--flag"), dict(bucket="test/no"), dict(image="image:latest"),
+                                dict(definition_id="study", variant=1), dict(variant=0)])
+def test_invalid_target_or_study(pair, bad):
+    operator, cloud = pair
+    with pytest.raises(ValueError):
+        operator.prepare(SWEEP, **{**TARGET, **bad})
+    assert operator.current() is None and not cloud.calls
+
+
+def test_uncertain_submission_and_lost_poll(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    cloud.fault = "submit"
+    with pytest.raises(subprocess.TimeoutExpired):
+        operator.submit(request["review_sha256"])
+    reopened = BatchOperator(operator.journal, run=cloud)
+    assert reopened.current()["state"] == "SUBMISSION_UNKNOWN"
+    with pytest.raises(ValueError):
+        reopened.submit(request["review_sha256"])
+    with pytest.raises(ValueError):
+        reopened.retry(request["review"]["attempt"])
+    cloud.fault = "wrong"
+    with pytest.raises(ValueError):
+        reopened.refresh()
+    cloud.fault = None
+    last = reopened.refresh()
+    assert last["state"] == "RUNNING"
+    cloud.fault = "denied"
+    with pytest.raises(subprocess.CalledProcessError):
+        reopened.refresh()
+    assert reopened.current() == last
+    assert cloud.calls.count("submit") == 1
+
+
+def test_missing_sdk_leaves_preview_ready(tmp_path, monkeypatch):
+    operator = BatchOperator(tmp_path / "new.sqlite")
+    receipt = operator.prepare(SWEEP, **TARGET)
+    commands = []
+    monkeypatch.setattr("junctionrl.deployment.operator.shutil.which", commands.append)
+    with pytest.raises(FileNotFoundError, match="Google Cloud CLI"):
+        operator.submit(receipt["review_sha256"])
+    assert commands == ["gcloud.cmd" if os.name == "nt" else "gcloud"]
+    assert operator.current() == receipt
+
+
+def test_unknown_state_does_not_override_previous_receipt(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    previous = operator.submit(request["review_sha256"])
+    cloud.state = "STATE_UNSPECIFIED"
+    with pytest.raises(ValueError, match="Unknown Batch state"):
+        operator.refresh()
+    assert operator.current() == previous
+
+
+def test_cancel_timeout_then_stale_poll(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    operator.submit(request["review_sha256"])
+    cloud.fault = "cancel"
+    with pytest.raises(subprocess.TimeoutExpired):
+        operator.cancel(request["review"]["attempt"])
+    cloud.fault = None
+    cloud.state = "RUNNING"
+    assert operator.current()["state"] == "CANCEL_UNCERTAIN"
+    assert operator.refresh()["state"] == "RUNNING"
+    assert operator.cancel(request["review"]["attempt"])["state"] == "CANCELLATION_IN_PROGRESS"
+    cloud.state = "SUCCEEDED"
+    assert operator.refresh()["state"] == "SUCCEEDED"
+
+
+def test_failed_upload_can_only_retry_with_new_review(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    cloud.fault = "denied"
+    with pytest.raises(subprocess.CalledProcessError):
+        operator.submit(request["review_sha256"])
+    assert operator.current()["failure"] == "staging"
+    second = operator.retry(request["review"]["attempt"])
+    assert second["review_sha256"] != request["review_sha256"]
+    with pytest.raises(ValueError):
+        operator.submit(request["review_sha256"])
+    assert cloud.calls == ["stage"]
+
+
+def test_failed_cancel_can_retry_after_reconciliation(pair, monkeypatch):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    attempt = request["review"]["attempt"]
+    operator.submit(request["review_sha256"])
+    operator.run = None
+    monkeypatch.setattr("junctionrl.deployment.operator.shutil.which", lambda cmd: None)
+    with pytest.raises(FileNotFoundError):
+        operator.cancel(attempt)
+    assert operator.current()["state"] == "RUNNING"
+    operator.run = cloud
+    cloud.fault = "denied"
+    with pytest.raises(subprocess.CalledProcessError):
+        operator.cancel(attempt)
+    assert operator.current()["state"] == "CANCEL_FAILED"
+    cloud.fault = None
+    cloud.state = "RUNNING"
+    assert operator.refresh()["state"] == "RUNNING"
+    assert operator.cancel(attempt)["state"] == "CANCELLATION_IN_PROGRESS"
+
+
+def test_cancel_reconnect_and_retry(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    first = request["review"]["attempt"]
+    operator.submit(request["review_sha256"])
+    assert operator.cancel(first)["state"] == "CANCELLATION_IN_PROGRESS"
+    cloud.state = "RUNNING"
+    assert operator.refresh()["state"] == "CANCELLATION_IN_PROGRESS"
+    with pytest.raises(ValueError):
+        operator.cancel(first)
+    cloud.state = "CANCELLED"
+    assert operator.refresh()["state"] == "CANCELLED"
+    retry = operator.retry(first)
+    assert retry["review"]["job_id"] == request["review"]["job_id"]
+    assert retry["review"]["predecessor"] == first != retry["review"]["attempt"]
+    cloud.state = "RUNNING"
+    operator.submit(retry["review_sha256"])
+    with pytest.raises(ValueError):
+        operator.cancel(first)
+    assert cloud.calls.count("cancel") == 1
+    assert [r["state"] for r in operator.history()] == ["CANCELLED", "RUNNING"]
+
+
+def test_stalled_upload_cannot_submit_after_replacement(pair):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    other = BatchOperator(operator.journal, run=cloud)
+
+    def paused(*args, **kwargs):
+        response = cloud(*args, **kwargs)
+        with pytest.raises(ValueError):
+            other.submit(request["review_sha256"])
+        other.retry(request["review"]["attempt"])
+        return response
+
+    operator.run = paused
+    with pytest.raises(ValueError, match="Stale"):
+        operator.submit(request["review_sha256"])
+    assert cloud.calls == ["stage"]
+    assert other.current()["state"] == "PREPARED"
+
+
+def test_retrieval_rejects_wrong_incomplete_or_unsafe_results(pair, tmp_path):
+    operator, cloud = pair
+    request = operator.prepare(SWEEP, **TARGET)
+    attempt = request["review"]["attempt"]
+    cloud.state = "SUCCEEDED"
+    operator.submit(request["review_sha256"])
+    with pytest.raises(ValueError):
+        operator.retry(attempt)
+    with pytest.raises(ValueError):
+        operator.retrieve(attempt, "../other.tar.gz", tmp_path / "other")
+    for fault in ["download", "changed", "unsafe", "truncated", "incomplete", "attempt"]:
+        cloud.fault = fault
+        with pytest.raises((ValueError, EOFError, subprocess.TimeoutExpired)):
+            operator.retrieve(attempt, ARCHIVE, tmp_path / fault)
+        assert not list((tmp_path / fault).iterdir())
+    cloud.fault = None
+    result = operator.retrieve(attempt, ARCHIVE, tmp_path / "verified")
+    assert operator.current()["archive_sha256"] == sha256(result.read_bytes()).hexdigest()
+    assert cloud.calls.count("submit") == 1
+
+
+def test_training_archive_needs_complete_verified_report(pair, tmp_path):
+    operator, cloud = pair
+    yaml = pytest.importorskip("yaml")
+    example = Path(__file__).resolve().parents[1] / "examples/configs/matched-9s.yaml"
+    request = operator.prepare(yaml.safe_load(example.read_text(encoding="utf-8")), **TARGET)
+    attempt = request["review"]["attempt"]
+    cloud.state = "SUCCEEDED"
+    operator.submit(request["review_sha256"])
+    for fault in ["incomplete", "checksum", "attempt", "manifest", "seed", "policy"]:
+        cloud.fault = fault
+        with pytest.raises(ValueError):
+            operator.retrieve(attempt, ARCHIVE, tmp_path / fault)
+    cloud.fault = None
+    assert operator.retrieve(attempt, ARCHIVE, tmp_path / "good").is_file()

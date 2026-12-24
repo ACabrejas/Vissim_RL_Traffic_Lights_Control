@@ -46,18 +46,22 @@ def validated(doc):
     except ImportError as exc:
         raise ValueError("Install PyYAML to prepare experiments.") from exc
     version = capabilities()["version"]
-    if (doc.get("format") != "junctionrl.workbench.definition" or doc.get("version") != 1
+    if (not isinstance(doc, dict) or doc.get("format") != "junctionrl.workbench.definition"
+            or type(doc.get("version")) is not int or doc["version"] != 1
             or doc.get("packageVersion") != version or doc.get("seedMode") != "explicit"
             or doc.get("execution") != "planning-only"):
         raise ValueError("Review this study again with the installed package.")
-    variants = doc["variants"]
+    variants = doc.get("variants")
     if not isinstance(variants, list) or not 1 <= len(variants) <= 6:
         raise ValueError("Choose one to six variants.")
     configs, texts = [], []
     for variant in variants:
-        cfg = variant["config"]
-        seeds = [cfg["training"]["policy_seeds"]] + [
-            cfg[k]["traffic_seeds"] for k in ("training", "validation", "evaluation")]
+        try:
+            cfg = variant["config"]
+            seeds = [cfg["training"]["policy_seeds"]] + [
+                cfg[k]["traffic_seeds"] for k in ("training", "validation", "evaluation")]
+        except (TypeError, KeyError) as exc:
+            raise ValueError("Each variant needs training, validation and evaluation seeds.") from exc
         if not all(isinstance(s, list) and s for s in seeds) or (configs and seeds != original):
             raise ValueError("All variants must preserve explicit matching seed lists in order.")
         original = seeds
@@ -71,7 +75,7 @@ def validated(doc):
         texts.append(text)
     content = dict(format=doc["format"], version=1, packageVersion=version, configs=configs)
     digest = sha256(canonical(content).encode()).hexdigest()
-    if digest != doc["definitionId"]:
+    if digest != doc.get("definitionId"):
         raise ValueError("Study identity changed. Reopen review before proceeding.")
     return configs, texts, digest
 

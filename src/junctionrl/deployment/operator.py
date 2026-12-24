@@ -1,0 +1,316 @@
+"""Optional single-job Google Batch operator. No provider activity on import or preview."""
+
+from contextlib import contextmanager
+from datetime import datetime, timezone
+import gzip
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import tarfile
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from . import build_plan
+from ..experiments.receipts import _REQUIRED
+from ..experiments.storage import validate_measurements
+
+_ACTIVE = {"QUEUED", "SCHEDULED", "RUNNING"}
+_TERMINAL = {"FAILED", "CANCELLED", "SUCCEEDED"}
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _digest(text):
+    return sha256(text.encode("utf-8")).hexdigest()
+
+
+def _validate(value, pattern, field):
+    if not isinstance(value, str) or not re.fullmatch(pattern, value):
+        raise ValueError(f"Invalid {field}")
+    return value
+
+
+def _gcloud():
+    # CreateProcess does not append .cmd when starting the Windows Cloud SDK.
+    executable = "gcloud.cmd" if os.name == "nt" else "gcloud"
+    path = shutil.which(executable)
+    if not path:
+        raise FileNotFoundError(f"Install the Google Cloud CLI and put {executable} on PATH.")
+    return path
+
+
+def _check_results(inputs, documents, hashes):
+    if "sweep.json" in inputs:
+        plan = json.loads(inputs["plan.json"])["resolved"]
+        summary = documents.get("summary.json")
+        if documents.get("sweep.json") != plan or not isinstance(summary, dict):
+            raise ValueError("Missing or mismatched sweep results")
+        tasks = plan["tasks"]
+        rows = summary.get("tasks")
+        if (summary.get("counts") != {"complete": len(tasks), "failed": 0, "blocked": 0}
+                or not isinstance(rows, list) or len(rows) != len(tasks)
+                or any(not isinstance(row, dict) or row.get("status") != "complete"
+                       or row.get("id") != task["id"] for row, task in zip(rows, tasks))):
+            raise ValueError("Incomplete sweep summary")
+    else:
+        receipt = documents.get("report-checksums.json")
+        if not isinstance(receipt, dict) or receipt.get("schema_version") != 1:
+            raise ValueError("Missing report checksums")
+        expected = receipt.get("sha256")
+        if (not isinstance(expected, dict) or not _REQUIRED.issubset(expected)
+                or any(name not in hashes or hashes[name] != value for name, value in expected.items())):
+            raise ValueError("Missing or inconsistent report files")
+        config = json.loads(inputs["plan.json"])["resolved"]
+        try:
+            if documents["manifest.json"]["config"] != config:
+                raise ValueError("Manifest differs from the reviewed training configuration")
+            if not validate_measurements(config, "evaluation", documents["evaluation.json"]):
+                raise ValueError("Missing evaluation demand digests")
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ValueError("Invalid training manifest or evaluation") from exc
+
+
+def _check_archive(path, inputs, attempt):
+    """Read back the staged inputs and exit code. Never extract or load models."""
+    expected = {**inputs, "exit-code.txt": "0\n", "attempt-id.txt": attempt + "\n"}
+    documents, hashes = {}, {}
+    found = set()
+    with gzip.open(path, "rb") as stream, tarfile.open(fileobj=stream, mode="r|") as archive:
+        for item in archive:
+            name = item.name.removeprefix("./")
+            if not (item.isfile() or item.isdir()) or ".." in name.split("/") or (
+                name.startswith("/") or "\\" in name or ":" in name
+            ):
+                raise ValueError("Unsafe archive member")
+            if not item.isfile():
+                continue
+            if name in found:
+                raise ValueError("Duplicate archive member")
+            found.add(name)
+            if name in expected:
+                data = expected[name].encode("utf-8")
+                if item.size != len(data) or archive.extractfile(item).read() != data:
+                    raise ValueError(f"Archive differs from reviewed job at {name}")
+            elif name in {"results/sweep.json", "results/summary.json", "results/report-checksums.json",
+                          "results/manifest.json", "results/evaluation.json"}:
+                if item.size > 64 * 1024 * 1024:
+                    raise ValueError("Oversized result metadata")
+                data = archive.extractfile(item).read()
+                documents[name.split("/")[1]] = json.loads(data)
+                hashes[name.split("/")[1]] = sha256(data).hexdigest()
+            elif name.startswith("results/") and name.count("/") == 1 and item.size:
+                digest = sha256()
+                stream_data = archive.extractfile(item)
+                for chunk in iter(lambda: stream_data.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                hashes[name.split("/")[1]] = digest.hexdigest()
+        # tar may finish before gzip verifies its trailer. Drain it to detect
+        # a truncated download even if every expected member was readable.
+        while stream.read(1024 * 1024):
+            pass
+    if not expected.keys() <= found:
+        raise ValueError("Incomplete Batch results")
+    _check_results(inputs, documents, hashes)
+    digest = sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+class BatchOperator:
+    """One local SQLite journal per logical job. Each retry needs a new review.
+
+    The default transport invokes gcloud on explicit operator actions only.
+    Use a trusted local journal. Keep it outside the export and result folders.
+    """
+
+    def __init__(self, journal, *, run=None):
+        self.journal = Path(journal)
+        self.run = run
+        with self._db() as db:
+            db.execute("CREATE TABLE IF NOT EXISTS attempts (id TEXT PRIMARY KEY, receipt TEXT)")
+
+    @contextmanager
+    def _db(self):
+        db = sqlite3.connect(self.journal)
+        try:
+            with db:
+                db.execute("BEGIN IMMEDIATE")
+                yield db
+        finally:
+            db.close()
+
+    @staticmethod
+    def _read(db):
+        row = db.execute("SELECT receipt FROM attempts ORDER BY rowid DESC LIMIT 1").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def current(self):
+        """Last known state. This never polls, cancels or resubmits a job."""
+        with self._db() as db:
+            return self._read(db)
+
+    def history(self):
+        """Return the latest receipt of each attempt in creation order."""
+        with self._db() as db:
+            return [json.loads(row[0]) for row in db.execute(
+                "SELECT receipt FROM attempts ORDER BY rowid"
+            )]
+
+    def prepare(self, config, *, project, region, bucket, image, service_account,
+                workers=1, definition_id=None, variant=None):
+        """Prepare the first attempt and return the exact inputs for operator review."""
+        _validate(project, r"[a-z][a-z0-9-]{4,28}[a-z0-9]", "project ID")
+        _validate(region, r"[a-z]+-[a-z]+[0-9]+", "region")
+        _validate(bucket, r"[a-z0-9][a-z0-9_-]{1,61}[a-z0-9]", "bucket")
+        _validate(service_account, r"[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com", "service account")
+        _validate(image, r"[a-z0-9-]+\.pkg\.dev/(?:[a-z0-9_-]+/){2,}[a-z0-9_.-]+@sha256:[0-9a-f]{64}", "image digest")
+        if definition_id is not None or variant is not None:
+            _validate(definition_id, r"[a-zA-Z0-9_.:-]{1,128}", "definition ID")
+            if type(variant) is not int or variant < 1 or "tasks" in config:
+                raise ValueError("Select a one-based variant of an explicit study")
+        files = build_plan(config, target="batch", workers=workers)
+        job = json.loads(files.pop("job.json"))
+        spec = job["taskGroups"][0]["taskSpec"]
+        spec["volumes"][0]["gcs"]["remotePath"] = bucket
+        spec["runnables"][0]["container"]["imageUri"] = image
+        job["allocationPolicy"]["serviceAccount"]["email"] = service_account
+        review = dict(job_id=uuid4().hex, project=project, region=region, bucket=bucket,
+                      files=files, job=job, definition_id=definition_id, variant=variant)
+        with self._db() as db:
+            if self._read(db):
+                raise ValueError("This job already exists. Reopen the journal.")
+            return self._create(db, review, None)
+
+    @staticmethod
+    def _create(db, review, predecessor):
+        attempt = "jr-" + uuid4().hex
+        review.update(attempt=attempt, predecessor=predecessor)
+        spec = review["job"]["taskGroups"][0]["taskSpec"]
+        spec["environment"]["variables"]["JUNCTIONRL_RUN_ID"] = attempt
+        review["job"]["labels"] = {"junctionrl-attempt": attempt}
+        receipt = dict(review=review, review_sha256=_digest(json.dumps(review, sort_keys=True)),
+                       state="PREPARED", updated=_now())
+        db.execute("INSERT INTO attempts VALUES (?, ?)", (attempt, json.dumps(receipt)))
+        return receipt
+
+    def retry(self, attempt):
+        """Retry a failed, cancelled or interrupted pre-submission upload.
+
+        Creating a successor supersedes the old uploader. Its transition
+        from STAGING to SUBMISSION_UNKNOWN then fails the atomic state check.
+        """
+        with self._db() as db:
+            last = self._read(db)
+            if (not last or last["review"]["attempt"] != attempt
+                    or last["state"] not in {"FAILED", "CANCELLED", "STAGING"}):
+                raise ValueError("Retry requires a failed, cancelled or interrupted upload attempt")
+            return self._create(db, last["review"], attempt)
+
+    def _update(self, receipt, **changes):
+        with self._db() as db:
+            if self._read(db) != receipt:
+                raise ValueError("Stale receipt. Reopen the current attempt.")
+            receipt.update(changes, updated=_now())
+            db.execute("UPDATE attempts SET receipt=? WHERE id=?",
+                       (json.dumps(receipt), receipt["review"]["attempt"]))
+        return receipt
+
+    def _call(self, review, *args):
+        command = _gcloud() if self.run is None else "gcloud"
+        return (self.run or subprocess.run)(
+            [command, *args, "--project=" + review["project"], "--quiet"],
+            check=True, capture_output=True, text=True, timeout=120
+        ).stdout
+
+    def _job(self, review, action, *args):
+        return self._call(review, "batch", "jobs", action, review["attempt"],
+                          "--location=" + review["region"], "--format=json", *args)
+
+    def submit(self, approved_sha256):
+        """Stage once. Any ambiguous submission must be reconciled by polling."""
+        receipt = self.current()
+        if not receipt or receipt["state"] != "PREPARED" or receipt["review_sha256"] != approved_sha256:
+            raise ValueError("Approval must match the pending review")
+        review = receipt["review"]
+        if _digest(json.dumps(review, sort_keys=True)) != approved_sha256:
+            raise ValueError("Review has changed")
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name, data in review["files"].items():
+                (root / name).write_bytes(data.encode("utf-8"))
+            job = root / "job.json"
+            job.write_text(json.dumps(review["job"]), encoding="utf-8")
+            if self.run is None:
+                _gcloud()
+            self._update(receipt, state="STAGING")
+            try:
+                self._call(review, "storage", "cp", "--if-generation-match=0",
+                           *(str(root / name) for name in review["files"]),
+                           f"gs://{review['bucket']}/runs/{review['attempt']}/")
+            except (OSError, subprocess.SubprocessError):
+                self._update(receipt, state="FAILED", failure="staging")
+                raise
+            self._update(receipt, state="SUBMISSION_UNKNOWN")
+            self._job(review, "submit", "--config=" + str(job))
+        return self.refresh()
+
+    def refresh(self):
+        """Poll the recorded namespace. On a transport error the previous receipt survives."""
+        receipt = self.current()
+        if not receipt or receipt["state"] in {"PREPARED", "STAGING"} | _TERMINAL:
+            return receipt
+        review = receipt["review"]
+        job = json.loads(self._job(review, "describe"))
+        if not isinstance(job, dict) or not isinstance(job.get("status"), dict):
+            raise ValueError("Missing Batch status")
+        state = job["status"].get("state")
+        if not isinstance(job.get("labels"), dict) or job["labels"].get("junctionrl-attempt") != review["attempt"]:
+            raise ValueError("Batch job does not match this attempt")
+        if not isinstance(state, str) or state not in _ACTIVE | _TERMINAL | {"CANCELLATION_IN_PROGRESS"}:
+            raise ValueError("Unknown Batch state")
+        if receipt["state"] in {"CANCEL_REQUESTED", "CANCELLATION_IN_PROGRESS"} and state in _ACTIVE:
+            return receipt
+        return self._update(receipt, state=state)
+
+    def cancel(self, attempt):
+        receipt = self.current()
+        if not receipt or receipt["review"]["attempt"] != attempt or receipt["state"] not in _ACTIVE:
+            raise ValueError("Only the current active attempt can be cancelled")
+        if self.run is None:
+            _gcloud()
+        self._update(receipt, state="CANCEL_UNCERTAIN", cancel_outcome="unknown")
+        try:
+            self._job(receipt["review"], "cancel")
+        except (OSError, subprocess.CalledProcessError):
+            self._update(receipt, state="CANCEL_FAILED", cancel_outcome="command failed")
+            raise
+        self._update(receipt, state="CANCEL_REQUESTED", cancel_outcome="accepted")
+        return self.refresh()
+
+    def retrieve(self, attempt, archive, destination):
+        """Fetch a successful run's archive into a fresh directory. Record its SHA-256."""
+        _validate(archive, r"artifacts-[0-9a-f]{32}\.tar\.gz", "archive name")
+        receipt = self.current()
+        if not receipt or receipt["review"]["attempt"] != attempt or receipt["state"] != "SUCCEEDED":
+            raise ValueError("Select the current successful attempt")
+        review = receipt["review"]
+        root = Path(destination)
+        root.mkdir()
+        with TemporaryDirectory(dir=root) as folder:
+            path = Path(folder) / archive
+            self._call(review, "storage", "cp", f"gs://{review['bucket']}/runs/{attempt}/{archive}", str(path))
+            digest = _check_archive(path, review["files"], attempt)
+            if receipt.get("archive_sha256", digest) != digest:
+                raise ValueError("Result archive differs from the previous retrieval")
+            self._update(receipt, archive_sha256=digest, archive=archive)
+            path.rename(root / archive)
+        return root / archive

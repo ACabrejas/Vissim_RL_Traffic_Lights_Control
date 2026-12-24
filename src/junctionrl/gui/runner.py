@@ -209,6 +209,7 @@ def _start(path, row):
 
 
 def submit(root, job_id, configs, yaml_texts, definition_id):
+    from importlib.metadata import version
     from junctionrl.experiments.config import normalize
     import yaml
     path = _folder(root, job_id)
@@ -231,6 +232,7 @@ def submit(root, job_id, configs, yaml_texts, definition_id):
             with (path / f"variant-{i}.yaml").open("x", encoding="utf-8", newline="") as stream:
                 stream.write(text)
         return _start(path, dict(id=job_id, definitionId=definition_id, yamlDigests=hashes,
+                                 packageVersion=version("junctionrl"), target="local",
                                  total=len(configs), createdAt=_now(), variant=1, stage="train", results=[]))
 
 
@@ -253,11 +255,14 @@ def cancel(root, job_id, expected_attempt_id):
 
 
 def recover(root, job_id, expected_attempt_id):
+    from importlib.metadata import version
     path = _folder(root, job_id)
     with _edit(path):
         row = _expected(root, job_id, expected_attempt_id)
         if row["state"] not in _RETRY:
             raise ValueError("Only cancelled, interrupted or failed jobs can be recovered.")
+        if row.get("packageVersion") and row["packageVersion"] != version("junctionrl"):
+            raise ValueError("Restore the original JunctionRL version before recovering this job.")
         with _lease(path / ".worker") as free:
             if not free:
                 raise ValueError("The previous worker is still stopping.")
@@ -324,6 +329,13 @@ def _run(path, row):
             if command != "report":
                 next_stage = _STAGES[_STAGES.index("train" if command == "resume" else command) + 1]
                 _save(path, row, stage=next_stage, message=f"Preparing {next_stage}.")
+        # Carry the originating study and successful attempt with a relocated variant.
+        _write(run / "job-receipt.json", {
+            "schemaVersion": 1, "jobId": row["id"], "definitionId": row["definitionId"],
+            "attemptId": row["attemptId"], "previousAttemptId": row.get("previousAttemptId"),
+            "variant": i, "target": "local", "packageVersion": row.get("packageVersion"),
+            "yamlSha256": row["yamlDigests"][i-1],
+        })
         if run.name not in row['results']:
             row['results'].append(run.name)
         if i < row["total"]:

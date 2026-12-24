@@ -31,6 +31,7 @@ def main(argv=None):
         ("validate-checkpoints", "score saved policies on validation traffic only"),
         ("evaluate", "evaluate the final policies and matched baselines"),
         ("report", "write a report comparing policies on matched traffic"),
+        ("verify-report", "check saved report files and measurements without loading models"),
     ):
         command = commands.add_parser(name, help=description, description=description.capitalize() + ".")
         command.add_argument("--run", type=Path, required=True, help="experiment directory created by train")
@@ -97,6 +98,10 @@ def main(argv=None):
 
                 data = Dataset(run)
                 result = dict(data.validate(), metadata=data.metadata)
+            elif args.command == "verify-report":
+                from .experiments.receipts import verify_report
+
+                result = verify_report(run)
             elif args.command == "report":
                 from .experiments.reporting import report
 

@@ -22,7 +22,7 @@ from .demand import APPROACHES, DEMAND, PROFILES, DemandProfile, iter_departures
 from .observations import Observation, Sample
 from .pedestrian_network import build_packaged_network
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
-from .fleet import assign_fleet
+from .fleet import finalize_routes
 from .rewards import queue_sum
 from .sumo_tools import sumo_binary as _sumo_binary
 from .scenarios import (
@@ -199,9 +199,7 @@ class SingleCross:
             self._scheduled_by_axis = _write_routes(
                 routes, self.seed, self.duration, self.demand, self._layout,
             )
-            assign_fleet(routes, self.composition, self.seed)
-            if self._pedestrian_service:
-                self._pedestrian_service.write_routes(routes)
+            self._routes_sha256 = finalize_routes(routes, self.composition, self.seed, self._pedestrian_service)
             with as_file(files("junctionrl").joinpath("data", self._layout.network_filename)) as network:
                 if self._pedestrian_network:
                     network = directory / "pedestrian.net.xml"
@@ -343,6 +341,7 @@ class SingleCross:
             raise RuntimeError("Metrics are available after the final step inside the episode context.")
         trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
         result = _traffic_metrics(trips, sum(self._scheduled_by_axis), self._queue_seconds, self.duration)
+        result["routes_sha256"] = self._routes_sha256
         if self._pedestrian_service:
             result["pedestrians"] = self._pedestrian_service.metrics(self._tripinfo)
         if detailed:

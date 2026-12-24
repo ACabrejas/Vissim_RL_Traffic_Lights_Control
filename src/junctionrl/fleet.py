@@ -1,6 +1,7 @@
 """Assign SUMO vehicle classes without changing the scheduled routes or times."""
 
 import math
+from hashlib import sha256
 from collections.abc import Mapping
 from pathlib import Path
 from random import Random
@@ -44,3 +45,11 @@ def assign_fleet(path: Path, composition, seed: int):
     for vehicle, cls in zip(vehicles, types, strict=True):
         vehicle.set("type", cls)
     routes.write(path, encoding="utf-8", xml_declaration=True)
+
+
+def finalize_routes(path, composition, seed, pedestrian_service):
+    """Fingerprint the complete departure plan passed to SUMO, before insertion."""
+    assign_fleet(path, composition, seed)
+    if pedestrian_service:
+        pedestrian_service.write_routes(path)
+    return sha256(path.read_bytes()).hexdigest()

@@ -1,5 +1,6 @@
 """Generate a single-VM Google Cloud Batch job without contacting Google Cloud."""
 
+from hashlib import sha256
 import json
 
 
@@ -26,8 +27,12 @@ fi
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/junctionrl.XXXXXX")
 mkdir "$scratch/payload"
 cd "$scratch/payload"
+printf '%s\n' "$JUNCTIONRL_RUN_ID" >attempt-id.txt
 
 if cp "$run_dir/run.sh" "$run_dir/plan.json" "$run_dir/__INPUT_FILE__" . >run.log 2>&1 &&
+   python -I -c 'import hashlib, pathlib, sys
+if hashlib.sha256(pathlib.Path("run.sh").read_bytes()).hexdigest() != "__RUN_SHA256__":
+    sys.exit("Batch runner checksum mismatch")' >>run.log 2>&1 &&
    /bin/sh run.sh >>run.log 2>&1
 then
   run_status=0
@@ -51,7 +56,7 @@ exit 74
 '''
 
 
-def batch_files(workers: int, filename: str) -> dict[str, str]:
+def batch_files(workers: int, filename: str, script: str) -> dict[str, str]:
     """Return the Batch recipe for the sibling configuration and run script."""
     if type(workers) is not int or not 1 <= workers <= 8:
         raise ValueError("Batch workers must be an integer from 1 through 8")
@@ -61,7 +66,7 @@ def batch_files(workers: int, filename: str) -> dict[str, str]:
     machine_cpus = next(cpus for cpus in (2, 4, 8) if cpus >= workers)
     run_command = _RUN_COMMAND.replace("__MOUNT_PATH__", _MOUNT_PATH).replace(
         "__INPUT_FILE__", filename
-    )
+    ).replace("__RUN_SHA256__", sha256(script.encode("utf-8")).hexdigest())
     task_spec = {
         "runnables": [
             {

@@ -55,13 +55,21 @@ Select **Decisions**. Compare the requested stage with the intervals that actual
 
 ![Training decision with the north approach selected](gui/decisions.png)
 
-For a comparison select two to six learners in **Experiments**. Inspect coverage and arrivals alongside time loss. Each difference subtracts that variant's reference from the learner. Check whether its sign changes between Fixed and Queue. In the training chart, choose a point with the arrow keys and Enter to open that episode. **Return to chart** restores the selection.
+### Compare the two intervals
 
-Matching traffic seeds gives both variants the same scheduled journeys. The reference controller can still produce different queues. For example, at Protected Cross the Fixed rule checks its green threshold at the next decision. A controller deciding every six seconds can request a change at 24 seconds. With nine-second decisions the same rule can request it at 18 seconds because the next decision would fall at 27. Compare each learner with the references recorded for its own interval.
+In **Experiments**, select two to six learners and choose **Compare**. When you first open two folders containing three learners each, the workbench selects all six. Open **Coverage & source reports** and check that each learner has results for both traffic seeds 24 and 25. If a draw is missing, select the remaining draw to inspect its measurements. The workbench withholds paired averages until coverage is complete.
+
+**Matched routes** means the saved route digests agree across learners, Fixed and Queue for each held-out traffic seed. Older results may show **Seeds and counts only**. The same number of scheduled vehicles can follow different routes, so treat those comparisons as provisional. A conflicting digest blocks pairing. **Export CSV** includes the route digest and pairing status for each learner and draw.
+
+Choose **Time loss** and compare the arrivals and admissions alongside it. A controller that admits fewer vehicles can accumulate less time loss. Switch the reference from Fixed to Queue and look for a change of sign. Each difference subtracts the reference from the learner on the same traffic draw.
+
+Even on identical routes, Fixed and Queue can produce different results for each interval. At Protected Cross the Fixed rule checks its green threshold at the next decision. A controller deciding every six seconds can request a change at 24 seconds. With nine-second decisions the same rule can request it at 18 seconds because the next decision would fall at 27. Compare each learner with the references recorded for its own interval.
+
+To investigate a point on a training curve, focus the chart, use the arrow keys to select an episode and press Enter. Choose **Decisions** beside the learner of interest. This link requires a recording of that episode. **Return to chart** restores the selection. These recordings show training traffic. A held-out score alone cannot tell you which signal changes produced it.
 
 ## 5. Transfer settings or prepare an offline deployment
 
-**Export definition** saves a portable planning file. On another installation with the same package version choose **Check definition file** in Review, inspect any differences and open a separate draft. The resolved plan documents the workload. Neither file is a count-based sweep. To share measured evidence, separately copy the completed run directory.
+**Export definition** saves a portable planning file. On another installation with the same package version choose **Check definition file** in Review, inspect any differences and choose **Open as new draft**. The new draft starts with one local worker. Changing the worker count preserves the definition ID. Reordering the seeds changes the ID because the order can affect training. The resolved plan documents the workload. Keep the explicit seed lists when reproducing a study. A count-based sweep generates new seeds. To share measured evidence, separately copy the completed run directory.
 
 ![Offline deployment dialog for one explicit training variant](gui/offline.png)
 

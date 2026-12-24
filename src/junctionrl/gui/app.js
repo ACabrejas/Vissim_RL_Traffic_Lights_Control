@@ -197,14 +197,16 @@ function finalPanel(){
   }
   if(!run.final.length){parent.innerHTML='<h2>Final evaluation</h2>Held-out results unavailable.';return}
   const data=run.final.filter(r=>draw==='all'||String(r.traffic_seed)===draw);
-  const rows=[null,...Object.keys(data[0].baselines)].map(key=>{
+  const routesChecked=data.every(r=>r.routes_sha256&&['fixed','queue'].every(k=>r.routes_sha256===r.baselines[k].routes_sha256));
+  const rows=[null,'fixed','queue'].map(key=>{
     const values=m=>mean(data.map(r=>(key?r.baselines[key]:r)?.[m]));
     return {name:key?title(key):run.learner.algorithm.toUpperCase(),loss:values('vehicle_time_loss_s'),queue:values('mean_queue_vehicles'),arrived:values('arrived'),inserted:values('inserted')};
   });
   const max=Math.max(...rows.map(r=>r.loss),1);
-  parent.innerHTML=`<div class="head"><div><h2>Final evaluation ${help('The difference subtracts each baseline from the learner on matched traffic. Negative values favour the learner. Check arrivals and admissions alongside time loss.')}</h2>
+  parent.innerHTML=`<div class="head"><div><h2>Final evaluation ${help('The difference subtracts each baseline from the learner on the same traffic seed. Negative values favour the learner. Check arrivals and admissions alongside time loss.')}</h2>
   <p class="sub">Held-out traffic · ${esc(run.learner.checkpoint)} · ${draw==='all'?'Mean across matched seeds':'Single traffic draw'}</p></div>
   <select id="draw" aria-label="Evaluation traffic"><option value="all">All ${run.final.length} traffic seeds</option>${run.final.map(r=>'<option value="'+esc(r.traffic_seed)+'">Seed '+esc(r.traffic_seed)+'</option>').join('')}</select></div>
+  <p class="sub">${routesChecked?'The recorded route digests match across controllers.':'Seeds and vehicle counts match. Some route digests are missing, so identical journeys cannot be verified.'}</p>
   <div class="scroll"><table class="results"><thead><tr><th>Controller</th><th>Time loss (veh·s)</th><th>Learner − baseline</th><th>Mean queue (veh)</th><th>Arrived / inserted</th></tr></thead><tbody>
   ${rows.map((r,i)=>`<tr><td>${esc(r.name)}</td><td><span class="bar"><b style="width:${100*r.loss/max}%"></b></span>${format(r.loss)}</td><td>${i?(rows[0].loss>r.loss?'+':'')+format(rows[0].loss-r.loss):'—'}</td><td>${format(r.queue)}</td><td>${r.arrived} / ${r.inserted}</td></tr>`).join('')}</tbody></table></div>`;
   $('#draw').value=draw;

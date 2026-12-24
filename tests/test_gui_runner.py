@@ -78,11 +78,19 @@ class TestRunner(unittest.TestCase):
     def test_resume_uses_manifest_and_retains_previous_attempt(self):
         first = self.submit()
         self.assertEqual(self.run_attempt(first, {"train": None}), ["train"])
+        with patch("importlib.metadata.version", return_value="other-version"):
+            with self.assertRaisesRegex(ValueError, "original JunctionRL version"):
+                runner.recover(self.root, "job", first["attemptId"])
         second = runner.recover(self.root, "job", first["attemptId"])
         self.assertEqual(second["attempt"], 2)
         self.assertEqual(second["previousAttemptId"], first["attemptId"])
         self.assertEqual(self.run_attempt(first, {}), [])
         self.assertEqual(self.run_attempt(second, {}), ["resume", "validate-checkpoints", "evaluate", "report"])
+        receipt = runner._read(self.path / "variant-1" / "job-receipt.json")
+        self.assertEqual(receipt["previousAttemptId"], first["attemptId"])
+        self.assertEqual(receipt["attemptId"], second["attemptId"])
+        self.assertEqual(receipt["yamlSha256"], second["yamlDigests"][0])
+        self.assertEqual(receipt["definitionId"], "definition")
         self.assertEqual(runner.status(self.root, "job")["state"], "completed")
 
     def test_failed_stage_retries_without_retraining(self):

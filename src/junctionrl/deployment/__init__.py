@@ -115,7 +115,8 @@ def build_plan(config, *, target, workers=1):
     except (AttributeError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError(f"Invalid deployment configuration: {exc}") from exc
     files = {"plan.json": plan, name: payload, "run.sh": runner(_digest(plan), workers, name == "sweep.json")}
-    files.update((batch_files if target == "batch" else slurm_files)(workers, name))
+    files.update(batch_files(workers, name, files["run.sh"]) if target == "batch"
+                 else slurm_files(workers, name))
     return files
 
 

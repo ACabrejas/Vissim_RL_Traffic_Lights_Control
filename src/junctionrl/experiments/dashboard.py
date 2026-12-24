@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from .storage import read_json, manifest, latest_checkpoint, policy_directory
+from .storage import read_json, manifest, latest_checkpoint, policy_directory, validate_measurements
 
 
 def columns(rows):
@@ -39,6 +39,8 @@ def validate(policies):
 def read_run(path):
     config = manifest(path)["config"]
     result = read_json(path / "evaluation.json")
+    if "evaluation" in config:
+        validate_measurements(config, "evaluation", result)
     env = config["environment"]
     history_file = path / "checkpoint-validation.json"
     validation = {}

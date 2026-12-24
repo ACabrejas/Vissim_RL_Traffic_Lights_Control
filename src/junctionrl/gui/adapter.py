@@ -471,8 +471,16 @@ def _training(directory, run, mode):
 
 
 def _metrics(metrics):
-    required = ("scheduled", "inserted", "arrived", "mean_queue_vehicles", "vehicle_time_loss_s")
-    _require(all(type(metrics.get(k)) in (int, float) for k in required), "Missing traffic measurements")
+    counts = ("scheduled", "inserted", "arrived")
+    _require(all(type(metrics.get(k)) is int for k in counts)
+             and 0 <= metrics["arrived"] <= metrics["inserted"] <= metrics["scheduled"],
+             "Invalid vehicle counts. Check arrivals, admissions and scheduled traffic.")
+    required = ("mean_queue_vehicles", "vehicle_time_loss_s")
+    _require(all(type(metrics.get(k)) in (int, float) and metrics[k] >= 0 for k in required),
+             "Missing or negative traffic measurements")
+    if "routes_sha256" in metrics:
+        _require(isinstance(metrics["routes_sha256"], str) and
+                 re.fullmatch("[0-9a-f]{64}", metrics["routes_sha256"]), "Invalid route digest")
     return metrics
 
 
@@ -489,8 +497,9 @@ def _scores(root, run, validation):
              f"Stale or unverified {phase}. The latest checkpoint does not match.")
     pairs = data["pairs"]
     _require(pairs, f"No saved {phase} measurements")
-    expected = sorted(run["config"][phase]["traffic_seeds"])
-    _require(expected and len(set(expected)) == len(expected), f"Invalid {phase} traffic seeds")
+    expected = run["config"][phase]["traffic_seeds"]
+    _require(isinstance(expected, list) and expected and len(set(expected)) == len(expected)
+             and all(type(n) is int and 0 <= n <= MAX_SEED for n in expected), f"Invalid {phase} traffic seeds")
     if validation:
         groups = {}
         for p in pairs:
@@ -504,7 +513,8 @@ def _scores(root, run, validation):
         _require(groups, "No validation for this learner")
         rows = []
         for episode, group in sorted(groups.items()):
-            _require(sorted(r["traffic_seed"] for r in group) == expected and
+            _require(all(type(r["traffic_seed"]) is int for r in group) and
+                     sorted(r["traffic_seed"] for r in group) == sorted(expected) and
                      len({r["checkpoint"] for r in group}) == 1,
                      "Incomplete or mixed validation draws")
             _require(re.fullmatch(r"episode-0*" + str(episode) + r"-[a-f0-9]+", group[0]["checkpoint"]),
@@ -521,9 +531,12 @@ def _scores(root, run, validation):
         for p in pairs:
             metrics = _metrics(p["policies"][key])
             baselines = p["baselines"]
+            routes = {metrics.get("routes_sha256")}
             for baseline in ("fixed", "queue"):
                 reference = _metrics(baselines[baseline])
                 _require(metrics["scheduled"] == reference["scheduled"], "Mismatched scheduled traffic")
+                routes.add(reference.get("routes_sha256"))
+            _require(len(routes - {None}) <= 1, f"Scheduled routes differ for traffic seed {p['traffic_seed']}")
             rows.append(dict(**metrics, traffic_seed=p["traffic_seed"], checkpoint=checkpoint, baselines=baselines))
         if len(seen) < len(expected):
             run["partialFinal"] = rows

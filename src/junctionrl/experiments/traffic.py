@@ -80,6 +80,8 @@ def _evaluate_episode(environment, seed, policy):
             if truncated:
                 raise RuntimeError("The SUMO episode ended before reaching the configured horizon")
             episode_return += float(reward)
+        if info["sim_time_s"] != environment.unwrapped.duration:
+            raise RuntimeError("The SUMO evaluation ended at a different time from the configured horizon")
         return {
             "sumo_seed": seed,
             "evaluation_seconds": info["sim_time_s"],

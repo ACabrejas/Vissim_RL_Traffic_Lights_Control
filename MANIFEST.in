@@ -1,4 +1,5 @@
 include assets/junctionrl.svg assets/decision-detail.png
+include tests/gui-evidence.cjs
 include Dockerfile .dockerignore CITATION.cff CONTRIBUTING.md mkdocs.yml
 recursive-include examples *.py *.ipynb *.md
 global-exclude *.pyc

@@ -80,7 +80,7 @@ gcloud batch jobs submit "$JOB" --location="$REGION" --project="$PROJECT" --conf
 gcloud batch jobs describe "$JOB" --location="$REGION" --project="$PROJECT"
 ```
 
-Record the project, region and job ID. The task stages the inputs on local disk so locks and atomic writes stay off the bucket mount. It prints the archive destination in Cloud Logging. After the job finishes, list objects and retrieve the exact archive named in that attempt's log. Set `ARCHIVE` to its basename.
+Record the project, region and job ID. The task stages the inputs on local disk so locks and atomic writes stay off the bucket mount. The job definition pins the SHA-256 of the reviewed script. Before invoking the shell the worker checks the scratch copy of `run.sh`. That script in turn checks the plan and its input. Keep the reviewed `job.json` under operator control. The worker writes the job ID to `attempt-id.txt` and prints the archive destination in Cloud Logging. After the job finishes, list objects and retrieve the exact archive named in that attempt's log. Set `ARCHIVE` to its basename.
 
 ```sh
 gcloud storage ls "$PREFIX/" --project="$PROJECT"
@@ -89,6 +89,57 @@ tar -tzf "$ARCHIVE"
 ```
 
 Check the transfer, inspect member paths and extract trusted archives into a fresh directory. Look for `run.log`, `exit-code.txt`, the staged inputs and any `results/` tree. The wrapper attempts to archive failed runs too. Status 74 after successful execution indicates publication failure. VM loss, cancellation or timeout can destroy scratch data before upload. Size scratch for both the output and its archive. Retained objects, registry images, logs and transfers may incur charges after compute stops.
+
+### Track a single Batch job from Python
+
+The experimental operator below automates the manual steps above. Choose one route for each job. Submitting the same configuration through both routes would start two jobs. The Python interface has been tested with a simulated Google Cloud CLI. Live Batch execution still needs independent validation.
+
+The following example prepares a small, synthetic collection job on your computer. Set the five environment variables to the proposed target names. Use a dedicated service account and a digest-pinned Artifact Registry image. Preparing the job requires no credentials or network access. It writes a local SQLite journal, so choose a private directory on a durable local disk.
+
+```python
+import json
+import os
+from junctionrl.deployment.operator import BatchOperator
+
+operator = BatchOperator("trial.sqlite")
+study = {"root": "local", "seed": 1234, "tasks": [
+    {"id": "check", "kind": "collect", "settings": {
+        "scenario": "protected_cross", "duration": 12, "episodes": 1
+    }}
+]}
+receipt = operator.prepare(
+    study, project=os.environ["PROJECT"], region=os.environ["REGION"],
+    bucket=os.environ["BUCKET"], image=os.environ["IMAGE"],
+    service_account=os.environ["SERVICE_ACCOUNT"]
+)
+print(json.dumps(receipt, indent=2))
+```
+
+Review the exact files, package version, image, region, service account, worker limits, storage location and maximum duration in the receipt. The review digest covers these inputs and the new attempt ID. For an explicit training variant you may also supply the study's `definition_id` and its one-based `variant` together. The receipt keeps that reference alongside the actual exported configuration and its own digest. The operator trusts the caller to associate the correct variant.
+
+**The operations below can incur charges.** Obtain separate authorisation for the particular digest and cost envelope. The digest detects changes, while your site's permissions and approval process establish who may run the job. Only then use `operator.submit(approved_sha256)` with the digest copied from the approved record. This invokes the installed `gcloud` client with the operator's active account. The client needs permission to stage objects and [submit](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/submit), [describe](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/describe) and [cancel](https://docs.cloud.google.com/sdk/gcloud/reference/batch/jobs/cancel) the selected job.
+
+| Question | Operator action |
+| --- | --- |
+| What happened before I closed Python? | Reopen `BatchOperator("trial.sqlite")` and call `current()` for the last stored state and UTC timestamp. Use `history()` to inspect prior attempts. Both read local records only. |
+| Did a timed-out submission start? | Call `refresh()` to query the recorded project, region and attempt. A failed query leaves the last observation unchanged. If `SUBMISSION_UNKNOWN` persists, reconcile with the operator of the project before taking any other action. |
+| Can I stop the current task? | Check the latest state and call `cancel(attempt)` with the reviewed attempt ID. Poll until the scheduler confirms the outcome. Cancellation may destroy checkpoints on scratch storage. |
+| Can I repeat an interrupted job? | After a confirmed failure, cancellation or interrupted staging upload, `retry(attempt)` prepares a successor. It needs a fresh review and starts from the beginning. For checkpoint recovery use the downloaded training directory as described below. |
+| How do I retrieve a successful result? | Call `retrieve(attempt, archive, destination)` with the exact archive basename from the logs and a new directory. The operator checks the attempt ID, reviewed files, zero exit code and gzip integrity. For sweeps it compares the saved plan and completed task list. For explicit training it verifies the required report files against their checksums, compares the manifest with the reviewed configuration and checks held-out learners, reference controllers, ordered traffic seeds and matched demand. It records the downloaded SHA-256 and leaves the archive compressed. Check seed coverage before analysis. |
+
+Here `attempt` is the value of `receipt["review"]["attempt"]`. On Windows, make sure `gcloud.cmd` is on PATH. Keep the journal with the operator. Duplicate prevention applies within that journal. Starting a new journal or copying an earlier version of one can bypass those checks. A successful scheduler state alone gives no assurance about scientific completeness.
+
+If an upload fails, check for staged objects before approving a fresh attempt. Once the submit command has started, even a CLI rejection can leave the receipt at `SUBMISSION_UNKNOWN`. A missing job in a single query could reflect propagation delay or the wrong permissions. Verify the exact project, region, job ID and audit history with an authorised administrator. If they confirm a permanent rejection with no job created, retain the journal, reconcile any staged files and obtain fresh approval for a replacement journal. Never reset the old receipt. The same caution applies to an unresolved cancellation. A running status returned immediately after cancellation may be stale. Continue polling and check the actual job with the administrator if cancellation remains pending.
+
+If the cancellation command fails, `CANCEL_FAILED` records the client error. A timeout can leave `CANCEL_UNCERTAIN`. Run `refresh()` to obtain the scheduler state. If the scheduler still shows active work after reconciliation, the operator can explicitly retry cancellation of the same attempt. Once the service accepts a cancellation request, the journal keeps it pending until the service confirms the outcome.
+
+### Bound an initial deployment
+
+Use a clean checkout and record its revision with the image build, for example `docker build --build-arg SOURCE_REVISION="$(git rev-parse HEAD)" -t junctionrl:trial .`. Record the base image, installed dependency versions, local image ID and the pushed registry digest separately. The source revision label traces a build. The registry digest pins the exact image because base tags and package versions can change between builds.
+
+For the synthetic job above, allow one E2 standard VM with two vCPUs, a single worker requesting one CPU and 3 GiB, one 12-second simulated episode, no task retries and a 900-second task limit. The task limit excludes provisioning, retention and cleanup time. Before authorising any upload, estimate the cost of the VM, boot disk, image storage, bucket operations, retained output, logs and network transfers in the chosen region. Establish the applicable credits, expiry, maximum allowed charges and the person responsible for cleanup. If coverage is uncertain under a zero-spend requirement, stop at the offline preview.
+
+After the run, verify the result locally and reconcile the job state and charges. Inventory the exact attempt prefix, job record, VM and disks, registry digest and retained logs. Remove only trial resources approved for deletion. Confirm that compute has stopped and record any remaining retention costs. A cancellation exercise or a second submission needs its own allowance. Keep the journal, cost record and result digest for audit.
 
 ## Slurm
 

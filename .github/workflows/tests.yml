@@ -94,11 +94,12 @@ jobs:
         with:
           python-version: '3.12'
       - name: Build the image
-        run: docker build -t junctionrl:ci .
+        run: docker build --build-arg SOURCE_REVISION="$GITHUB_SHA" -t junctionrl:ci .
       - name: Verify the image and record its identity
         run: |
           source_sha="$(git rev-parse HEAD)"
           image_id="$(docker image inspect --format '{{.Id}}' junctionrl:ci)"
+          test "$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' junctionrl:ci)" = "$source_sha"
           printf 'Git SHA %s\nImage ID %s\n' "$source_sha" "$image_id"
           docker image inspect --format 'Linux image size {{.Size}} bytes' junctionrl:ci
           python examples/verify_container.py junctionrl:ci --demo-run "$RUNNER_TEMP/junctionrl-linux-demo"

@@ -91,7 +91,7 @@ const Comparison = (() => {
       if(differs(environments.map(e=>e[key])))blocks.push(label+' differs across runs.');
     }
     if(differs(groups.map(g=>g.expected)))blocks.push('Held-out seed sets differ. No partial overlap is averaged.');
-    if(differs(environments.map(e=>e.decision_s??3)))cautions.push('Decision intervals differ. Equal simulated time can expose learners to different numbers of decisions.');
+    if(differs(environments.map(e=>e.decision_s??3)))cautions.push('Decision intervals differ. Fixed and Queue can change stages at different times. Each row uses its own interval’s reference, even on identical routes.');
     if(differs(environments.map(e=>[e.reward??'queue_sum',e.reward_parameters,e.interval_reward])))
       cautions.push('Reward definitions differ. Compare traffic outcomes instead of training returns.');
     if(differs(runs.map(r=>r.learner?.episodes)))cautions.push('Completed training episode counts differ.');
@@ -106,6 +106,18 @@ const Comparison = (() => {
       return rows.some(r=>!validSeed(r.scheduled)||r.scheduled!==rows[0].scheduled);
     });
     if(badSchedule.length)blocks.push('Scheduled vehicle counts are missing or differ for traffic seed '+badSchedule.slice(0,8).join(', ')+'.');
+    const unverified=[],mismatch=[];
+    for(const seed of seeds){
+      const routes=groups.flatMap(g=>{
+        const row=g.rows.get(seed);
+        return [row,row?.baselines?.fixed,row?.baselines?.queue].map(r=>r?.routes_sha256);
+      });
+      if(routes.includes(undefined))unverified.push(seed);
+      const known=routes.filter(r=>r!==undefined);
+      if(new Set(known).size>1||known.some(r=>typeof r!=='string'||!/^[0-9a-f]{64}$/.test(r)))mismatch.push(seed);
+    }
+    if(mismatch.length)blocks.push('Scheduled routes differ or have an invalid digest for traffic seed '+mismatch.slice(0,8).join(', ')+'.');
+    if(unverified.length)cautions.push('Route digests are missing for traffic seed '+unverified.slice(0,8).join(', ')+'. Matching seeds and counts alone cannot verify identical journeys.');
     const learners=sorted(runs.map(r=>r.learner?.seed));
     // Config letters are local to this selection. Only the learner seed list is ignored.
     const arms=new Map();
@@ -124,7 +136,7 @@ const Comparison = (() => {
       cautions.push('Repeated learner seeds within a configuration are not independent replications. Its spread is withheld.');
     const low=Math.min(...counts),high=Math.max(...counts);
     const replication=counts.length?(low===high?String(low):low+'–'+high):'0';
-    return {groups,seeds,learners,configurations,blocks:unique(blocks),cautions,replication,paired:!blocks.length};
+    return {groups,seeds,learners,configurations,blocks:unique(blocks),cautions,replication,unverified,paired:!blocks.length};
   }
   function reference(model,key){
     if(key==='fixed'||key==='queue')return {name:key==='fixed'?'Fixed':'Queue',value:(_,row)=>row.baselines?.[key]};
@@ -250,7 +262,7 @@ const Comparison = (() => {
     if(model.configurations.some(a=>a.seeds.length===1))messages.push('One learner seed in at least one configuration. Training variability is unknown.');
     const rows=[['run','source_id','algorithm','learner_seed','checkpoint','phase','traffic_seed','scenario','demand',
       'horizon_s','decision_s','metric','unit','learner','reference','reference_value','learner_minus_reference',
-      'arrived','inserted','scheduled','status','cautions','source_file','selection_config','reference_source_id','reference_learner_seed','fixed_value','queue_value','finding_scope']];
+      'arrived','inserted','scheduled','status','cautions','source_file','selection_config','reference_source_id','reference_learner_seed','fixed_value','queue_value','finding_scope','routes_sha256','route_check']];
     for(const k of seed===null?model.seeds:[seed]){
       for(const row of aggregate(model,metric,ref,k)){
         const r=row.group.run,env=r.config?.environment||{};
@@ -262,7 +274,8 @@ const Comparison = (() => {
         rows.push([r.name,r.source,r.learner?.algorithm,r.learner?.seed,r.learner?.checkpoint,'evaluation',k,
           env.scenario,display(env.demand),env.duration_s,env.decision_s??3,metric,metrics[metric].unit,row.actual,
           base.name,row.baseline,row.delta,row.arrived,row.inserted,row.scheduled,status,[...messages,...scoped].join(' | '),'evaluation.json',row.group.configId,
-          model.groups[Number(ref)]?.run.source,model.groups[Number(ref)]?.run.learner.seed,verified('fixed'),verified('queue'),scoped.length?scope:'']);
+          model.groups[Number(ref)]?.run.source,model.groups[Number(ref)]?.run.learner.seed,verified('fixed'),verified('queue'),scoped.length?scope:'',
+          draw?.routes_sha256,!model.paired?'Pairing unavailable':model.unverified.includes(k)?'Unverified':'Matched']);
       }
     }
     return rows.map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n';
@@ -291,7 +304,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     <section class="box cmp-summary">
       <div class="head"><div><h2>Held-out comparison ${help('Each row is one trained learner. A traffic seed specifies a demand draw. Repeating a draw with the same policy does not create another independent learner.')}</h2>
         <p class="sub">${groups.length} learners · ${model.configurations.length} configuration${model.configurations.length===1?'':'s'} · ${replication} learner seed${replication==='1'?'':'s'} per configuration · ${overlap} / ${drawCount} common traffic draws</p></div>
-        <div class="cmp-actions"><span class="cmp-status ${paired?'':'cmp-warn'}">${paired?'Matched traffic':'Pairing unavailable'}</span>
+        <div class="cmp-actions"><span class="cmp-status ${paired&&!model.unverified.length?'':'cmp-warn'}">${!paired?'Pairing unavailable':model.unverified.length?'Seeds and counts only':'Matched routes'}</span>
         <button data-csv ${!seeds.length?'disabled':''}>Export CSV ↓</button></div>
       </div>
       ${blocks.length?'<div class="cmp-block" role="status"><b>Showing individual draws only. Cross-run averages and differences are withheld.</b>'+List(blocks)+'</div>':''}

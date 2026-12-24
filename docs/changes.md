@@ -1,5 +1,15 @@
 # Changes and migration
 
+## JunctionRL 0.2.1 in development
+
+A comparison can now check whether the controllers received the same scheduled SUMO journeys. Matching traffic seeds alone can hide changes in route generation. Older runs remain readable with less evidence about the traffic they received.
+
+Checkpoint validation now follows the list of checkpoints that training committed. If training stopped between saving a model and publishing its checkpoint, a later validation excludes the abandoned model. Where an older run contains two plausible copies for the same episode, check the original run before removing either copy.
+
+The experimental [Batch operator](deployment.md) keeps the reviewed plan and attempt history in a local journal. The offline tests cover cancellation, uncertain submission and checking returned results. Live Google Batch validation is still pending.
+
+The [report guide](reports.md) explains how to check a relocated report. New local jobs record the package version used to start them. To resume one after an upgrade, open the workspace with its original package version.
+
 ## JunctionRL 0.2.0
 
 The [graphical interface](gui.md) opens in a browser on your own machine. Use it to prepare a study, check the exact training settings, run the variants locally and inspect the recorded results. An existing command-line workflow can continue to use the same YAML files and run directories.

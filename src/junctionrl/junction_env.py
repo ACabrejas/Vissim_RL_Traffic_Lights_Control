@@ -12,7 +12,7 @@ from .demand import PROFILES, DemandProfile
 from .junctions import JUNCTIONS, build_junction, write_routes
 from .observations import stage_observation
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
-from .fleet import assign_fleet
+from .fleet import finalize_routes
 from .rewards import queue_sum
 from .stages import StageClock, StageTiming, stage_mask
 from .sumo import MAX_SEED, _start_connection, _sumo_binary, _traffic_metrics
@@ -94,9 +94,7 @@ class JunctionEnv(gym.Env):
             self._tripinfo = directory / "trips.xml"
             net.write_bytes(self.network.xml)
             self._scheduled = write_routes(routes, self.scenario, self.demand, traffic_seed, self.duration)
-            assign_fleet(routes, self.composition, traffic_seed)
-            if self._pedestrian_service:
-                self._pedestrian_service.write_routes(routes)
+            self._routes_sha256 = finalize_routes(routes, self.composition, traffic_seed, self._pedestrian_service)
             conn = _start_connection([
                 _sumo_binary(), "--net-file", str(net), "--route-files", str(routes),
                 "--no-step-log", "true", "--seed", str(traffic_seed), "--time-to-teleport", "-1",
@@ -196,6 +194,7 @@ class JunctionEnv(gym.Env):
                 trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
                 info["traffic_metrics"] = dict(
                     _traffic_metrics(trips, self._scheduled, self._queue_seconds, self.duration),
+                    routes_sha256=self._routes_sha256,
                     teleports=self._teleports, colliding_vehicles=self._collisions,
                 )
                 if self.on_trips:
