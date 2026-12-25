@@ -8,3 +8,4 @@ prune examples/.ipynb_checkpoints
 recursive-include examples/configs *.yaml *.yml *.json
 recursive-include docs/gui *.png
 recursive-include docs *.md *.json *.svg *.css
+include docs/results/tempe-i744-comparison.csv

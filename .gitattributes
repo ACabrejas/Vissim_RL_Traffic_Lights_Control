@@ -1,2 +1,4 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+docs/results/tempe-i744-comparison.csv -text whitespace=cr-at-eol
+docs/results/tempe-i744-comparison.svg -text -diff

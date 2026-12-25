@@ -71,6 +71,10 @@ Start with the per-window scheduled, entered and arrived counts. Check the vehic
 
 With Matplotlib available, the report writes `comparison.csv` and `comparison.svg`. The CSV records each measured controller, condition and traffic window with the emitted route, network and source-demand digests, the checkpoint where applicable, the fault interval and the service and congestion measurements. The two figure panels plot mean queue and recorded arrivals. Unaffected references have clean points only.
 
+![Mean queue and recorded arrivals for one PPO learner and five references across three matched 300-second Tempe windows, with separate markers for clean and dropout](results/tempe-i744-comparison.svg)
+
+The installed Windows workflow check used one PPO learner and three 300-second held-out windows from the same authored trace. Its figure and 27-row table come from the verified report. For example, in window 51 the learner's dropout changed 55 decision observations, while both arms recorded 261 scheduled, 261 entered, 132 arrived and a mean queue of 32.07 vehicles. Coincident outcomes in this window show why the observation changes and traffic results are recorded separately. [Download the comparison CSV](results/tempe-i744-comparison.csv)
+
 Keep the saved run directory, including its manifest, evaluation and validation files, and the learner checkpoint metadata. On a local copy, verify the saved report, regenerate it and verify its new receipt.
 
 ```sh
