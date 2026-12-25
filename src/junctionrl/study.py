@@ -276,7 +276,7 @@ def comparison_artifacts(workspace, job_id, variant):
     """Read the fixed comparison exports from an approved, verified result."""
     from .study_results import _reviewed
 
-    folder, job, _ = _load(workspace, job_id)
+    folder, job, _ = _comparison_job(workspace, job_id)
     if type(variant) is not int or not 1 <= variant <= job["total"]:
         raise ValueError("Select a completed study variant.")
     root, _, _, citations = _reviewed(folder, job, variant)
@@ -294,7 +294,34 @@ def comparison_artifacts(workspace, job_id, variant):
         if sha256(raw).hexdigest() != expected:
             raise ValueError("Comparison export changed since report verification.")
         files.append(dict(name=name, mediaType=media_type, text=raw.decode("utf-8")))
-    return {"files": files}
+    return dict(attemptId=job["attemptId"], definitionId=job["definitionId"], files=files)
+
+
+def _comparison_job(workspace, job_id):
+    folder = _folder(workspace, job_id)
+    row = runner.status(folder.parent, job_id)
+    if "studyId" in row:
+        return folder, row, _review(folder, row)
+    if row.get("reviewedEvaluation") is not True:
+        raise ValueError("Choose a reviewed controller comparison.")
+    return folder, row, None
+
+
+def inspect_comparison(workspace, job_id):
+    """Inspect external plans and normal Workbench receipts through the same readers."""
+    from .study_results import results as measure
+
+    folder, row, reviewed = _comparison_job(workspace, job_id)
+    metrics = reviewed["metrics"] if reviewed else ["mean_queue_vehicles", "vehicle_time_loss_s"]
+    plan = _with_exposure(reviewed) if reviewed else None
+    try:
+        evidence = measure(folder, row, metrics)
+    except (OSError, ValueError):
+        return dict(plan=plan, results=None, error="Verified results unavailable. Check job status and artifacts.")
+    evidence["definitionId"] = row["definitionId"]
+    if reviewed:
+        evidence["studyId"] = reviewed["studyId"]
+    return dict(plan=plan, results=evidence)
 
 
 def copy_without_cap(workspace, job_id):

@@ -299,6 +299,10 @@ def submit(root, job_id, configs, yaml_texts, definition_id, *, investigation=No
             row["investigation"] = investigation.copy()
         if study is not None:
             row["studyId"] = study["studyId"]
+        from ..experiments.config import evaluation_protocol
+
+        if any(evaluation_protocol(config["evaluation"]) for config in configs):
+            row["reviewedEvaluation"] = True
         if workers != 1:
             row["workers"] = workers
         return _start(path, row)

@@ -6,7 +6,7 @@ Choose the smallest installation that will let you complete your first task. A *
 
 ## Prepare Python
 
-Use Python 3.11 for the lessons. Start in a short, writable directory. If you are working from the [source](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.4.0.zip), extract it first and open a terminal beside `pyproject.toml`. Close any environment from the former `rl-tsc` package before you begin. The two distributions provide some of the same commands.
+Use Python 3.11 for the lessons. Start in a short, writable directory. If you are working from the [source](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.4.1.zip), extract it first and open a terminal beside `pyproject.toml`. Close any environment from the former `rl-tsc` package before you begin. The two distributions provide some of the same commands.
 
 In Windows PowerShell, run the following commands.
 
@@ -29,29 +29,29 @@ The virtual environment keeps this project's libraries together. When you return
 Choose one of the following commands in the activated environment. To design experiments in a browser, compare saved runs and export deployment plans, install the small graphical interface.
 
 ```sh
-python -m pip install "junctionrl[gui]==0.4.0"
+python -m pip install "junctionrl[gui]==0.4.1"
 junctionrl-gui --workspace my-study
 ```
 
 To run the experiments here too, include the training libraries. This option installs SUMO and PyTorch. Allow more time for the download.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.4.0"
+python -m pip install "junctionrl[gui,experiment]==0.4.1"
 junctionrl-gui --workspace my-study
 ```
 
 On a machine used only to prepare Google Cloud Batch or Slurm jobs, use the deployment extra. It lets you read a training file and prepare a job without installing a simulator or signing in to a cloud account.
 
 ```sh
-python -m pip install "junctionrl[deploy]==0.4.0"
+python -m pip install "junctionrl[deploy]==0.4.1"
 junctionrl-deploy --help
 ```
 
-For offline dataset inspection from Python, install `junctionrl==0.4.0` without extras. The [manual](https://acabrejas.github.io/JunctionRL/) includes the browser and command-line workflows. Use a separate environment for the release if you also maintain a development checkout.
+For offline dataset inspection from Python, install `junctionrl==0.4.1` without extras. The [manual](https://acabrejas.github.io/JunctionRL/) includes the browser and command-line workflows. Use a separate environment for the release if you also maintain a development checkout.
 
 ## Investigate a recorded decision
 
-The [notebook lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.4.0/docs/research.md) follows a decision from the signal trace to a cited report. The GUI extra lets you save evidence and review a proposal using the offline comparison helper. Add the experiment extra to train and evaluate the approved variants on your CPU. The helper uses local rules. You supply your own client if you want an external AI agent to operate JunctionRL.
+The [notebook lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.4.1/docs/research.md) follows a decision from the signal trace to a cited report. The GUI extra lets you save evidence and review a proposal using the offline comparison helper. Add the experiment extra to train and evaluate the approved variants on your CPU. The helper uses local rules. You supply your own client if you want an external AI agent to operate JunctionRL.
 
 ## Review a Batch job without a cloud account
 
@@ -61,11 +61,11 @@ The browser installation includes the offline review tools. Stop the local workb
 junctionrl-gui --workspace my-study --batch-preview
 ```
 
-In **Review & jobs**, choose **Review Batch**. The [workbench lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.4.0/docs/gui.md#6-preview-one-google-batch-job-offline) includes fictional project and storage identifiers, so you can practise checking a job without giving the workbench credentials. Preview saves the plan locally. You can find it again under **Local jobs → Batch history**.
+In **Review & jobs**, choose **Review Batch**. The [workbench lesson](https://github.com/ACabrejas/JunctionRL/blob/v0.4.1/docs/gui.md#6-preview-one-google-batch-job-offline) includes fictional project and storage identifiers, so you can practise checking a job without giving the workbench credentials. Preview saves the plan locally. You can find it again under **Local jobs → Batch history**.
 
 Leave **Settings → Cloud → Allow cloud spending** off for these lessons. A new workspace starts with spending off and a limit of zero. The preview session stays offline even if another operator changes those settings.
 
-Live Google Batch execution is experimental. The current spending controls have been exercised with simulated provider responses. An earlier Python build completed one live synthetic collection. Before considering a live session, read the [deployment guide](https://github.com/ACabrejas/JunctionRL/blob/v0.4.0/docs/deployment.md) and the [operator's spending controls](https://github.com/ACabrejas/JunctionRL/blob/v0.4.0/docs/cloud-budget.md).
+Live Google Batch execution is experimental. The current spending controls have been exercised with simulated provider responses. An earlier Python build completed one live synthetic collection. Before considering a live session, read the [deployment guide](https://github.com/ACabrejas/JunctionRL/blob/v0.4.1/docs/deployment.md) and the [operator's spending controls](https://github.com/ACabrejas/JunctionRL/blob/v0.4.1/docs/cloud-budget.md).
 
 ## Install from source
 
@@ -82,11 +82,11 @@ The word inside the brackets selects optional libraries. You can replace `experi
 If you already have the wheel, choose one of the commands below instead. Run it from the directory containing the wheel, or give the path to the file. The first command is enough to inspect a dataset. The second includes SUMO and the training libraries.
 
 ```sh
-python -m pip install junctionrl-0.4.0-py3-none-any.whl
+python -m pip install junctionrl-0.4.1-py3-none-any.whl
 ```
 
 ```sh
-python -m pip install "junctionrl-0.4.0-py3-none-any.whl[experiment]"
+python -m pip install "junctionrl-0.4.1-py3-none-any.whl[experiment]"
 ```
 
 The training installation downloads PyTorch and can take considerably longer. The example runs on a CPU. To follow a lesson with a wheel, extract the matching source archive and run the example commands beside `pyproject.toml`. Skip the editable installation in the lesson. This keeps Python pointed at the installed wheel.
@@ -99,7 +99,7 @@ python -c "from importlib.metadata import version; import junctionrl; print(vers
 junctionrl algorithms
 ```
 
-The first command checks the installed dependencies. The second should print `0.4.0` and the path to the package. Look for the source checkout after an editable install or the environment's `site-packages` directory after a wheel install. The final command lists the learning methods the toolkit knows about. It can list a method even when its optional training library is absent.
+The first command checks the installed dependencies. The second should print `0.4.1` and the path to the package. Look for the source checkout after an editable install or the environment's `site-packages` directory after a wheel install. The final command lists the learning methods the toolkit knows about. It can list a method even when its optional training library is absent.
 
 If you installed `gymnasium` or `experiment`, try a short simulation.
 

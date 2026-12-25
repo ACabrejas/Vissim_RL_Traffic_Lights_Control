@@ -1,6 +1,7 @@
 """Named, editable experiment configurations shared across clients."""
 
 from copy import deepcopy
+from collections import Counter
 import json
 
 from .config import normalize
@@ -25,6 +26,16 @@ _DESCRIPTIONS = {
             "The three traffic splits are disjoint.",
             "The example assumes a fixed training budget and final-checkpoint evaluation. "
             "Choose replication, reference comparisons and primary outcomes for the research question.",
+        ],
+    },
+    "tempe_i744": {
+        "description": "Sim2Signal Tempe i744 with protected stages and three additional references.",
+        "assumptions": [
+            "Two 300-second training episodes, a separate validation window and three held-out windows.",
+            "Each window starts empty. Set duration_s to 1200 to use the full window.",
+            "All six windows come from one authored demand trace. They do not establish independent demand replication.",
+            "Webster uses training-window calibration. Max-pressure assigns equal turn shares to each permitted destination "
+            "from a lane and uses unit service weights. These are explicit modelling assumptions.",
         ],
     },
 }
@@ -55,6 +66,31 @@ _CONFIGS = {
 }
 
 
+def _tempe_config():
+    from ..tempe_i744 import SCENARIO, controlled_links
+
+    links = controlled_links()
+    choices = Counter(link.incoming_lane for link in links)
+    movements = [dict(incoming_lane=link.incoming_lane, outgoing_lane=link.outgoing_lane,
+                      turn_ratio=1 / choices[link.incoming_lane], service_weight=1.0) for link in links]
+    return dict(
+        environment=dict(kind="junction", scenario=SCENARIO, duration_s=300, decision_s=1, reward="queue_sum"),
+        algorithm=dict(name="ppo", device="cpu", inputs="traffic_v1", parameters=dict(n_steps=20, batch_size=20, n_epochs=1)),
+        training=dict(episodes=2, policy_seeds=[11], traffic_seeds=[30, 31], checkpoint_every_episodes=1),
+        validation=dict(traffic_seeds=[40]),
+        evaluation=dict(traffic_seeds=[50, 51, 52], reference_controllers=dict(
+            webster=dict(green_s=[19, 9, 11, 14], cycle_s=81,
+                         plan_sha256="127b6c9c18ad0c7afd504e18fcd1606c7d1883693aa351967078d80d7040a8a0",
+                         source=dict(tool_revision="SUMO v1.29.0 tlsCycleAdaptation.py",
+                                     calibration_routes_sha256="36692ec35f164f8064508dce255ee0f802"
+                                                               "a4274dc3636802a680f65f6217714f")),
+            detector_actuated=dict(gap_s=3, detector_distance_m=25),
+            max_pressure=dict(movements=movements)),
+            detector_dropout=dict(lane_id=links[0].incoming_lane, seed=1041, start_s=90, end_s=240,
+                                  duration_s=60, fallback=0)),
+    )
+
+
 def list_presets():
     """Return names with descriptions and assumptions for display before editing."""
     return deepcopy(_DESCRIPTIONS)
@@ -80,9 +116,9 @@ def get_preset(name, overrides=None):
     Changing the algorithm uses its own defaults and explicit parameter overrides.
     The normal config validator rejects unknown keys and incompatible settings.
     """
-    if not isinstance(name, str) or name not in _CONFIGS:
-        raise ValueError(f"Unknown preset {name!r}. Choose from {', '.join(_CONFIGS)}")
-    config = deepcopy(_CONFIGS[name])
+    if not isinstance(name, str) or name not in _DESCRIPTIONS:
+        raise ValueError(f"Unknown preset {name!r}. Choose from {', '.join(_DESCRIPTIONS)}")
+    config = _tempe_config() if name == "tempe_i744" else deepcopy(_CONFIGS[name])
     if overrides is not None:
         if not isinstance(overrides, dict):
             raise ValueError("Preset overrides must be a mapping")

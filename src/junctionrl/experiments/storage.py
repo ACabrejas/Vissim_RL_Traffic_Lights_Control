@@ -113,7 +113,7 @@ def manifest(run):
 
 def validate_measurements(config, phase, result):
     """Check coverage and matched demand. Older runs can only verify vehicle counts."""
-    from .config import dropout_reference_ids, evaluation_protocol, evaluation_reference_ids
+    from .config import TEMPE_I744, dropout_reference_ids, evaluation_protocol, evaluation_reference_ids
 
     learners = {str(seed) for seed in config["training"]["policy_seeds"]}
     protocol = evaluation_protocol(config["evaluation"]) if phase == "evaluation" else {}
@@ -129,6 +129,10 @@ def validate_measurements(config, phase, result):
         if set(row["policies"]) != learners or set(row["baselines"]) != references:
             raise ValueError(f"Incomplete {phase} policy or reference coverage")
         metrics = [*row["policies"].values(), *row["baselines"].values()]
+        for name, settings in protocol.get("reference_controllers", {}).items():
+            receipt = row["baselines"][name].get("reference_controller", {})
+            if receipt.get("id") != name or receipt.get("settings") != settings:
+                raise ValueError("Reference controller receipt differs from reviewed settings")
         if dropout is not None:
             from ..detector_fault import dropout_interval
 
@@ -137,13 +141,30 @@ def validate_measurements(config, phase, result):
                     or set(fault.get("policies", {})) != learners
                     or set(fault.get("baselines", {})) != set(dropout_reference_ids(protocol))):
                 raise ValueError("Incomplete or inconsistent matched detector dropout evidence")
-            metrics.extend([*fault["policies"].values(), *fault["baselines"].values()])
+            affected = [*fault["policies"].values(), *fault["baselines"].values()]
+            for item in affected:
+                trace = item.get("detector_dropout", {})
+                if (trace.get("lane_id") != dropout["lane_id"]
+                        or [trace.get("start_s"), trace.get("end_s")] != fault["interval_s"]
+                        or trace.get("fallback") != dropout["fallback"]
+                        or type(trace.get("unavailable_decisions")) is not int
+                        or type(trace.get("changed_decisions")) is not int
+                        or not 0 <= trace["changed_decisions"] <= trace["unavailable_decisions"]):
+                    raise ValueError("Detector observations differ from the reviewed fault evidence")
+            metrics.extend(affected)
         elif "dropout" in row:
             raise ValueError("Unexpected detector dropout evidence for a clean evaluation")
         digests = {item.get("routes_sha256") for item in metrics}
         if len({item["scheduled"] for item in metrics}) != 1 or len(digests) != 1:
             raise ValueError(f"Different scheduled demand for traffic seed {row['traffic_seed']}")
         digest = digests.pop()
+        environment = config.get("environment", {})
+        if environment.get("scenario") == TEMPE_I744:
+            from ..tempe_i744 import route_provenance
+
+            source = route_provenance(row["traffic_seed"], environment["duration_s"])
+            if any(item.get("benchmark") != source or item["scheduled"] != source["scheduled"] for item in metrics):
+                raise ValueError("Evaluation differs from the pinned Tempe source window")
         if digest is None:
             if protocol:
                 raise ValueError("Reviewed reference and dropout runs require a SUMO route digest")

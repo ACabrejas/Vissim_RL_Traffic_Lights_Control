@@ -219,6 +219,12 @@ def _measure(variant, config, pairs, metrics):
                    coverage=dict(expected=len(seeds) * len(traffic), verified=0))
     if protocol := evaluation_protocol(config["evaluation"]):
         variant["evaluationProtocol"] = protocol
+        for summarized, raw in zip(variant["trafficAccounting"], pairs, strict=True):
+            for group in ("policies", "baselines"):
+                for name, data in raw[group].items():
+                    summarized[group][name]["mean_queue_vehicles"] = data["mean_queue_vehicles"]
+            if benchmark := raw["baselines"]["fixed"].get("benchmark"):
+                summarized["benchmark"] = benchmark
     if paired := dropout_by_draw(pairs):
         variant["dropoutComparison"] = paired
     missing = {}

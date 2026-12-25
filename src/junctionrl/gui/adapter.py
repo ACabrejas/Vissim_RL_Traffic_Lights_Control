@@ -12,7 +12,7 @@ from pathlib import Path
 from junctionrl.dataset import Dataset, _decode, _digest
 from junctionrl.demand import PROFILES
 from junctionrl.experiments.algorithms import capabilities as algorithm_capabilities
-from junctionrl.experiments.config import native_rewards, normalize
+from junctionrl.experiments.config import TEMPE_DEMAND, native_rewards, normalize
 from junctionrl.experiments.storage import manifest, policy_directory, read_json
 from junctionrl.junctions import JUNCTIONS
 from junctionrl.online_rewards import validate_online_reward
@@ -62,18 +62,44 @@ def capabilities():
         "unit_mass_speed": "Mean speed using unit vehicle mass.",
         "delay_fairness": "Penalize queued vehicles and the time they have been stopped.",
     })
+    from ..tempe_i744 import SCENARIO, build_network, controlled_links
+
+    net = build_network()
+    links = controlled_links()
+    scenarios = {name: {**asdict(junction), "approach_lanes": approach_lanes(junction)}
+                 for name, junction in JUNCTIONS.items()}
+    scenarios[SCENARIO] = dict(stages=[dict(name=name) for name in net.stage_names], approach_lanes=[
+        dict(name=arm, count=len(lanes), destinations=lanes)
+        for arm in ("N", "E", "S", "W")
+        for lanes in [[sorted({link.destination for link in links if link.incoming_lane == lane})
+                       for lane in net.lanes if any(link.origin == arm and link.incoming_lane == lane for link in links)]]
+    ])
     return dict(
         # The v0.1 compatibility namespace forwards imports but has no rl-tsc distribution.
         version=version(normalize.__module__.split(".")[0]),
-        scenarios={name: {**asdict(junction), "approach_lanes": approach_lanes(junction)}
-                   for name, junction in JUNCTIONS.items()},
-        demands=list(PROFILES),
+        scenarios=scenarios,
+        demands=[*PROFILES, TEMPE_DEMAND],
         demand_rates={name: profile.hourly_rates_by_approach for name, profile in PROFILES.items()},
         algorithms={name: info for name, info in algorithm_capabilities().items()
                     if "junction" in info["kinds"]},
         inputs=["traffic_v1", "raw"], rewards=list(descriptions),
         reward_descriptions=descriptions, timing=asdict(timing),
+        evaluationControls=evaluation_controls(),
     )
+
+
+def evaluation_controls():
+    from ..experiments.presets import get_preset
+
+    return dict(referenceControllers={
+        "webster": dict(label="Webster", description="Frozen cycle and stage splits from pre-evaluation calibration."),
+        "detector_actuated": dict(label="Detector-actuated", description="Cyclic gap-out with shared green bounds and clearance.",
+                                  defaults=dict(gap_s=3, detector_distance_m=25)),
+        "max_pressure": dict(label="Max-pressure", description="Movement-weighted upstream and downstream queues."),
+    }, detectorDropout=dict(label="Detector dropout", description="Replace one incoming lane queue with zero over a seeded window."),
+        benchmark=dict(id="tempe_i744", label="Sim2Signal Tempe i744",
+                       description="Protected stages and fixed windows from one pinned authored demand trace.",
+                       config=get_preset("tempe_i744")))
 
 
 _PHASES = ("training", "validation", "evaluation")

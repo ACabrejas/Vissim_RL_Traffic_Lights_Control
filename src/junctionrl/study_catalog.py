@@ -133,6 +133,7 @@ def discover() -> dict:
         recording="The recording allowance is per learner. Include every variant when budgeting storage.")
     data = dict(
         schemaVersion=1, version=catalog["version"], template=get_preset("demo"),
+        evaluationControls=catalog["evaluationControls"],
         presets=resolved_presets(),
         algorithms=algorithms, dependencies=versions, kinds=kinds, targets=targets, constraints=constraints,
         scenarios={name: dict(kind=k, **meta)
