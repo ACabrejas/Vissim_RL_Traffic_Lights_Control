@@ -148,3 +148,13 @@
 .d-reviewed-controls .d-line b{min-width:0;text-align:right}
 .d-reviewed-controls ul{padding-inline-start:1.3em}
 .d-reviewed-controls li+li{margin-top:5px}
+.d-block fieldset[data-field^="evaluation."]{min-width:0;margin:12px 0;padding:8px 12px 12px;border:1px solid var(--line);border-radius:6px}
+.d-block fieldset[data-field^="evaluation."] legend{font-size:13px;font-weight:600}
+.d-block fieldset[data-field^="evaluation."] input[type="checkbox"]{accent-color:var(--teal)}
+.d-evaluation-options label{display:block;margin-top:9px}
+.d-evaluation-options small{display:block;margin-left:23px;font-weight:400;color:var(--muted)}
+.d-evaluation-protocol{margin-top:14px;overflow-wrap:anywhere}
+.d-evaluation-detail{margin:8px 0}
+.d-evaluation-detail pre{white-space:pre-wrap}
+.d-evaluation-reference{margin:8px 0}
+.d-evaluation-source ul{padding-inline-start:1.3em}

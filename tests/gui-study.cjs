@@ -32,8 +32,8 @@ test('Local jobs inspects only the selected external study on explicit request',
   t.after(()=>browser.close());
   const page=await browser.newPage();
   page.setDefaultTimeout(4000);
-  const unexpected=[],requests=[];
-  let response={plan,results};
+  const unexpected=[],requests=[],exports=[];
+  let response={plan,results},artifactAttempt=normal.attemptId;
   page.on('pageerror',e=>unexpected.push(e.message));
   await page.route('**/*',route=>{
     const req=route.request(),url=new URL(req.url()),p=url.pathname;
@@ -42,8 +42,8 @@ test('Local jobs inspects only the selected external study on explicit request',
         <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="jobs.css">
         <main><div id="toolbar"></div><div id="view"></div></main>
         <script>function esc(v){const s=document.createElement('span');s.textContent=v??'';return s.innerHTML}</script>
-        <script src="jobs.js"></script><script>Jobs.show()</script>`});
-      if(['/style.css','/jobs.css','/jobs.js'].includes(p))return route.fulfill({path:path.join(gui,p)});
+        <script src="planner.js"></script><script src="jobs.js"></script><script>Jobs.show()</script>`});
+      if(['/style.css','/jobs.css','/planner.js','/jobs.js'].includes(p))return route.fulfill({path:path.join(gui,p)});
       if(p==='/jobs')return route.fulfill({json:[job,normal]});
       for(const row of [job,normal]){
         if(p==='/jobs/'+row.id)return route.fulfill({json:row});
@@ -54,6 +54,13 @@ test('Local jobs inspects only the selected external study on explicit request',
       requests.push(req.postDataJSON());
       return route.fulfill({json:response});
     }
+    if(url.origin===origin&&p==='/study/artifacts'&&req.method()==='POST'){
+      exports.push(req.postDataJSON());
+      return route.fulfill({json:{attemptId:artifactAttempt,definitionId:normal.definitionId,files:[
+        {name:'comparison.csv',mediaType:'text/csv',text:'traffic_seed,clean,dropout\n6,5,8\n'},
+        {name:'comparison.svg',mediaType:'image/svg+xml',text:'<svg xmlns="http://www.w3.org/2000/svg"/>'}
+      ]}});
+    }
     unexpected.push(req.url());
     return route.abort();
   });
@@ -63,7 +70,7 @@ test('Local jobs inspects only the selected external study on explicit request',
   await inspect.waitFor();
   assert.equal(requests.length,0);
   await inspect.click();
-  const table=dialog.locator('table');
+  const table=dialog.locator('.study-values table');
   await table.waitFor();
   assert.match(await table.innerText(),/vehicles.*learners/);
   assert.match(await table.innerText(),/4 \/ 4/);
@@ -109,5 +116,32 @@ test('Local jobs inspects only the selected external study on explicit request',
   await page.locator('[data-job-id="'+normal.id+'"]').click();
   await page.locator('#jobRecover').waitFor();
   assert.equal(await inspect.isVisible(),false);
+  normal.reviewedEvaluation=true;
+  const pair={clean:{mean_queue_vehicles:5},dropout:{mean_queue_vehicles:8},dropout_minus_clean:{mean_queue_vehicles:3}};
+  response={plan:null,results:{...results,studyId:null,jobId:normal.id,definitionId:normal.definitionId,variants:[
+    {...results.variants[0],evaluationProtocol:{reference_controllers:{max_pressure:{links:[]}},
+      detector_dropout:{lane_id:'incoming_0',fallback:0}},
+      dropoutComparison:[{traffic_seed:6,interval_s:[11,20],policies:{8:pair},baselines:{max_pressure:pair}}],
+      trafficAccounting:[{trafficSeed:6,baselines:{max_pressure:{mean_queue_vehicles:5}}}]},
+    {variant:2,verified:false,exclusion:'Report unavailable'}
+  ],comparisons:[]}};
+  await page.locator('#jobsRefresh').click();
+  await inspect.click();
+  assert.equal(await page.locator('#jobRecover').isVisible(),true);
+  await dialog.getByText('V1 · Evidence and learner means').click();
+  const matched=dialog.getByRole('table',{name:/seed 6/});
+  assert.match(await matched.innerText(),/dropout 11–20 s/);
+  assert.match(await matched.innerText(),/Max-pressure reference\s+Mean queue \(vehicles\)\s+5\s+8\s+3/);
+  await dialog.getByText('Clean controller results by draw').click();
+  assert.match(await dialog.getByLabel('Clean controller results table').innerText(),/Max-pressure reference · seed 6/);
+  assert.equal(await dialog.locator('[data-export-variant="2"]').count(),0);
+  for(const [label,name] of [['data','comparison.csv'],['figure','comparison.svg']]){
+    const [download]=await Promise.all([page.waitForEvent('download'),dialog.getByRole('button',{name:new RegExp('Download comparison '+label)}).click()]);
+    assert.equal(download.suggestedFilename(),name);
+  }
+  artifactAttempt='f'.repeat(32);
+  await dialog.getByRole('button',{name:/Download comparison data/}).click();
+  await dialog.getByText(/attempt changed/).waitFor();
+  assert.deepEqual(exports,Array.from({length:3},()=>({jobId:normal.id,variant:1})));
   assert.deepEqual(unexpected,[]);
 });

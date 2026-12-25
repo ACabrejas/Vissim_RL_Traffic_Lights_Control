@@ -16,20 +16,96 @@ window.Planner=(()=>{
   const bytes=n=>n>=1e9?num(n/1e9)+' GB':n>=1e6?num(n/1e6)+' MB':num(n)+' B';
   const cell=(label,note)=>'<div><strong>'+esc(label)+'</strong><small>'+esc(note)+'</small></div>';
   const line=(label,amount)=>'<div class="d-line"><span>'+esc(label)+'</span><b>'+esc(amount)+'</b></div>';
+  const referenceNames={fixed:'Fixed',queue:'Queue',webster:'Webster',
+    detector_actuated:'Detector-actuated',max_pressure:'Max-pressure'};
+  const referenceName=id=>referenceNames[id]??id;
+  const dropoutFields={lane_id:'Incoming queue lane',seed:'Fault seed',start_s:'Window start (s)',
+    end_s:'Window end (s)',duration_s:'Dropout duration (s)'};
+  function evaluationFields(api){
+    const catalogue=api.caps.evaluationControls;
+    if(!catalogue)return '';
+    const {evaluation,environment}=api.config;
+    const selected=evaluation.reference_controllers??{};
+    const preset=catalogue.benchmark?.config;
+    const sameBenchmark=preset?.environment.scenario===environment.scenario;
+    const defaults=sameBenchmark?preset.evaluation.reference_controllers??{}:{};
+    const references=Object.entries(catalogue.referenceControllers??{}).map(([id,info])=>{
+      const available=Object.hasOwn(selected,id)||Object.hasOwn(defaults,id)||info.defaults;
+      return `<label><input type="checkbox" data-reference="${esc(id)}" ${Object.hasOwn(selected,id)?'checked':''}
+        ${available?'':'disabled'}> ${esc(info.label??referenceName(id))}
+        <small>${esc(available?info.description:'Select the benchmark preset for its reviewed geometry and settings.')}</small></label>`;
+    }).join('');
+    const fault=evaluation.detector_dropout;
+    const controls=fault?`<div class="d-pair">${Object.entries(dropoutFields).map(([key,label])=>
+      `<label>${esc(label)}<input data-dropout="${key}" data-field="evaluation.detector_dropout.${key}"
+        ${key==='lane_id'?'type="text"':'type="number" step="1" min="'+(['duration_s','end_s'].includes(key)?1:0)+'"'}
+        value="${esc(fault[key])}"></label>`).join('')}</div>`:'';
+    return `<div class="d-block box"><h2>Held-out evaluation ${help('Reference controllers and detector dropout apply only during held-out evaluation. The clean and dropout runs use the same checkpoint, demand and scored window.')}</h2>
+      <fieldset class="d-evaluation-options" data-field="evaluation.reference_controllers" tabindex="-1">
+        <legend>Reference controllers</legend><p class="sub">Fixed and Queue are included in every evaluation.</p>${references}
+      </fieldset>
+      <fieldset data-field="evaluation.detector_dropout" tabindex="-1"><legend>Observation stress test</legend>
+        <label><input type="checkbox" id="detectorDropout" ${fault?'checked':''}> ${esc(catalogue.detectorDropout?.label??'Detector dropout')}</label>
+        <p class="sub">${esc(catalogue.detectorDropout?.description??'Replay a seeded dropout of one incoming-lane queue observation, paired with a clean evaluation.')}</p>
+        ${controls}${fault?'<p class="sub">Times are relative to episode start. The seed determines where the dropout begins inside the window. The affected queue observation receives 0.</p>':''}
+      </fieldset><div id="d-evaluation-preview" aria-live="polite"></div></div>`;
+  }
+  function bindEvaluation(container,api,rerender){
+    const catalogue=api.caps.evaluationControls;
+    if(!catalogue)return;
+    for(const input of container.querySelectorAll('[data-reference]')){
+      const id=input.dataset.reference;
+      input.onchange=()=>{
+        const current=api.config.evaluation.reference_controllers??{};
+        const next={...current};
+        if(input.checked){
+          const preset=catalogue.benchmark?.config;
+          const defaults=preset?.environment.scenario===api.config.environment.scenario?
+            preset.evaluation.reference_controllers?.[id]:undefined;
+          next[id]=api.restoreEvaluation('reference:'+id)??defaults??catalogue.referenceControllers[id].defaults;
+        }else{
+          api.keepEvaluation('reference:'+id,current[id]);
+          delete next[id];
+        }
+        api.change('evaluation.reference_controllers',Object.keys(next).length?next:undefined);
+      };
+      // Imported settings can be switched off and restored during the same editing session.
+      if(api.restoreEvaluation('reference:'+id))input.disabled=false;
+    }
+    const toggle=container.querySelector('#detectorDropout');
+    toggle.onchange=()=>{
+      const previous=api.config.evaluation.detector_dropout;
+      if(previous)api.keepEvaluation('dropout',previous);
+      const preset=catalogue.benchmark?.config;
+      const settings=preset?.environment.scenario===api.config.environment.scenario?preset.evaluation.detector_dropout:undefined;
+      const end=api.config.environment.duration_s;
+      api.change('evaluation.detector_dropout',toggle.checked?api.restoreEvaluation('dropout')??settings??{
+        lane_id:'',seed:1,start_s:0,end_s:end,duration_s:Math.min(end,api.config.environment.decision_s??3),fallback:0
+      }:undefined);
+      rerender('#detectorDropout');
+    };
+    for(const input of container.querySelectorAll('[data-dropout]')){
+      input.oninput=()=>api.change(input.dataset.field,input.type==='text'?input.value:
+        Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null);
+    }
+  }
   function fields(container,api){
     const d=api.draft, config=d.config, training=config.training, rec=training.recording;
     const field=(path,label,list=false,desc='',min=1)=>{
       const raw=path==='workers'?d.workers:at(config,path);
       return `<label>${esc(label)}<input data-field="${path}" ${list?'type="text"':'type="number" min="'+min+'" step="1"'} value="${esc(list?raw.join(', '):raw??'')}">${desc?'<small>'+esc(desc)+'</small>':''}</label>`;
     };
-    const choices={'environment.reward':api.caps.rewards,'environment.demand':api.caps.demands,'algorithm.inputs':api.caps.inputs};
+    const benchmark=api.caps.evaluationControls?.benchmark?.config;
+    const onBenchmark=config.environment.scenario===benchmark?.environment.scenario;
+    const demandOptions=onBenchmark?['tempe_observed']:api.caps.demands.filter(v=>v!==benchmark?.environment.demand);
+    const choices={'environment.reward':api.caps.rewards,'environment.demand':demandOptions,'algorithm.inputs':api.caps.inputs};
     const {path,values}=d.comparison,base=path?at(config,path):null;
     const options=choices[path];
     container.innerHTML=`<div class="d-block box">
       <div class="head"><h2>Compare one factor ${help('Each alternative changes exactly one setting from the baseline draft. All learner and traffic seeds stay paired.')}</h2>
       <span class="tag" id="variantCount"></span></div>
       <div class="d-pair">
-        <label>Variable<select id="factor" data-field="comparison.path">${Object.entries(factors).map(([k,v])=>'<option value="'+k+'" '+(path===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
+        <label>Variable<select id="factor" data-field="comparison.path">${Object.entries(factors).filter(([k])=>!onBenchmark||k!=='environment.demand'||k===path).map(([k,v])=>'<option value="'+k+'" '+(path===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
         <div><b>Baseline</b><div class="d-static">${esc(value(base))}</div></div>
       </div>
       ${options?`<fieldset class="d-options" data-field="comparison.values" tabindex="-1"><legend>Alternatives</legend>${options.filter(v=>v!==base).map(v=>`<label><input type="checkbox" value="${esc(v)}" ${values.includes(v)?'checked':''}> ${esc(v)}</label>`).join('')}</fieldset>`:
@@ -44,6 +120,7 @@ window.Planner=(()=>{
         ${field('validation.traffic_seeds','Validation traffic',true)}
         ${field('evaluation.traffic_seeds','Held-out traffic',true)}
       </div></div>
+      ${evaluationFields(api)}
       <div class="d-block box"><h2>Budget & recording</h2>
       <div class="d-pair">
         ${field('training.episodes','Episodes per learner')}
@@ -71,13 +148,17 @@ window.Planner=(()=>{
     container.querySelectorAll('.d-options input').forEach(input=>input.onchange=()=>{
       api.change('comparison.values',[...container.querySelectorAll('.d-options input:checked')].map(el=>el.value));
     });
-    container.querySelectorAll('input[data-field]').forEach(input=>input.oninput=()=>{
+    container.querySelectorAll('input[data-field]:not([data-dropout])').forEach(input=>input.oninput=()=>{
       const key=input.dataset.field;
       const v=input.type==='number'?
         input.value===''&&key.endsWith('.byte_limit')&&!input.validity.badInput?undefined:
           Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null:
         input.value.trim()===''?[]:input.value.split(',').map(s=>/^\s*-?\d+\s*$/.test(s)?Number(s):s.trim());
       api.change(key,v);
+    });
+    bindEvaluation(container,api,selector=>{
+      fields(container,api);
+      container.querySelector(selector).focus({preventScroll:true});
     });
   }
   function matrix(d,variants,summary){
@@ -164,7 +245,61 @@ window.Planner=(()=>{
       ${weighted?`<p class="sub">${esc(weighted.aggregation)} ${esc(weighted.scaling)}</p><ul>
         ${weighted.terms.map(term=>`<li><b>${esc(term.weight)} × ${esc(words(term.name))}</b> · ${esc(term.equation)}
           ${Object.keys(term.parameters??{}).length?' · '+esc(JSON.stringify(term.parameters)):''}</li>`).join('')}</ul>`:''}
-      ${reference?.note?`<p class="sub">${esc(reference.note)}${reference.queueFallsBackToFixed?' The queue reference can fall back to the fixed reference.':''}</p>`:''}</div>`;
+      ${reference?.note?`<p class="sub">${esc(reference.note)}${reference.queueFallsBackToFixed?' The queue reference can fall back to the fixed reference.':''}</p>`:''}
+      ${evaluationProtocol(reference)}</div>`;
+  }
+
+  const readable=key=>key.replace(/([a-z])([A-Z])/g,'$1 $2').replaceAll('_',' ');
+  function inspectedSettings(settings){
+    if(!settings||typeof settings!=='object')return '';
+    return Object.entries(settings).map(([key,setting])=>{
+      if(setting&&typeof setting==='object')
+        return `<details class="d-evaluation-detail"><summary>${esc(readable(key))}</summary><pre tabindex="0">${esc(JSON.stringify(setting,null,2))}</pre></details>`;
+      return line(readable(key),setting===null?'Unavailable':String(setting));
+    }).join('');
+  }
+  function benchmarkSource(benchmark){
+    const source=Object.values(benchmark).find(rows=>Array.isArray(rows)&&rows.length)?.[0];
+    if(!source)return inspectedSettings(benchmark);
+    const {source_url,source_revision,source_license,source_trace_count,...rest}=source;
+    const hashes=Object.fromEntries(Object.entries(rest).filter(([key])=>key.endsWith('_sha256')));
+    return `<div class="d-evaluation-source">
+      ${line('Source',source_url)}${line('Pinned revision',source_revision)}${line('Licence',source_license)}
+      ${line('Observed demand traces',source_trace_count)}
+      <p class="sub">The windows come from one observed demand trace. Route seed labels identify windows in this recipe.</p>
+      <ul>${Object.entries(benchmark).flatMap(([role,rows])=>rows.map(row=>`<li>${esc(role)} · route ${esc(row.route_seed)} ·
+        ${esc(row.source_begin_s)}–${esc(row.source_end_s)} s in the source clock · ${esc(row.scheduled)} scheduled vehicles</li>`)).join('')}</ul>
+      <details class="d-evaluation-detail"><summary>Source asset hashes</summary>${inspectedSettings(hashes)}</details></div>`;
+  }
+  function evaluationProtocol(protocol){
+    if(!protocol)return '';
+    const {evaluationReferences=protocol.reference_controllers,detectorDropout=protocol.detector_dropout,benchmark}=protocol;
+    if(!evaluationReferences&&!detectorDropout&&!benchmark)return '';
+    const references=evaluationReferences??{};
+    const ids=[...new Set(['fixed','queue',...Object.keys(references)])];
+    const condition=id=>!detectorDropout?'':['queue','max_pressure'].includes(id)?' · clean and dropout':' · clean only';
+    return `<section class="d-evaluation-protocol"><h3>Evaluation protocol</h3>
+      <p class="sub">${detectorDropout?'Clean and detector dropout use matched traffic draws and the same learner checkpoints.':'Clean held-out evaluation.'}</p>
+      ${benchmark?`<details class="d-evaluation-detail" open><summary>Benchmark source and traffic coverage</summary>
+        ${benchmarkSource(benchmark)}</details>`:''}
+      <div class="d-evaluation-references">${ids.map(id=>{
+        const name=esc(referenceName(id)+' reference'+condition(id));
+        const settings=inspectedSettings(references[id]);
+        return settings?`<details class="d-evaluation-detail"><summary>${name}</summary>${settings}</details>`:
+          `<p class="d-evaluation-reference">${name}</p>`;
+      }).join('')}</div>
+      ${detectorDropout?`<details class="d-evaluation-detail" open><summary>Detector dropout settings</summary>
+        <p class="sub">The affected observation is the incoming-lane halting count used by the learner, Queue and any selected Max-pressure reference. Fixed, Webster and Detector-actuated are evaluated in the clean condition.</p>
+        ${inspectedSettings(detectorDropout)}</details>`:''}</section>`;
+  }
+  function evaluationPreview(plan){
+    if(plan.errors.length)return '<p class="sub">Resolve the highlighted settings to preview evaluation.</p>';
+    if(!plan.referenceControls)return '<p class="sub">Effective evaluation preview unavailable.</p>';
+    return plan.referenceControls.map((protocol,i)=>{
+      const content=evaluationProtocol(protocol);
+      return !content?'':plan.referenceControls.length===1?content:
+        `<details class="d-evaluation-detail" ${i===0?'open':''}><summary>${esc(plan.variants[i].label)}</summary>${content}</details>`;
+    }).join('');
   }
 
   function exposureSummary(result){
@@ -216,7 +351,7 @@ window.Planner=(()=>{
       <div class="scroll"><table class="results d-table d-wide"><thead><tr><th>Variant</th><th>Learner seed</th><th>Episodes</th><th>Decisions</th><th>Training (s)</th><th>State</th></tr></thead><tbody>
       ${s.jobs.map(j=>`<tr><td>${esc(j.variant)}</td><td>${num(j.seed)}</td><td>${num(j.episodes)}</td><td>${num(j.decisions)}</td><td>${num(j.seconds)}</td><td>Planned</td></tr>`).join('')}</tbody></table></div>
       <details class="d-pad"><summary>How the estimate is calculated</summary>
-      <p>${num(s.episodes)} ${s.sharedExposure?'completed training episodes, plus any partial final rollout':'requested training episodes'}, ${num(s.validationEpisodes)} checkpoint validation draws and ${num(s.finalValidationEpisodes)} final validation draws. Held-out evaluation covers ${num(s.evaluationEpisodes)} learner and ${num(s.referenceEpisodes)} fixed or queue reference draws.</p></details></div>
+      <p>${num(s.episodes)} ${s.sharedExposure?'completed training episodes, plus any partial final rollout':'requested training episodes'}, ${num(s.validationEpisodes)} checkpoint validation draws and ${num(s.finalValidationEpisodes)} final validation draws. Held-out evaluation covers ${num(s.evaluationEpisodes)} learner and ${num(s.referenceEpisodes)} reference runs.</p></details></div>
       <details class="box d-block"><summary>Resolved package configurations</summary><pre>${esc(JSON.stringify(variants,null,2))}</pre></details>`:''}`;
   }
   function report(d,r,caps,source){
@@ -246,5 +381,5 @@ window.Planner=(()=>{
     '', 'Planned learner runs',...s.jobs.map(j=>j.variant+' · learner '+j.seed+' · '+j.episodes+' episodes · '+j.seconds+' s'),
     '',...r.warnings.map(w=>'Note · '+w.message)].join('\n');
   }
-  return {fields,matrix,status,workload,changes,review,reviewedControls,report,num};
+  return {fields,matrix,status,workload,changes,review,reviewedControls,evaluationPreview,evaluationProtocol,referenceName,report,num};
 })();

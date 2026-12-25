@@ -81,21 +81,28 @@
   window.renderScenario=(container,ctx)=>{
     const {caps}=ctx, env=structuredClone(ctx.config.environment);
     const {scenarios}=caps;
+    const benchmark=caps.evaluationControls?.benchmark;
+    const isBenchmark=benchmark?.config.environment.scenario===env.scenario;
+    const hasSchematic=!isBenchmark||Array.isArray(scenarios[env.scenario]?.approaches);
+    const regularScenarios=Object.keys(scenarios).filter(name=>name!==benchmark?.config.environment.scenario);
+    const regularDemands=caps.demands.filter(name=>name!==benchmark?.config.environment.demand);
     const timing={...caps.timing,...env.signal_timing};
     const custom=typeof env.demand==='object', originalDemand=env.demand;
     container.innerHTML=`<div class="vj">
       <section class="box">
-        <div class="vj-between"><h2>Junction &amp; demand</h2><span class="sub">Catalogue schematic</span></div>
+        <div class="vj-between"><h2>Junction &amp; demand</h2><span class="sub">${isBenchmark?'Pinned SUMO programme':'Catalogue schematic'}</span></div>
         <div class="vj-pair">
-          ${select('environment.scenario','Junction',Object.keys(scenarios),env.scenario)}
-          ${select('environment.demand','Demand profile',caps.demands,custom?'custom':env.demand??'balanced',pretty,'Hourly arrival rates vary through equal periods of the episode. The traffic seed determines individual arrivals.')}
+          ${isBenchmark?`<div data-field="environment.scenario" tabindex="-1"><b>${esc(benchmark.label)}</b><p class="sub">${esc(benchmark.description)}</p></div>
+            <div data-field="environment.demand" tabindex="-1"><b>Observed demand</b><p class="sub">See Study for the source clock, route windows and traffic coverage.</p></div>`:
+            select('environment.scenario','Junction',regularScenarios,env.scenario)+
+            select('environment.demand','Demand profile',regularDemands,custom?'custom':env.demand??'balanced',pretty,'Hourly arrival rates vary through equal periods of the episode. The traffic seed determines individual arrivals.')}
         </div>
-        <div class="vj-layout"><div class="vj-diagram"></div><div>
-          <div class="vj-between"><h3>Signal stages ${help('Select a stage to inspect its permitted movements. The controller can request any stage in the configured set. Previewing a stage does not change the draft.')}</h3><small>Preview only</small></div>
+        <div ${hasSchematic?'class="vj-layout"':''}>${hasSchematic?'<div class="vj-diagram"></div>':''}<div>
+          <div class="vj-between"><h3>Signal stages ${help(hasSchematic?'Select a stage to inspect its permitted movements. The controller can request any stage in the configured set. Previewing a stage does not change the draft.':'Select a stage to inspect its label in the pinned programme.')}</h3><small>Preview only</small></div>
           <div class="vj-stages" role="group" aria-label="Preview signal stage"></div>
           <div class="vj-description" aria-live="polite"></div>
-          <div class="vj-demand"><div class="vj-between"><b>Incoming demand</b><small>Peak veh/h ${help('Each bar represents one period from left to right. The number is the peak hourly arrival rate for this approach. Focus or hover on a row for exact rates.')}</small></div>
-            <div class="vj-rates-host"></div></div>
+          ${isBenchmark?'':`<div class="vj-demand"><div class="vj-between"><b>Incoming demand</b><small>Peak veh/h ${help('Each bar represents one period from left to right. The number is the peak hourly arrival rate for this approach. Focus or hover on a row for exact rates.')}</small></div>
+            <div class="vj-rates-host"></div></div>`}
         </div></div>
       </section>
       <section class="box">
@@ -114,8 +121,8 @@
     const showRates=()=>find('rates-host').innerHTML=ratesChart(layout(),typeof env.demand==='object'?env.demand:caps.demand_rates[env.demand??'balanced']);
     function preview(i){
       const data=layout(),stage=data?.stages[i];
-      find('diagram').innerHTML=schematic(data,stage);
-      find('description').innerHTML=stage?`<strong>${i} · ${esc(stage.name)}</strong><div>${stage.movements.map(pair=>'<span>'+esc(movement(pair))+'</span>').join('')}</div>`:'';
+      if(hasSchematic)find('diagram').innerHTML=schematic(data,stage);
+      find('description').innerHTML=stage?`<strong>${i} · ${esc(stage.name)}</strong><div>${(stage.movements??[]).map(pair=>'<span>'+esc(movement(pair))+'</span>').join('')}</div>`:'';
       find('stages').querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',Number(btn.dataset.index)===i));
     }
     function rebuild(){
@@ -124,15 +131,15 @@
       find('stages').innerHTML=ids.map(i=>`<button type="button" aria-label="Stage ${i} · ${esc(stages[i].name)}" data-index="${i}" data-tip="${esc(stages[i].name)}">${i}</button>`).join('');
       find('stages').querySelectorAll('button').forEach(btn=>btn.onclick=()=>preview(Number(btn.dataset.index)));
       preview(ids[0]);
-      showRates();
+      if(!isBenchmark)showRates();
     }
-    control(container,'environment.scenario').onchange=e=>{
+    if(!isBenchmark)control(container,'environment.scenario').onchange=e=>{
       env.scenario=e.target.value;
       const changes={'environment.scenario':env.scenario};
       if('stage_indices' in env){delete env.stage_indices; changes['environment.stage_indices']=undefined}
       ctx.update(changes); rebuild();
     };
-    control(container,'environment.demand').onchange=e=>{
+    if(!isBenchmark)control(container,'environment.demand').onchange=e=>{
       env.demand=e.target.value==='custom'?originalDemand:e.target.value;
       ctx.change('environment.demand',env.demand);
       showRates();

@@ -15,13 +15,13 @@ window.Jobs=(()=>{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
     });
     const body=await response.json();
-    if(!response.ok||(body.error&&!(path==='/study/inspect'&&body.plan)))throw Error(body.error||'Request failed.');
+    if(!response.ok||(body.error&&path!=='/study/inspect'))throw Error(body.error||'Request failed.');
     return body;
   }
   function modal(id,heading,body,cta,submit){
     const d=document.createElement('dialog');
     d.id=id;d.className='job-modal';d.setAttribute('aria-labelledby','jobHeading');
-    d.innerHTML=`<header><small>${submit?'LOCAL EXECUTION':'EXTERNAL STUDY · READ ONLY'}</small><h2 id="jobHeading">${esc(heading)}</h2></header>
+    d.innerHTML=`<header><small>${submit?'LOCAL EXECUTION':'SAVED EVIDENCE · READ ONLY'}</small><h2 id="jobHeading">${esc(heading)}</h2></header>
       <div class="job-body">${body}</div>
       <footer><div role="alert" class="job-error"></div><div class="job-actions">
       <button id="dismissRun" autofocus>Back</button>
@@ -48,6 +48,7 @@ window.Jobs=(()=>{
     return {dialog:d,body:d.querySelector('.job-body'),accept,error};
   }
   const showCount=value=>Number.isSafeInteger(value)&&value>=0 ? value.toLocaleString() : '—';
+  const showMeasure=value=>Number.isFinite(value)?Number(value.toPrecision(6)).toLocaleString(undefined,{maximumFractionDigits:6}):'—';
   function reviewExposure(item,config,index,plan){
     const training=item.training, learning=item.learning, saves=item.checkpoints;
     const recording=config?.training?.recording;
@@ -126,13 +127,74 @@ window.Jobs=(()=>{
     if(validation.status==='verified')return 'Checkpoint validation verified · '+showCount(validation.rows)+' rows';
     return 'Checkpoint validation '+validation.status+' · '+(validation.reason||'Details unavailable');
   }
+  const evaluationMetrics=[['Mean queue (vehicles)','mean_queue_vehicles'],
+    ['Time loss (vehicle-s)','vehicle_time_loss_s'],['Admitted (vehicles)','inserted'],['Arrived (vehicles)','arrived']];
+  function controllerResults(draw,render){
+    return ['policies','baselines'].flatMap(group=>Object.entries(draw[group]??{}).map(([id,row])=>
+      render(group==='policies'?'Learner '+id:Planner.referenceName(id)+' reference',row))).join('');
+  }
+  function cleanEvaluationTable(rows){
+    if(!Array.isArray(rows)||!rows.length)return '';
+    return `<details><summary>Clean controller results by draw</summary><div class="job-table-scroll" tabindex="0" aria-label="Clean controller results table">
+      <table class="job-learning"><thead><tr><th scope="col">Controller · traffic draw</th>
+      ${evaluationMetrics.map(([label])=>`<th scope="col">${esc(label)}</th>`).join('')}</tr></thead><tbody>
+      ${rows.map(draw=>controllerResults(draw,(name,row)=>`<tr><th scope="row">${esc(name)} · seed ${esc(draw.trafficSeed)}</th>
+        ${evaluationMetrics.map(([,key])=>`<td>${esc(showMeasure(row[key]))}</td>`).join('')}</tr>`)).join('')}</tbody></table></div></details>`;
+  }
+  function dropoutEvaluationTable(rows){
+    if(!Array.isArray(rows)||!rows.length)return '';
+    return `<details open><summary>Matched detector-dropout comparison</summary>
+      <p>Differences are dropout minus clean. Times are relative to episode start, with the end second excluded.</p>
+      ${rows.map(draw=>`<div class="job-table-scroll" tabindex="0" aria-label="Dropout results for traffic seed ${esc(draw.traffic_seed)}">
+        <table class="job-learning"><caption>Traffic seed ${esc(draw.traffic_seed)} · dropout ${esc(draw.interval_s?.join('–'))} s</caption>
+        <thead><tr><th scope="col">Controller</th><th scope="col">Metric</th><th scope="col">Clean</th>
+        <th scope="col">Dropout</th><th scope="col">Difference</th></tr></thead><tbody>
+        ${controllerResults(draw,(name,row)=>evaluationMetrics.map(([label,key])=>`<tr><th scope="row">${esc(name)}</th>
+          <td>${esc(label)}</td>${['clean','dropout','dropout_minus_clean'].map(condition=>
+            `<td>${esc(showMeasure(row[condition]?.[key]))}</td>`).join('')}</tr>`).join(''))}</tbody></table></div>`).join('')}</details>`;
+  }
+  function evaluationEvidence(variant){
+    const protocol=variant.evaluationProtocol??{};
+    const windows=(variant.trafficAccounting??[]).flatMap(row=>row.benchmark?[row.benchmark]:[]);
+    if(!protocol.reference_controllers&&!protocol.detector_dropout&&!windows.length)return '';
+    const downloadable=variant.checkpointValidation?.status!=='invalid';
+    return `${Planner.evaluationProtocol({...protocol,benchmark:windows.length?{evaluation:windows}:undefined})}
+      ${cleanEvaluationTable(variant.trafficAccounting)}
+      ${dropoutEvaluationTable(variant.dropoutComparison)}
+      ${downloadable?`<div class="job-evaluation-export">
+        <button type="button" data-export-variant="${esc(variant.variant)}" data-mime="text/csv">Download comparison data (CSV)</button>
+        <button type="button" data-export-variant="${esc(variant.variant)}" data-mime="image/svg+xml">Download comparison figure (SVG)</button>
+        <small role="status"></small></div>`:''}`;
+  }
+  async function downloadComparison(job,button){
+    const status=button.parentElement.querySelector('[role="status"]');
+    const buttons=button.parentElement.querySelectorAll('button');
+    for(const item of buttons)item.disabled=true;
+    status.textContent='Checking verified comparison evidence…';
+    try{
+      const variant=Number(button.dataset.exportVariant), mediaType=button.dataset.mime;
+      const {files,attemptId,definitionId}=await request('/study/artifacts',{jobId:job.id,variant});
+      if(attemptId!==job.attemptId||definitionId!==job.definitionId)
+        throw Error('The job definition or attempt changed. Refresh Execution and inspect again.');
+      const file=files.find(item=>item.mediaType.split(';')[0]===mediaType);
+      const name=mediaType==='text/csv'?'comparison.csv':'comparison.svg';
+      if(file?.name!==name||typeof file.text!=='string')throw Error('The verified comparison download is unavailable.');
+      if(!button.isConnected)return;
+      const url=URL.createObjectURL(new Blob([file.text],{type:mediaType}));
+      const link=document.createElement('a');
+      link.href=url;link.download=name;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),0);
+      status.textContent='Comparison download prepared.';
+    }catch(error){status.textContent=error.message}
+    finally{for(const item of buttons)item.disabled=false}
+  }
   function renderStudy(body,job,{plan,results,error}){
-    const variants=plan.definition.variants;
-    const workload=plan.workload;
-    const {training,validation,evaluation}=variants[0].config;
+    const variants=plan?.definition.variants;
+    const workload=plan?.workload;
+    const {training,validation,evaluation}=variants?.[0].config??{};
     const json=data=>'<pre tabindex="0">'+esc(JSON.stringify(data,null,2))+'</pre>';
     body.innerHTML=`<div class="job-row"><b>Job ${esc(short(job.id))} · Attempt ${esc(job.attempt)}</b>${badge(results?.state||job.state)}</div>
-      ${plan.question?`<p>${esc(plan.question)}</p>`:''}
+      ${plan?`${plan.question?`<p>${esc(plan.question)}</p>`:''}
       <div class="job-fields">${field('Target',plan.target)}${field('Variants',variants.length)}
         ${field('Learner runs',workload.learners)}${field('Metrics',plan.metrics.length)}</div>
       <small>Study ID · approved plan</small><code class="job-path">${esc(plan.studyId)}</code>
@@ -153,24 +215,27 @@ window.Jobs=(()=>{
           return controls?`<details><summary>${esc(v.label)} · Scientific settings</summary>${controls}</details>`:'';
         }).join('')}
         <details><summary>Full approved plan · JSON</summary>${json(plan)}</details>
-      </details>
+      </details>`:`<p>Job · ${esc(job.id)}<br>Attempt · ${esc(job.attemptId)}</p>
+        <small>Reviewed Workbench definition</small><code class="job-path">${esc(job.definitionId)}</code>`}
       ${error?'<p class="job-warning">'+esc(error)+'</p>':''}
       <h3>Held-out results</h3>
       <section class="study-results"><p>Results unavailable. Reopen this snapshot after the job reports.</p></section>`;
     if(!results)return;
     const section=body.querySelector('.study-results');
-    const complete=results.complete===true&&results.variants.length===variants.length&&results.variants.every(v=>v.verified===true);
+    const expected=variants?.length??job.total;
+    const complete=results.complete===true&&results.variants.length===expected&&results.variants.every(v=>v.verified===true);
     const comparable=new Set(results.variants.filter(v=>
       v.verified===true&&v.checkpointValidation?.status!=='invalid').map(v=>v.variant));
-    const finished=job.state==='completed'&&results.variants.length===variants.length&&results.variants.every(v=>v.verified===true);
+    const finished=job.state==='completed'&&results.variants.length===expected&&results.variants.every(v=>v.verified===true);
     const validationLimited=results.variants.some(v=>v.checkpointValidation?.status==='invalid');
     const pairs=finished&&(complete||validationLimited)?
       results.comparisons.filter(p=>comparable.has(p.left)&&comparable.has(p.right)):[];
+    const metrics=plan?.metrics??Object.keys(results.units??{});
     section.innerHTML=`<div class="job-row">
-        <select aria-label="Held-out metric">${plan.metrics.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')}</select>
+        ${metrics.length?`<select aria-label="Held-out metric">${metrics.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')}</select>`:''}
         <span class="job-badge">${complete?'Verified':'Partial or limited'}</span></div>
       <div class="study-values" aria-live="polite"></div>
-      <ul>${results.limitations.map(text=>'<li>'+esc(text)+'</li>').join('')}</ul>
+      <ul>${(results.limitations??[]).map(text=>'<li>'+esc(text)+'</li>').join('')}</ul>
       ${results.variants.filter(v=>v.verified).map(v=>`<details><summary>V${esc(v.variant)} · Evidence and learner means</summary>
         <p>Attempt · ${esc(v.attemptId)}</p>
         <p>${esc(validationEvidence(v))}</p>
@@ -178,8 +243,11 @@ window.Jobs=(()=>{
           '<li>Seed '+esc(t.policySeed)+' · '+esc(showCount(t.episodes))+' episodes · '+esc(showCount(t.decisions))+
           ' decisions · '+esc(t.checkpoint)+'</li>').join('')+'</ul>':''}
         ${serviceEvidence(v.trafficAccounting)}
+        ${evaluationEvidence(v)}
         ${v.citations.map(c=>`<code class="job-path">${esc(c.path)}<br><small>SHA-256 · ${esc(c.sha256)}</small></code>`).join('')}
         ${json({policySeeds:v.policySeeds,metrics:v.metrics})}</details>`).join('')}`;
+    for(const button of section.querySelectorAll('[data-export-variant]'))
+      button.onclick=()=>downloadComparison(job,button);
     const select=section.querySelector('select');
     function display(){
       const key=select.value;
@@ -195,8 +263,7 @@ window.Jobs=(()=>{
           ${pairs.map(p=>`<tr><th scope="row" colspan="2">V${esc(p.right)} − V${esc(p.left)}</th>${cells(p.differences[key])}</tr>`).join('')}</tbody>`:''}
         </table>`;
     }
-    select.onchange=display;
-    display();
+    if(select){select.onchange=display;display()}
   }
   function learnerProgress(job){
     const info=job.progressInfo;
@@ -347,7 +414,7 @@ window.Jobs=(()=>{
       el('#jobMessage').textContent=[j.message,hint].filter(Boolean).join(' · ');
       el('#jobCancel').hidden=!['queued','running'].includes(state);
       el('#jobCancel').disabled=false;
-      el('#jobStudy').hidden=!j.studyId;
+      el('#jobStudy').hidden=!(j.studyId||j.reviewedEvaluation===true);
       el('#jobRecover').hidden=!!j.studyId||!retry;
       const failure=failureDetail(j,failedAttempt===j.attemptId?logs.stderr:null);
       el('#jobFailure').hidden=!failure;
@@ -458,15 +525,18 @@ window.Jobs=(()=>{
       accept.disabled=false;
     }
     el('#jobStudy').onclick=async()=>{
-      if(!job?.studyId||job.id!==selected||document.getElementById('studyDetails'))return;
+      if(!(job?.studyId||job?.reviewedEvaluation===true)||job.id!==selected||document.getElementById('studyDetails'))return;
       const j=job;
       const {dialog,body,error}=modal('studyDetails','Study snapshot','<p role="status">Checking local evidence…</p>');
       try{
         const data=await request('/study/inspect',{jobId:j.id});
         if(!dialog.open)return;
-        if(!active()||selected!==j.id||job?.attemptId!==j.attemptId||
-           data.plan?.studyId!==j.studyId||data.plan?.definition?.definitionId!==j.definitionId||
-           (data.results&&(data.results.studyId!==j.studyId||data.results.jobId!==j.id||data.results.attemptId!==j.attemptId)))
+        const planMatches=j.studyId?data.plan?.studyId===j.studyId&&data.plan?.definition?.definitionId===j.definitionId:
+          data.plan===null;
+        const resultsMatch=!data.results||((data.results.studyId??null)===(j.studyId??null)&&
+          data.results.jobId===j.id&&data.results.attemptId===j.attemptId&&
+          (!Object.hasOwn(data.results,'definitionId')||data.results.definitionId===j.definitionId));
+        if(!active()||selected!==j.id||job?.attemptId!==j.attemptId||!planMatches||!resultsMatch)
           throw Error('The job, definition or attempt differs. Refresh Execution and inspect again.');
         renderStudy(body,j,data);
       }catch(e){body.textContent='Study snapshot unavailable.';error(e.message)}

@@ -72,7 +72,17 @@ const Study = (() => {
     fields(c.algorithm,'algorithm',['name'],['parameters','device','inputs']);
     fields(c.training,'training',['policy_seeds','traffic_seeds','episodes','checkpoint_every_episodes'],
       ['tensorboard','recording']);
-    for (const phase of ['validation','evaluation']) fields(c[phase],phase,['traffic_seeds']);
+    fields(c.validation,'validation',['traffic_seeds']);
+    fields(c.evaluation,'evaluation',['traffic_seeds'],['reference_controllers','detector_dropout']);
+    if (Object.hasOwn(c.evaluation,'reference_controllers')) {
+      const references=c.evaluation.reference_controllers;
+      fields(references,'evaluation.reference_controllers',[],['webster','detector_actuated','max_pressure']);
+      for (const [id,settings] of Object.entries(references))
+        expect(isObject(settings),'evaluation.reference_controllers.'+id,'Expected reference settings.');
+    }
+    if (Object.hasOwn(c.evaluation,'detector_dropout'))
+      fields(c.evaluation.detector_dropout,'evaluation.detector_dropout',
+        ['lane_id','seed','start_s','end_s','duration_s','fallback']);
     if (Object.hasOwn(c.training,'recording'))
       fields(c.training.recording,'training.recording',[],['profile','every_episodes','byte_limit']);
     if (Object.hasOwn(c.algorithm,'parameters'))
@@ -148,9 +158,15 @@ const Study = (() => {
       const perLearnerDecisions=effective?effective.training.decisions_per_learner:t.episodes*steps;
       const finalValidationEpisodes=effective?effective.validation.final.episodes:runs*config.validation.traffic_seeds.length;
       const validationEpisodes=effective?effective.validation.retained_checkpoints.episodes:checkpoints*finalValidationEpisodes;
-      const evaluationEpisodes=effective?effective.evaluation.learned.episodes:runs*config.evaluation.traffic_seeds.length;
-      // Fixed and queue controllers are shared by the learners in a single variant.
-      const referenceEpisodes=effective?effective.evaluation.total.episodes-evaluationEpisodes:2*config.evaluation.traffic_seeds.length;
+      const draws=config.evaluation.traffic_seeds.length;
+      const conditions=config.evaluation.detector_dropout?2:1;
+      const enabledReferences=Object.keys(config.evaluation.reference_controllers??{});
+      const references=2+enabledReferences.length;
+      const dropoutReferences=1+Number(enabledReferences.includes('max_pressure'));
+      const evaluationEpisodes=effective?effective.evaluation.learned.episodes:runs*draws*conditions;
+      // Each reference is shared by the learners in a single variant.
+      const referenceEpisodes=effective?effective.evaluation.total.episodes-evaluationEpisodes:
+        (references+(conditions-1)*dropoutReferences)*draws;
       const recordingBytes=t.recording?runs*(t.recording.byte_limit??0):0;
       const uncappedRecording=!!t.recording&&t.recording.byte_limit===undefined;
       rows.push({label,steps,checkpoints,runs,episodes:product(perLearnerEpisodes,runs),

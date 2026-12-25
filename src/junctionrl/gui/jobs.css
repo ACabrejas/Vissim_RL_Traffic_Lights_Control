@@ -76,4 +76,6 @@
 .job-learning thead{background:#f3f7fa}
 .job-learning th,.job-learning td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 .job-learning small{font-weight:400;color:var(--muted)}
+.job-learning caption{padding:8px 0;text-align:left;font-weight:600}
+.job-evaluation-export{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 @media(max-width:560px){.job-learning th,.job-learning td{padding:6px;font-size:12px}}

@@ -206,7 +206,14 @@ window.Designer=(()=>{
     };
     const api={draft:d,config:d.config,run,caps:session.caps,update,change:(k,v)=>update({[k]:v}),
       getRecording:()=>e.recording,
-      keepRecording:settings=>{e.recording=clone(settings);remember()}};
+      keepRecording:settings=>{e.recording=clone(settings);remember()},
+      restoreEvaluation:field=>e.evaluationSettings?.get(d.config.environment.scenario)?.get(field),
+      keepEvaluation:(field,settings)=>{
+        e.evaluationSettings??=new Map();
+        const name=d.config.environment.scenario;
+        if(!e.evaluationSettings.has(name))e.evaluationSettings.set(name,new Map());
+        e.evaluationSettings.get(name).set(field,clone(settings));
+      }};
     if(d.config.training.recording)e.recording=clone(d.config.training.recording);
     const panel=$('#d-panel');
     if(!review)[renderScenario,renderController,Planner.fields,proposalPage][session.page](panel,api);
@@ -334,11 +341,12 @@ window.Designer=(()=>{
     if(!trigger)return;
     trigger.onclick=()=>{
       const choices=Object.entries(session.presets).filter(([,p])=>p.config?.environment?.kind==='junction');
+      const names={demo:'Quick demonstration',research:'Research example',tempe_i744:'Tempe i744 · public benchmark'};
       if(!choices.length){notify('No compatible presets are available.');return}
       const dialog=document.createElement('dialog');
       dialog.className='d-presets';
       dialog.innerHTML=`<h2>Start from a preset</h2><p>Creates a separate editable draft. Your current draft stays available.</p>
-        ${choices.map(([key,p],i)=>`<section><h3>${esc(key==='demo'?'Quick demonstration':key==='research'?'Research example':key)}</h3>
+        ${choices.map(([key,p],i)=>`<section><h3>${esc(p.label??names[key]??key)}</h3>
           <p>${esc(p.description)}</p>
           <ul>${(p.assumptions||[]).map(a=>'<li>'+esc(a)+'</li>').join('')}</ul>
           <button type="button" data-preset="${i}">Create editable draft</button></section>`).join('')}
@@ -346,7 +354,7 @@ window.Designer=(()=>{
       dialog.addEventListener('close',()=>dialog.remove(),{once:true});
       dialog.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
         const [key,p]=choices[Number(button.dataset.preset)];
-        const draft=newDraft(key==='demo'?'Demonstration':'Research example');
+        const draft=newDraft(key==='demo'?'Demonstration':p.label??names[key]??key);
         draft.config=clone(p.config);
         dialog.close();
         add(draft);go(2);
@@ -362,7 +370,9 @@ window.Designer=(()=>{
     return 0;
   }
   function control(path){
-    return [...document.querySelectorAll('[data-field]')].find(el=>el.dataset.field===path);
+    const elements=[...document.querySelectorAll('[data-field]')];
+    return elements.find(el=>el.dataset.field===path)||
+      elements.find(el=>path.startsWith(el.dataset.field+'.')&&el.dataset.field.startsWith('evaluation.'));
   }
   function route(path){
     page(section(path));
@@ -381,6 +391,7 @@ window.Designer=(()=>{
     const aside=$('#d-aside');
     if(!aside)return;
     const entry=current();
+    if($('#d-evaluation-preview'))$('#d-evaluation-preview').textContent='Checking held-out evaluation…';
     const pendingText='Checking settings…';
     if(!aside.firstElementChild)aside.innerHTML='<div class="head"><h2>Study budget</h2></div><div class="d-state" role="status">'+pendingText+'</div>'+Planner.workload(entry.lastSummary);
     else{
@@ -421,6 +432,7 @@ window.Designer=(()=>{
         $('#variantCount').textContent=(d.comparison.values.length+1)+' variant'+(d.comparison.values.length?'s':'');
         $('#matrix').innerHTML=Planner.matrix(d,result.variants,result.summary);
       }
+      if($('#d-evaluation-preview'))$('#d-evaluation-preview').innerHTML=Planner.evaluationPreview(result);
       for(const table of document.querySelectorAll('#studio .d-wide')){
         const labels=[...table.querySelectorAll('th')].map(th=>th.textContent);
         for(const row of table.tBodies[0].rows)
@@ -538,7 +550,8 @@ window.Designer=(()=>{
       if(!active||!review||e!==current()||d.revision!==e.draft.revision)return;
     }
     if(asText)download('review',Planner.report(d,result,session.caps,run)+identityLine+(e.origin?'\nProposal · '+e.origin.author+' · '+e.origin.reason:''),true);
-    else download('plan',{schema:1,...metadata,variants:result.variants,workload:result.summary,exposure:result.exposure,warnings:result.warnings});
+    else download('plan',{schema:1,...metadata,variants:result.variants,workload:result.summary,exposure:result.exposure,
+      referenceControls:result.referenceControls,warnings:result.warnings});
   }
   function download(name,data,plain=false){
     const url=URL.createObjectURL(new Blob([plain?data:JSON.stringify(data,null,name==='draft'||name==='definition'?0:2)],{type:plain?'text/plain':'application/json'}));

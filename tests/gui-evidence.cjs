@@ -92,6 +92,19 @@ test('No duplicates or leakage across traffic phases',async()=>{
   d.config.evaluation.traffic_seeds=[23,25];
   await assert.rejects(define(d),/overlap/);
 });
+test('Opt-in references and seeded dropout survive definition transfer and count only affected comparisons',async()=>{
+  const d=source(),legacy=await define(d);
+  assert.equal(Study.summary(legacy.variants).referenceEpisodes,8);
+  d.config.evaluation.reference_controllers={detector_actuated:{gap_s:3,detector_distance_m:25},
+    max_pressure:{links:[['iN_0','oS_0',1,1]]}};
+  d.config.evaluation.detector_dropout={lane_id:'iN_0',seed:9,start_s:18,end_s:72,duration_s:18,fallback:0};
+  const doc=await define(d);
+  assert.notEqual(doc.definitionId,legacy.definitionId);
+  assert.deepEqual((await reopen(doc)).config.evaluation,d.config.evaluation);
+  assert.equal(Study.summary(doc.variants).evaluationEpisodes,24);
+  assert.equal(Study.summary(doc.variants).referenceEpisodes,24);
+  assert.deepEqual(legacy.variants[0].config.evaluation,{traffic_seeds:[24,25]});
+});
 
 function matched(){
   return Study.variants(source()).map(({config},index)=>{
