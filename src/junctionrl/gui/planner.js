@@ -30,7 +30,7 @@ window.Planner=(()=>{
     const sameBenchmark=preset?.environment.scenario===environment.scenario;
     const defaults=sameBenchmark?preset.evaluation.reference_controllers??{}:{};
     const references=Object.entries(catalogue.referenceControllers??{}).map(([id,info])=>{
-      const available=Object.hasOwn(selected,id)||Object.hasOwn(defaults,id)||info.defaults;
+      const available=Object.hasOwn(selected,id)||Object.hasOwn(defaults,id)||info.defaults||api.restoreEvaluation('reference:'+id);
       return `<label><input type="checkbox" data-reference="${esc(id)}" ${Object.hasOwn(selected,id)?'checked':''}
         ${available?'':'disabled'}> ${esc(info.label??referenceName(id))}
         <small>${esc(available?info.description:'Select the benchmark preset for its reviewed geometry and settings.')}</small></label>`;
@@ -69,8 +69,6 @@ window.Planner=(()=>{
         }
         api.change('evaluation.reference_controllers',Object.keys(next).length?next:undefined);
       };
-      // Imported settings can be switched off and restored during the same editing session.
-      if(api.restoreEvaluation('reference:'+id))input.disabled=false;
     }
     const toggle=container.querySelector('#detectorDropout');
     toggle.onchange=()=>{
