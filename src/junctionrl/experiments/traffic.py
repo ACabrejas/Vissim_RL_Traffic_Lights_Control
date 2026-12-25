@@ -1,26 +1,36 @@
 """Shared environment creation and matched SUMO evaluation."""
 
 from ..control import TwoStageTiming
+from ..detector_fault import AFFECTED_REFERENCES, normalize_detector_dropout
 from ..experiment import evaluate as evaluate_cross
 from ..experiment import longest_queue
+from ..reference_control import REFERENCE_IDS, TEMPE_SCENARIO, normalize_reference_controllers
 from ..rewards import queue_squared, queue_sum
 from .config import demand_profile, native_rewards
 
 
 def _settings(config):
-    return {
+    settings = {
         **{key: config[key] for key in ("composition", "pedestrians") if key in config},
         "scenario": config["scenario"],
         "duration": config["duration_s"],
-        "demand": demand_profile(config["demand"]),
     }
+    if config["scenario"] != TEMPE_SCENARIO:
+        settings["demand"] = demand_profile(config["demand"])
+    return settings
 
 
 def make_environment(config, *, profile=None):
+    return _environment(config, profile=profile)
+
+
+def _environment(config, *, profile=None, evaluation_reference=None, dropout=None):
     defaults = native_rewards(config["kind"])
     combination = config.get("reward_combination")
     catalogue = config["reward"] if combination is None and config["reward"] not in defaults else None
-    env = _base_environment(dict(config, reward=defaults[0]) if catalogue or combination else config)
+    base_config = dict(config, reward=defaults[0]) if catalogue or combination else config
+    env = (_base_environment(base_config) if evaluation_reference is None and dropout is None else
+           _base_environment(base_config, evaluation_reference=evaluation_reference, dropout=dropout))
     if profile or catalogue or combination:
         env = measured_environment(env, profile, catalogue, parameters=config.get("reward_parameters"),
                                    combination=combination)
@@ -42,7 +52,7 @@ def measured_environment(env, profile, reward=None, *, parameters=None, combinat
                        diagnostic=profile == "diagnostic", signals_only=profile == "minimal")
 
 
-def _base_environment(config):
+def _base_environment(config, *, evaluation_reference=None, dropout=None):
     from ..simulators.sumo import make_env
 
     settings = _settings(config)
@@ -54,6 +64,10 @@ def _base_environment(config):
         settings["reward_fn"] = {"queue_sum": queue_sum, "queue_squared": queue_squared}[config["reward"]]
         if kind == "junction":
             settings.update(stage_indices=config.get("stage_indices"), decision_s=config.get("decision_s", 3))
+            if evaluation_reference is not None:
+                settings["evaluation_reference"] = evaluation_reference
+            if dropout is not None:
+                settings["detector_dropout"] = dropout
             if "signal_timing" in config:
                 from .config import junction_timing
 
@@ -110,8 +124,10 @@ def evaluate_model(environment, seed, model):
     return _evaluate_episode(environment, seed, episode_policy(environment, model))
 
 
-def learned_metrics(config, seed, model):
-    return evaluate_model(make_environment(config), seed, model)["traffic_metrics"]
+def learned_metrics(config, seed, model, *, dropout=None):
+    environment = (make_environment(config) if dropout is None else
+                   _environment(config, dropout=normalize_detector_dropout(dropout, config)))
+    return evaluate_model(environment, seed, model)["traffic_metrics"]
 
 
 def queue_baseline(environment, state):
@@ -119,9 +135,17 @@ def queue_baseline(environment, state):
     return environment.baseline("queue", state)
 
 
-def baseline_metrics(config, seed, name):
-    if name not in ("fixed", "queue"):
-        raise ValueError("Expected fixed or queue as the evaluation reference")
+def baseline_metrics(config, seed, name, *, reference=None, dropout=None):
+    evaluation_reference = None
+    if name in REFERENCE_IDS:
+        settings = normalize_reference_controllers({name: reference}, config)[name]
+        evaluation_reference = (name, settings)
+    elif name not in ("fixed", "queue") or reference is not None:
+        raise ValueError("Expected fixed, queue or a configured evaluation reference")
+    if dropout is not None:
+        if name not in AFFECTED_REFERENCES:
+            raise ValueError(f"detector_dropout does not affect the {name} controller")
+        dropout = normalize_detector_dropout(dropout, config)
     if config["kind"] == "single_cross":
         policy = None if name == "fixed" else longest_queue
         return evaluate_cross(policy, seed=seed, detailed=True, **_settings(config))
@@ -130,7 +154,8 @@ def baseline_metrics(config, seed, name):
 
         return run("fixed", seed=seed, spacing=config["spacing_m"], **_settings(config))["metrics"]
 
-    environment = make_environment(config)
+    environment = (make_environment(config) if evaluation_reference is None and dropout is None else
+                   _environment(config, evaluation_reference=evaluation_reference, dropout=dropout))
 
     def policy(state):
         if config["kind"] == "junction" and name != "queue":
