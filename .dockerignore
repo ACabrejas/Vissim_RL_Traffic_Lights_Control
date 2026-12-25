@@ -18,6 +18,8 @@ src/junctionrl/**
 !src/junctionrl/data/
 src/junctionrl/data/**
 !src/junctionrl/data/*.net.xml
+!src/junctionrl/data/tempe_i744.rou.xml
+!src/junctionrl/data/tempe_i744.LICENSE.md
 !src/junctionrl/deployment/
 src/junctionrl/deployment/**
 !src/junctionrl/deployment/*.py

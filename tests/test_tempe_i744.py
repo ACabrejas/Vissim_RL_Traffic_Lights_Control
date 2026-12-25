@@ -65,3 +65,24 @@ def test_route_writer_rebases_authored_windows_and_preserves_vehicle_definitions
         write_routes(route, 53, 300)
     with pytest.raises(ValueError, match="duration"):
         write_routes(route, 50, MAX_DURATION_S + 1)
+
+
+def test_reviewed_tempe_controllers_share_one_sumo_window():
+    pytest.importorskip("gymnasium")
+    pytest.importorskip("sumo")
+    from junctionrl.experiments.presets import get_preset
+    from junctionrl.experiments.traffic import baseline_metrics
+
+    config = get_preset("tempe_i744", {"environment": {"duration_s": 100},
+                                     "evaluation": {"detector_dropout": {"start_s": 10, "end_s": 90}}})
+    environment, evaluation = config["environment"], config["evaluation"]
+    clean = {name: baseline_metrics(environment, 50, name, reference=settings)
+             for name, settings in evaluation["reference_controllers"].items()}
+    fault = baseline_metrics(environment, 50, "queue", dropout=evaluation["detector_dropout"])
+    window = route_provenance(50, 100)
+    assert len({row["routes_sha256"] for row in (*clean.values(), fault)}) == 1
+    assert all(row["benchmark"] == window and row["scheduled"] == window["scheduled"]
+               for row in (*clean.values(), fault))
+    executed = clean["webster"]["reference_controller"]["intervals"]
+    assert [row["duration_s"] for row in executed[:12]] == [19, 5, 2, 9, 5, 2, 11, 5, 2, 14, 5, 2]
+    assert fault["detector_dropout"]["unavailable_decisions"] == 60
