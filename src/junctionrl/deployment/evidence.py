@@ -22,7 +22,9 @@ def check_report_checksums(prefix, documents, hashes):
     report = documents.get(prefix + "report.json")
     figures = report.get("figures", []) if isinstance(report, dict) else []
     if not isinstance(figures, list) or any(
-        not isinstance(name, str) or not re.fullmatch(r"[\w-]+\.svg", name) for name in figures
+        not isinstance(name, str)
+        or (name != "comparison.csv" and not re.fullmatch(r"[\w-]+\.svg", name))
+        for name in figures
     ):
         raise ValueError(f"Invalid report figure names at {prefix or 'results'}")
     required.update(figures)

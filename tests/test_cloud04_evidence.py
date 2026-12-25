@@ -78,11 +78,12 @@ def sweep():
     return files, documents
 
 
-def _archive(files, documents, *, tamper=None, omit_checksum=None):
+def _archive(files, documents, *, tamper=None, omit_checksum=None, omit_payload=None):
     members = {name: value.encode() for name, value in files.items()}
     members.update({name: value if isinstance(value, bytes) else json.dumps(value).encode()
                     for name, value in documents.items()})
-    names = _REQUIRED | {name for name in ("validation.json", "checkpoint-validation.json", "plots.svg")
+    names = _REQUIRED | {name for name in ("validation.json", "checkpoint-validation.json",
+                                         "comparison.csv", "plots.svg")
                          if RUN + name in members}
     names.discard(omit_checksum)
     members[RUN + "report-checksums.json"] = json.dumps({
@@ -90,6 +91,8 @@ def _archive(files, documents, *, tamper=None, omit_checksum=None):
     }).encode()
     if tamper:
         members[RUN + tamper] = b"corrupted"
+    if omit_payload:
+        del members[RUN + omit_payload]
     members.update({"exit-code.txt": b"0\n", "attempt-id.txt": (ATTEMPT + "\n").encode()})
     source = BytesIO()
     with tarfile.open(fileobj=source, mode="w:gz") as tar:
@@ -108,6 +111,24 @@ def test_nested_batch_report(sweep, historical):
         del documents[RUN + "checkpoint-validation.json"]
     source = _archive(files, documents)
     assert verify_archive(source, files, ATTEMPT) == sha256(source.getvalue()).hexdigest()
+
+
+def test_batch_report_verifies_paired_comparison_csv(sweep):
+    files, documents = sweep
+    documents[RUN + "comparison.csv"] = b"traffic_seed,controller\n41,Fixed\n"
+    report = documents[RUN + "report.json"]
+    report["figures"].append("comparison.csv")
+    source = _archive(files, documents)
+    assert verify_archive(source, files, ATTEMPT) == sha256(source.getvalue()).hexdigest()
+
+    for fault in ("tamper", "omit_checksum", "omit_payload"):
+        with pytest.raises(ValueError, match="report (file|checksums)"):
+            verify_archive(_archive(files, documents, **{fault: "comparison.csv"}), files, ATTEMPT)
+
+    for name in ("other.csv", "../comparison.csv", "../plots.svg"):
+        report["figures"][-1] = name
+        with pytest.raises(ValueError, match="Invalid report figure names"):
+            verify_archive(_archive(files, documents), files, ATTEMPT)
 
 
 def test_versioned_batch_report_rejects_contradictory_service_evidence(sweep):
