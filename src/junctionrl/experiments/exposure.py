@@ -3,6 +3,7 @@
 from math import isfinite, log
 
 from ..online_registry import PROVIDERS
+from .config import dropout_reference_ids
 from .traffic import decision_bound
 
 
@@ -239,11 +240,21 @@ def exposure(config):
     fixed_baseline = _measurement(evaluation_seeds, duration, per_episode if kind == "junction" else None)
     queue_baseline = _measurement(evaluation_seeds, duration, per_episode)
     baselines = dict(fixed=fixed_baseline, queue=queue_baseline)
+    evaluation = config["evaluation"]
+    for name in evaluation.get("reference_controllers", {}):
+        baselines[name] = _measurement(evaluation_seeds, duration, per_episode)
+    fault = {}
+    fault_episodes = 0
+    if "detector_dropout" in evaluation:
+        affected = dropout_reference_ids(evaluation)
+        fault_episodes = (policy_count + len(affected)) * evaluation_seeds
+        fault = dict(dropout=dict(learned=learned_evaluation, baselines={name: baselines[name] for name in affected},
+                                  total=_measurement(fault_episodes, duration, per_episode)))
     # A free-running fixed corridor controller is not an RL decision stream.
     decision_counts = [item["decisions"] for item in (learned_evaluation, *baselines.values())]
-    evaluation_total = _measurement((policy_count + len(baselines)) * evaluation_seeds, duration, None)
+    evaluation_total = _measurement((policy_count + len(baselines)) * evaluation_seeds + fault_episodes, duration, None)
     if all(value is not None for value in decision_counts):
-        evaluation_total["decisions"] = sum(decision_counts)
+        evaluation_total["decisions"] = sum(decision_counts) + fault_episodes * (per_episode or 0)
 
     learning = _learning(algorithm, final, rollout, warnings)
     train = _training(episodes, duration, cadence, per_episode, final, policy_count, len(training["traffic_seeds"]))
@@ -271,7 +282,7 @@ def exposure(config):
                                                                      if count else None, duration, per_episode),
                         retained_checkpoints_include_final=True),
         evaluation=dict(traffic_seeds=evaluation_seeds, learned=learned_evaluation, baselines=baselines,
-                        total=evaluation_total, selection="final_checkpoint"),
+                        total=evaluation_total, selection="final_checkpoint", **fault),
         discount=_discount(algorithm, cadence, interval), reward=_reward(environment, interval),
         warnings=warnings,
     )

@@ -13,6 +13,10 @@ SUMO netconvert. The corridor examples generate networks at runtime from
 src/junctionrl/corridor_network.py. The staged junctions use src/junctionrl/junctions.py
 and junction_builder.py. The original scenario definitions are covered by MIT.
 
+The bundled Sim2Signal Tempe i744 network and route data are CC BY 4.0.
+See src/junctionrl/data/tempe_i744.LICENSE.md for the pinned source, source
+attribution, and changes applied when JunctionRL prepares a benchmark window.
+
 Third-party software, including SUMO, TraCI, UXsim, Gymnasium and Stable-Baselines3,
 remains subject to its own license.
 

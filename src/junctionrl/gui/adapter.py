@@ -68,12 +68,12 @@ def capabilities():
     links = controlled_links()
     scenarios = {name: {**asdict(junction), "approach_lanes": approach_lanes(junction)}
                  for name, junction in JUNCTIONS.items()}
-    scenarios[SCENARIO] = dict(stages=[dict(name=name) for name in net.stage_names], approach_lanes=[
-        dict(name=arm, count=len(lanes), destinations=lanes)
-        for arm in ("N", "E", "S", "W")
-        for lanes in [[sorted({link.destination for link in links if link.incoming_lane == lane})
-                       for lane in net.lanes if any(link.origin == arm and link.incoming_lane == lane for link in links)]]
-    ])
+    by_approach = {arm: {} for arm in ("N", "E", "S", "W")}
+    for link in links:
+        by_approach[link.origin].setdefault(link.incoming_lane, set()).add(link.destination)
+    approaches = [dict(name=arm, count=len(lanes), destinations=[sorted(lanes[lane]) for lane in net.lanes if lane in lanes])
+                  for arm, lanes in by_approach.items()]
+    scenarios[SCENARIO] = dict(stages=[dict(name=name) for name in net.stage_names], approach_lanes=approaches)
     return dict(
         # The v0.1 compatibility namespace forwards imports but has no rl-tsc distribution.
         version=version(normalize.__module__.split(".")[0]),

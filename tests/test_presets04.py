@@ -36,7 +36,7 @@ def test_research_assumptions_match_settings():
     assert training["recording"].get("byte_limit") is None
 
 
-@pytest.mark.parametrize("name", ["demo", "research"])
+@pytest.mark.parametrize("name", ["demo", "research", "tempe_i744"])
 def test_yaml_round_trip(tmp_path, name):
     path = tmp_path / "experiment.yaml"
     config = get_preset(name)
@@ -91,7 +91,7 @@ def test_nested_overrides_and_metadata_are_independent_copies():
     assert get_preset("demo")["training"]["policy_seeds"] == [11]
 
     catalog = list_presets()
-    assert set(catalog) == {"demo", "research"}
+    assert set(catalog) == {"demo", "research", "tempe_i744"}
     catalog["research"]["assumptions"].clear()
     assert list_presets()["research"]["assumptions"]
 
