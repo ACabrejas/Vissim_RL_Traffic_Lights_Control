@@ -116,7 +116,8 @@ def verify(root, summary, mount, resumes):
     assert results["ppo"]["run"] == f"{target}/task-ppo/run"
     assert results["ppo"]["validation"] == f"{target}/task-ppo/run/validation.json"
     assert results["ppo"]["policies"][0]["experience"] == f"{target}/{experience}"
-    assert results["test"]["raw_measurements"] == f"{target}/task-ppo/run/evaluation.json"
+    assert results["test"]["raw_measurements"] == "evaluation.json"
+    assert read(run / results["test"]["raw_measurements"]) == evaluation
 
 
 def trial(image, host):

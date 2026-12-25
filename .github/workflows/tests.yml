@@ -4,6 +4,12 @@ run-name: ${{ github.event_name == 'pull_request' && 'Public PR check' || 'Relea
 on:
   pull_request:
   workflow_dispatch:
+    inputs:
+      checks:
+        description: Candidate checks to run
+        type: choice
+        options: [full, docker]
+        default: full
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
@@ -39,7 +45,7 @@ jobs:
 
   distribution:
     name: Build candidate distributions
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.checks != 'docker'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -145,7 +151,7 @@ jobs:
           rl-tsc inspect --run junctionrl-smoke/policies/15/experience
 
   guides:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && inputs.checks != 'docker'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
