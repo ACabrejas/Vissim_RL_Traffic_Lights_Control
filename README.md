@@ -295,7 +295,7 @@ JunctionRL began from doctoral research on traffic signal control and is maintai
 @software{cabrejas_egea_junctionrl,
   author  = {Cabrejas Egea, Alvaro},
   title   = {JunctionRL},
-  version = {0.4.1},
+  version = {0.4.2},
   year    = {2026},
   url     = {https://github.com/ACabrejas/JunctionRL}
 }

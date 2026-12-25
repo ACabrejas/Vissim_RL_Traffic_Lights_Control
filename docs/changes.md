@@ -1,5 +1,11 @@
 # Changes and migration
 
+## JunctionRL 0.4.2
+
+Batch archive verification now accepts the paired `comparison.csv` when an extended report lists it alongside SVG figures. The archive must include the CSV and its report receipt must contain a matching SHA-256 checksum. Other CSV names and paths in the figure list are rejected.
+
+Workbench import also checks whether each learner can open in the result catalog. Live Batch training verification is pending.
+
 ## JunctionRL 0.4.1
 
 ### Reference controllers and paired detector dropout
