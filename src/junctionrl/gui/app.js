@@ -4,7 +4,7 @@ function esc(value) {
   return String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 function help(text){
-  return '<button type="button" class="helpBtn" aria-label="'+esc(text)+'" data-tip="'+esc(text)+'">?</button>';
+  return '<button type="button" class="helpBtn" aria-pressed="false" aria-label="'+esc(text)+'" data-tip="'+esc(text)+'">?</button>';
 }
 const hint=$('#hint'), view=$('#view');
 function showTip(target){
@@ -13,7 +13,7 @@ function showTip(target){
   hint.hidden=false;
   const rect=target.getBoundingClientRect();
   hint.style.left=Math.max(8,Math.min(innerWidth-hint.offsetWidth-8,rect.left-12))+'px';
-  hint.style.top=(rect.bottom+hint.offsetHeight+10<innerHeight?rect.bottom+7:rect.top-hint.offsetHeight-7)+'px';
+  hint.style.top=Math.max(8,rect.bottom+hint.offsetHeight+10<innerHeight?rect.bottom+7:rect.top-hint.offsetHeight-7)+'px';
 }
 let pinnedHelp=null;
 function releaseHelp(){

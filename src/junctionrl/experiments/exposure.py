@@ -3,7 +3,7 @@
 from math import isfinite, log
 
 from ..online_registry import PROVIDERS
-from .config import dropout_reference_ids
+from .config import TEMPE_DEMAND, dropout_reference_ids
 from .traffic import decision_bound
 
 
@@ -25,6 +25,17 @@ def _sample_size(value, limit):
         return limit
     positive = _positive_int(value)
     return min(positive, limit) if positive and limit else None
+
+
+def batch_warning(steps, batch):
+    """Explain how a complete rollout is divided into updates."""
+    if batch > steps:
+        return (f"Each rollout collects {steps} decisions. Batch size is {batch}, so the learner "
+                f"can only use {steps} at once. Set Batch size to {steps} or raise Rollout decisions to {batch}.")
+    if steps % batch:
+        return (f"Each rollout collects {steps} decisions. With Batch size {batch}, the last batch "
+                f"has only {steps % batch}. Choose a batch size that divides {steps} evenly, or change Rollout decisions.")
+    return None
 
 
 def _checkpoints(episodes, every, per_episode, rollout):
@@ -81,10 +92,8 @@ def _learning(algorithm, final, rollout, warnings):
                       first_eligible_training_boundary_decisions=rollout, zero_training_calls_possible=False)
         if final:
             result["training_calls_per_learner"] = final["rollouts"]
-        if rollout and size and (configured and size < configured or remainder):
-            warnings.append("The single-environment rollout produces a smaller minibatch than configured.")
-        if name == "recurrent_ppo":
-            warnings.append("Recurrent batch sizes count transitions before sequence padding.")
+        if configured and rollout and size and (message := batch_warning(rollout, configured)):
+            warnings.append(("algorithm.parameters.batch_size", message))
     elif name in _OFF_POLICY:
         configured = params.get("batch_size", 32)
         starts = params.get("learning_starts", 128)
@@ -103,7 +112,13 @@ def _learning(algorithm, final, rollout, warnings):
                 calls = max(0, final["rollouts"] - first + 1) if gradients else 0
                 result.update(training_calls_per_learner=calls, zero_training_calls_possible=calls == 0)
                 if calls == 0:
-                    warnings.append("This training budget produces zero learner training calls with the configured warm-up and gradient steps.")
+                    if gradients == 0:
+                        warnings.append(("algorithm.parameters.gradient_steps",
+                                         "Gradient steps is 0, so the learner will not train. Set it to at least 1 to update the policy."))
+                    else:
+                        warnings.append(("algorithm.parameters.learning_starts",
+                                         f"Training collects {final['decisions']} decisions per learner. The first update "
+                                         f"needs {first * rollout}. Increase Episodes per learner or lower Learning starts."))
             elif first == 1:
                 result["zero_training_calls_possible"] = False
     return result
@@ -218,7 +233,8 @@ def exposure(config):
     if kind == "single_cross":
         cadence = per_episode = None
         upper_bound = decision_bound(environment)
-        warnings.append("Single-cross holds depend on signal requests. The preview gives an episode decision upper bound.")
+        warnings.append(("environment.scenario", "Timing depends on the requested signals in this junction. "
+                         "The decision count is an upper limit. Use the measured count after the run."))
     else:
         # Both runner environment constructors default to 3 s. Reading the
         # corridor constant there would import the optional Gymnasium stack.
@@ -231,7 +247,8 @@ def exposure(config):
     elif name in _OFF_POLICY:
         rollout = _positive_int(params.get("train_freq", 4))
     if rollout is None:
-        warnings.append("No known positive step-based rollout length. Training and checkpoint budgets are unavailable.")
+        warnings.append(("algorithm.name", "This method does not report how many decisions it collects before each update. "
+                         "Checkpoint counts cannot be predicted. Measure them in a short run or choose another algorithm."))
 
     checkpoints = _checkpoints(episodes, training["checkpoint_every_episodes"], per_episode, rollout)
     count = checkpoints["count_per_learner"]
@@ -258,14 +275,24 @@ def exposure(config):
 
     learning = _learning(algorithm, final, rollout, warnings)
     train = _training(episodes, duration, cadence, per_episode, final, policy_count, len(training["traffic_seeds"]))
-    if train["overshoot_decisions_per_learner"]:
-        warnings.append("The final rollout crosses the requested episode budget. The preview includes its full exposure.")
+    if extra := train["overshoot_decisions_per_learner"]:
+        warnings.append(("training.episodes",
+                         f"The learner finishes its current group of decisions before stopping. This adds {extra} "
+                         f"{'decision' if extra == 1 else 'decisions'} per learner. To stop on the episode limit, "
+                         "choose a number of episodes that fits whole update groups or adjust the update interval."))
     if cadence and environment["reward"] in {"queue_pln", "delta_queue_pln"}:
-        warnings.append("This reward divides by hold duration. Changing cadence changes the reward scale and sampling.")
+        warnings.append(("environment.reward", "This reward divides the queue measurement by the length of the decision. "
+                         "If you change the decision interval, compare traffic outcomes such as queue length instead of raw rewards."))
     if train["repeated_requested_episodes_per_learner"] or train["repeated_completed_episodes_per_learner"]:
-        warnings.append("Training cycles through traffic seeds. Repeated schedules are not independent traffic draws.")
-    if policy_count > 1:
-        warnings.append("Learners share traffic schedules in each split. Comparisons on shared draws are paired.")
+        available = train["configured_traffic_seeds"]
+        used = train["completed_episodes_per_learner"] or episodes
+        fix = (f"Reduce Episodes per learner to {available:,} or fewer to avoid repeating a benchmark window."
+               if environment["demand"] == TEMPE_DEMAND else
+               f"For a different schedule in every episode, enter at least {used:,} distinct seeds in Training traffic "
+               f"or reduce Episodes per learner to {available:,} or fewer.")
+        warnings.append(("training.traffic_seeds",
+                         f"Each learner runs {used:,} episodes with {available:,} training traffic "
+                         f"{'seed' if available == 1 else 'seeds'}. The same arrival schedules repeat. {fix}"))
     final_validation_episodes = policy_count * validation_seeds
     return dict(
         basis="fresh_uninterrupted_run",
@@ -284,5 +311,6 @@ def exposure(config):
         evaluation=dict(traffic_seeds=evaluation_seeds, learned=learned_evaluation, baselines=baselines,
                         total=evaluation_total, selection="final_checkpoint", **fault),
         discount=_discount(algorithm, cadence, interval), reward=_reward(environment, interval),
-        warnings=warnings,
+        warnings=[message for _, message in warnings],
+        warning_details=[dict(path=path, message=message) for path, message in warnings],
     )

@@ -10,9 +10,9 @@
     return `<div class="vj-field"><label for="vj-${field}">${esc(label)}</label> ${tip?help(tip):''}
       <select id="vj-${field}" data-field="${field}">${options.map(v=>option(v,display(v),current)).join('')}</select></div>`;
   };
-  function number(field,label,value,step='1',min=1,tip=''){
+  function number(field,label,value,step='1',min=1,tip='',placeholder=''){
     return `<div class="vj-field"><label for="vj-${esc(field)}">${esc(label)}</label> ${tip?help(tip):''}
-      <input type="number" step="${step}" ${min===null?'':'min="'+min+'"'} id="vj-${esc(field)}" data-field="${esc(field)}" value="${esc(value)}"></div>`;
+      <input type="number" step="${step}" ${min===null?'':'min="'+min+'"'} id="vj-${esc(field)}" data-field="${esc(field)}" value="${esc(value)}" ${placeholder?'placeholder="'+esc(placeholder)+'"':''}></div>`;
   }
   const control = (root,key)=>root.querySelector('[data-field="'+key+'"]');
   const movement = pair => pair.replace('>',' → ');
@@ -94,8 +94,8 @@
         <div class="vj-pair">
           ${isBenchmark?`<div data-field="environment.scenario" tabindex="-1"><b>${esc(benchmark.label)}</b><p class="sub">${esc(benchmark.description)}</p></div>
             <div data-field="environment.demand" tabindex="-1"><b>Observed demand</b><p class="sub">See Study for the source clock, route windows and traffic coverage.</p></div>`:
-            select('environment.scenario','Junction',regularScenarios,env.scenario)+
-            select('environment.demand','Demand profile',regularDemands,custom?'custom':env.demand??'balanced',pretty,'Hourly arrival rates vary through equal periods of the episode. The traffic seed determines individual arrivals.')}
+            select('environment.scenario','Junction',regularScenarios,env.scenario,pretty,'The layout determines which lanes and signal stages the controller can use.')+
+            select('environment.demand','Demand profile',regularDemands,custom?'custom':env.demand??'balanced',pretty,'Controls how much traffic is scheduled and when it arrives. The traffic seed picks one schedule from this profile.')}
         </div>
         <div ${hasSchematic?'class="vj-layout"':''}>${hasSchematic?'<div class="vj-diagram"></div>':''}<div>
           <div class="vj-between"><h3>Signal stages ${help(hasSchematic?'Select a stage to inspect its permitted movements. The controller can request any stage in the configured set. Previewing a stage does not change the draft.':'Select a stage to inspect its label in the pinned programme.')}</h3><small>Preview only</small></div>
@@ -107,8 +107,8 @@
       </section>
       <section class="box">
         <div class="vj-between"><h2>Decision clock</h2><small>Simulated time</small></div>
-        <div class="vj-pair">${number('environment.duration_s','Episode length (s)',env.duration_s)}
-        ${number('environment.decision_s','Decision interval (s)',env.decision_s??3,'1',1,'Time between requests. Reducing the interval increases the number of learning decisions at the same traffic exposure.')}</div>
+        <div class="vj-pair">${number('environment.duration_s','Episode length (s)',env.duration_s,'1',1,'How long the simulation runs before one episode ends. This is simulated time, independent of how fast your computer runs.')}
+        ${number('environment.decision_s','Decision interval (s)',Object.hasOwn(env,'decision_s')?env.decision_s:3,'1',1,'Seconds between signal requests. A shorter interval gives the learner more chances to act, subject to minimum green and clearance.')}</div>
         <div class="vj-clock" aria-live="polite"></div>
         <div class="vj-limits"><b>${env.signal_timing?'Configured timing':'Default timing'} ${help('The junction environment enforces the minimum green, amber and all-red clearance. A maximum green can force a switch even when the controller requests the same stage.')}</b>
           ${[['Minimum green','minimum_green_s'],['Amber','amber_s'],['All red','all_red_s'],['Maximum green','maximum_green_s']].map(([label,key])=>`<span>${label} <b>${timing[key]===null?'Unlimited':fmt(timing[key])+' s'}</b></span>`).join('')}
@@ -162,34 +162,61 @@
   const inputLabel=value=>value==='traffic_v1'?'Traffic v1 · encoded':value==='raw'?'Raw observation':pretty(value);
   const parameterLabels={
     gamma:'Discount per decision (gamma)',learning_rate:'Learning rate',n_steps:'Rollout decisions',batch_size:'Batch size',
-    n_epochs:'Epochs per rollout',gae_lambda:'GAE lambda',clip_range:'Policy clipping range',
-    clip_range_vf:'Value clipping range',normalize_advantage:'Normalize advantages',vf_coef:'Value loss coefficient',
-    max_grad_norm:'Maximum gradient norm',target_kl:'Target KL divergence',gradient_steps:'Gradient steps',
+    n_epochs:'Passes per rollout',gae_lambda:'GAE lambda',clip_range:'Policy clipping range',
+    clip_range_vf:'Value clipping range',normalize_advantage:'Normalize advantages',vf_coef:'Value prediction weight',
+    max_grad_norm:'Maximum gradient norm',target_kl:'Policy change limit (KL)',gradient_steps:'Gradient steps',
     buffer_size:'Replay capacity',learning_starts:'Learning starts',train_freq:'Training frequency',
-    atoms:'Atoms',v_min:'Minimum support',v_max:'Maximum support',ent_coef:'Entropy coefficient',
-    tau:'Target blend',target_update_interval:'Target update interval'
+    atoms:'Return bins',v_min:'Lowest return',v_max:'Highest return',ent_coef:'Exploration weight (entropy)',
+    tau:'Target blend',target_update_interval:'Target update interval',use_rms_prop:'Use RMSprop',
+    rms_prop_eps:'RMSprop epsilon',exploration_fraction:'Exploration decay fraction',
+    exploration_initial_eps:'Starting random-choice rate',exploration_final_eps:'Final random-choice rate',
+    priority_alpha:'Replay priority strength',priority_beta:'Replay bias correction',cg_max_steps:'Solver steps',
+    cg_damping:'Solver damping',line_search_shrinking_factor:'Step reduction factor',
+    line_search_max_iter:'Step-size attempts',n_critic_updates:'Value model updates',
+    sub_sampling_factor:'Solver sample spacing',policy_kwargs:'Network settings'
   };
   const parameterHelp={
-    gamma:'Weight of a reward one decision later, from 0 to 1. Its physical horizon changes with the decision interval.',
-    learning_rate:'Optimizer step size. Enter a positive scalar or leave blank to use the provider default.',
-    n_steps:'Decisions collected per learner before each rollout update. A rollout can cross an episode or checkpoint boundary.',
-    batch_size:'Transitions in a minibatch. A single-environment PPO rollout can supply at most its rollout length.',
-    n_epochs:'Passes over the rollout during each PPO training call.',
-    gae_lambda:'Trace decay for generalized advantage estimation. Range 0 to 1.',
-    clip_range:'PPO clips the policy probability ratio around 1 by this amount.',
-    clip_range_vf:'Optional clipping around the previous value prediction. Its scale depends on the reward.',
-    normalize_advantage:'Center and scale advantages in a minibatch before the PPO update.',
-    vf_coef:'Weight of value prediction loss in the training objective.',
-    ent_coef:'Weight of the entropy term in the training objective.',
-    max_grad_norm:'Cap on the gradient vector norm before an optimizer step.',
-    target_kl:'Optional threshold that can end PPO optimization early.',
-    learning_starts:'Decision count before the first eligible replay update.',
-    gradient_steps:'Number of optimization steps per replay training call. Some providers accept −1 for one step per collected transition.',
-    train_freq:'Decisions collected between replay training calls.',
-    buffer_size:'Maximum stored transitions in the replay buffer.',
+    gamma:'How much a reward one decision later is worth. For example, 0.99 gives it 99% of its value now.',
+    learning_rate:'How far the learner moves its weights in each update. Smaller values make slower and usually steadier changes.',
+    n_steps:'How many decisions to collect before training. A group can extend into the next episode and delay a save.',
+    batch_size:'How many examples to use for one update. If a rollout collects 6 decisions, a batch of 32 can only use those 6.',
+    n_epochs:'How many times the learner goes over the same collected decisions before asking for more.',
+    gae_lambda:'How far ahead to look when judging a past action. Higher values use more of what happened later and can make updates noisier.',
+    clip_range:'Limits how much a single PPO update rewards changes in action probabilities. A smaller range favors more cautious changes.',
+    clip_range_vf:'Limits changes to the estimated future reward. Leave unset to use the algorithm’s setting.',
+    normalize_advantage:'Rescale the scores that say which actions did better than expected. PPO needs more than one example to do this.',
+    vf_coef:'How much training emphasizes predicting future reward compared with improving action choices.',
+    ent_coef:'How much the learner is encouraged to try different actions. Higher values usually encourage more variety.',
+    max_grad_norm:'Caps the size of the training gradient to reduce unusually large updates.',
+    target_kl:'Limits how far the action probabilities can move from the previous policy. The algorithm uses this to stop or shrink a large update.',
+    learning_starts:'Collect this many decisions before allowing training. A run shorter than this can end without learning.',
+    gradient_steps:'How many updates to make each time training starts. Use 0 to skip updates or −1 to update once per decision just collected.',
+    train_freq:'How many new decisions to collect between training calls.',
+    buffer_size:'How many past decisions to keep for training. New ones replace the oldest when the buffer fills.',
+    target_update_interval:'How many decisions between updates to the reference network used to estimate future reward.',
+    tau:'How much of the new estimate to blend into the reference network. Use 1 to replace it in one step.',
+    atoms:'How many bins to use when estimating a range of possible future returns.',
+    v_min:'Lower bound of the returns the model can represent. Set it below Highest return.',
+    v_max:'Upper bound of the returns the model can represent. Set it above Lowest return.',
+    use_rms_prop:'Use RMSprop to adjust step sizes from recent gradients. Turning it off uses the algorithm’s alternative optimizer.',
+    rms_prop_eps:'A small number added by RMSprop to prevent division by zero.',
+    exploration_fraction:'Share of the run over which the chance of a random choice drops from its starting rate to its final rate.',
+    exploration_initial_eps:'Chance of choosing a random action when training starts. Enter a fraction from 0 to 1.',
+    exploration_final_eps:'Chance of choosing a random action after exploration has settled. Enter a fraction from 0 to 1.',
+    priority_alpha:'How strongly to favor past decisions with larger prediction errors. Use 0 to sample them equally.',
+    priority_beta:'How strongly to correct for preferential replay when updating the model. Use 1 for full correction.',
+    cg_max_steps:'Maximum number of solver steps used to choose a policy update in TRPO.',
+    cg_damping:'Stabilizes the TRPO solver. Larger values make its update direction more conservative.',
+    line_search_shrinking_factor:'How much of the previous step to try when a TRPO update is too large.',
+    line_search_max_iter:'How many smaller steps TRPO will try before giving up on the current update.',
+    n_critic_updates:'How many times TRPO updates its estimate of future reward for each group of decisions.',
+    sub_sampling_factor:'TRPO uses every nth example to compute its update direction. Use 1 to include them all.',
+    policy_kwargs:'Custom network settings from the source configuration. Review or edit them in YAML.'
   };
-  const integerParams=new Set(['n_steps','batch_size','n_epochs','buffer_size','learning_starts','train_freq','gradient_steps','target_update_interval','atoms']);
+  const integerParams=new Set(['n_steps','batch_size','n_epochs','buffer_size','learning_starts','train_freq','gradient_steps',
+    'target_update_interval','atoms','cg_max_steps','line_search_max_iter','n_critic_updates','sub_sampling_factor']);
   const booleanParams=new Set(['normalize_advantage','use_rms_prop']);
+  const defaultGamma=0.99;
   function sourcePanel(run){
     if(run.recording?.inspectionReason)return '<p class="sub">'+esc(run.recording.inspectionReason)+'</p>';
     const rows=run.decisions||[];
@@ -216,21 +243,39 @@
       </div>`;
   }
 
+  function parameterDefault(name,spec){
+    if(Object.hasOwn(spec?.defaults||{},name))return spec.defaults[name];
+    if(name==='gamma'&&spec?.level==='research')return defaultGamma;
+  }
+
+  function parameterNote(name,algo,spec){
+    const values=algo.parameters||{}, fallback=parameterDefault(name,spec);
+    const configured=Object.hasOwn(values,name);
+    if(configured&&values[name]===null)return ['target_kl','clip_range_vf'].includes(name)?'Off in this draft.':'Enter a number or clear the field for the default.';
+    if(fallback===undefined)return configured?'Set in this draft. Clear to use the algorithm default.':'Uses the algorithm default.';
+    const label=Object.hasOwn(spec.defaults,name)?'Default for this algorithm in JunctionRL':'Algorithm default';
+    return label+' is '+String(fallback)+'.'+
+      (configured&&values[name]!==fallback?' This draft uses '+String(values[name])+'.':'');
+  }
+
   function parameters(algo,spec,linked){
     const values=algo.parameters||{}, defaults=spec?.defaults||{};
     const fields=[...new Set([...Object.keys(defaults),...Object.keys(values),...Object.keys(parameterHelp),...booleanParams])];
-    return fields.filter(name=>spec?.parameters?.includes(name)||Object.hasOwn(defaults,name)).map(name=>{
-      const value=Object.hasOwn(values,name)?values[name]:defaults[name];
+    return fields.filter(name=>(name!=='policy_kwargs'||Object.hasOwn(values,name))&&
+      (spec?.parameters?.includes(name)||Object.hasOwn(defaults,name))).map(name=>{
+      const value=values[name], fallback=parameterDefault(name,spec);
       const path='algorithm.parameters.'+name;
-      const label=parameterLabels[name]||pretty(name);
-      if(name==='gamma'&&linked)return '<div class="vj-field"><b>Discount per decision (gamma)</b><p>Derived from the interval reward time constant and decision interval.</p></div>';
-      const optional=!Object.hasOwn(defaults,name);
-      const tip=(parameterHelp[name]||'Controller parameter '+name+'.')+(optional?' Unset uses the provider default.':' Package default '+fmt(defaults[name])+'.');
-      if(booleanParams.has(name)||typeof value==='boolean')
-        return select(path,label,['','true','false'],value==null?'':String(value),v=>v===''?'Provider default':pretty(v),tip);
-      if(value!==undefined&&value!==null&&typeof value!=='number')return `<div class="vj-field"><b>${esc(label)}</b><code>${esc(JSON.stringify(value))}</code></div>`;
-      return `<div>${number(path,label,value??'',integerParams.has(name)?'1':'any',null,tip)}
-        <small>${esc(name)} · ${Object.hasOwn(values,name)?'Explicit value':optional?'Provider default':'Package default'}</small></div>`;
+      const label=name==='n_steps'&&spec.off_policy?'Decisions per return':parameterLabels[name]||pretty(name);
+      const tip=name==='n_steps'&&spec.off_policy?'How many successive decisions contribute rewards to one learning target.':
+        parameterHelp[name]||'Optional setting for this algorithm. Its provider defines how it is used.';
+      if(name==='gamma'&&linked)return `<div class="vj-field"><b>${esc(label)}</b> ${help(tip)}<p>See Discount between decisions below. It is calculated from Reward time constant.</p></div>`;
+      if(name==='policy_kwargs'||(value!==undefined&&value!==null&&typeof value!=='number'&&typeof value!=='boolean'))
+        return `<div class="vj-field"><b>${esc(label)}</b> ${help(tip)}<code>${esc(JSON.stringify(value))}</code></div>`;
+      const widget=booleanParams.has(name)||typeof value==='boolean'?
+        select(path,label,['','true','false'],value==null?'':String(value),v=>v===''?'Use default':v==='true'?'On':'Off',tip):
+        number(path,label,value??'',integerParams.has(name)?'1':'any',null,tip,
+          Object.hasOwn(values,name)&&value===null?'Off':fallback===undefined?'Default':String(fallback));
+      return `<div>${widget}<small data-default-for="${esc(name)}">${esc(parameterNote(name,algo,spec))}</small></div>`;
     }).join('');
   }
 
@@ -244,12 +289,12 @@
       <section class="box">
         <div class="vj-between"><h2>Learning controller</h2><small>Junction · Discrete actions</small></div>
         <div class="vj-pair">
-          ${select('algorithm.name','Algorithm',methods,algo.name,methodLabel,'Changing methods replaces the current parameters with the selected method’s registered defaults. Device and input encoding stay the same.')}
-          ${select('algorithm.inputs','Network input',caps.inputs,algo.inputs??'traffic_v1',v=>env.observation_profile?'Custom raw profile':inputLabel(v),'The encoder transforms observations before the policy sees them. Traffic measurements are still recorded separately.')}
+          ${select('algorithm.name','Algorithm',methods,algo.name,methodLabel,'How the controller learns from its decisions. Choosing another algorithm resets the settings below to that algorithm’s defaults.')}
+          ${select('algorithm.inputs','Network input',caps.inputs,algo.inputs??'traffic_v1',v=>env.observation_profile?'Custom raw profile':inputLabel(v),'Raw gives the learner queue counts and signal state as measured. Traffic v1 scales the numbers and gives each stage its own on/off input.')}
         </div>
         <div class="vj-method"></div>
         <details class="vj-advanced"><summary>Advanced parameters</summary>
-          <p class="sub">Changing algorithm resets its parameters. Blank optional fields use provider defaults.</p>
+          <p class="sub">A value you enter overrides the algorithm default for this draft. Clear a field to use its default.</p>
           <div class="vj-params"></div>
         </details>
         <div class="vj-reward">
@@ -272,7 +317,7 @@
       const stageCount=env.stage_indices?.length??junction?.stages?.length;
       const shape=!env.observation_profile&&laneCount&&stageCount?laneCount+5+(algo.inputs==='raw'?0:2*(stageCount-1)):null;
       find('method').innerHTML=`<div>${features.map(f=>'<span>'+esc(f)+'</span>').join('')}<span>Device · ${esc(algo.device??'cpu')}</span></div>
-        <p class="sub">${env.observation_profile?'The policy receives selected raw fields with stacked history. Review &amp; jobs shows the effective order and width.':algo.inputs==='raw'?'Queue counts and signal variables pass through unchanged.':'Traffic v1 scales queues and clocks and uses one-hot stage indicators.'}</p>
+        <p class="sub">${env.observation_profile?'The learner sees selected readings from the current and previous decisions. Review &amp; jobs lists the inputs.':algo.inputs==='raw'?'The learner sees the queue counts and signal readings as measured.':'Traffic v1 scales the counts and times. Each stage has its own on/off input.'}</p>
         ${shape===null?'':`<div class="vj-features"><div><b>Raw observation · ${laneCount+5}</b><p>${laneCount} queue counts and five signal state values</p></div>
           <div><b>Policy input · ${shape}</b><p>${algo.inputs==='raw'?'Direct input':laneCount+' scaled queues, two '+stageCount+'-way stage encodings, two scaled clocks and one flag'}</p></div></div>`}`;
     }
@@ -283,14 +328,16 @@
       host.querySelectorAll('[data-field]').forEach(input=>{
         const path=input.dataset.field,key=path.split('.').at(-1);
         input.oninput=()=>{
-          const optional=!Object.hasOwn(info?.defaults||{},key);
           const value=input.tagName==='SELECT'?(input.value===''?undefined:input.value==='true'):
-            input.value===''&&optional&&!input.validity.badInput?undefined:
+            input.value===''&&!input.validity.badInput?undefined:
             Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;
           algo.parameters??={};
           if(value===undefined)delete algo.parameters[key];else algo.parameters[key]=value;
           if(ctx.config.algorithm.parameters)ctx.change(path,value);
           else ctx.change('algorithm.parameters',structuredClone(algo.parameters));
+          const note=host.querySelector('[data-default-for="'+key+'"]');
+          if(note)note.textContent=parameterNote(key,algo,info);
+          if(value===undefined&&input.tagName==='INPUT')input.placeholder=String(parameterDefault(key,info)??'Default');
           showDiscount();
         };
       });
@@ -299,10 +346,10 @@
       const interval=env.decision_s??3,linked=env.interval_reward;
       const gamma=linked?
         (linked.discount_s>0&&interval>0?Math.exp(-interval/linked.discount_s):null):
-        (algo.parameters?.gamma??spec()?.defaults?.gamma??0.99);
+        (Object.hasOwn(algo.parameters||{},'gamma')?algo.parameters.gamma:parameterDefault('gamma',spec()));
       const half=gamma===1?'No decay':gamma===0?'Immediate':gamma>0&&gamma<1&&interval>0?fmt(Math.log(0.5)/Math.log(gamma)*interval)+' s':'Unavailable';
-      find('discount').innerHTML=`<div class="vj-features"><div><b>Between decisions</b><p>Gamma · ${Number.isFinite(gamma)?gamma.toLocaleString('en-US',{maximumSignificantDigits:7}):'—'} at ${fmt(interval)} s per full hold<br>Equivalent half-life · ${half}</p></div>
-        <div><b>Within a decision</b><p>${linked?'Exponential reward weighting · '+fmt(linked.discount_s)+' s time constant. The learner gamma is linked.':'The reward formula defines aggregation. Learner gamma weights later decisions.'}</p></div></div>
+      find('discount').innerHTML=`<div class="vj-features"><div><b>Discount between decisions</b><p>Gamma is ${Number.isFinite(gamma)?gamma.toLocaleString('en-US',{maximumSignificantDigits:7}):'not available'} at ${fmt(interval)} seconds per decision.<br>Time for a future reward to count half as much · ${half}</p></div>
+        <div><b>Reward within a decision</b><p>${linked?'Later seconds count less. The reward time constant also sets gamma.':'The chosen reward sets how the time between decisions is scored.'}</p></div></div>
         <p class="sub">The plotted episode return sums decision rewards without discounting.</p>`;
     }
     function showReward(){

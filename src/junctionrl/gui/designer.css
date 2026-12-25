@@ -32,6 +32,7 @@
 .d-bad{color:#92382b;background:#fcebe6}
 .d-issue{font-weight:500;line-height:1.4;text-align:left;background:#fff7f2;color:#983c28;border-color:#f3d5c5;width:100%;margin-bottom:6px}
 .d-warn{color:#745217;background:#fff9e7;border-color:#f2e3c0}
+.d-issue small{display:block;margin-top:5px;color:inherit;font-weight:600}
 .d-totals{display:grid;grid-template-columns:1fr 1fr;margin:16px 0;border-bottom:1px solid var(--line);padding-bottom:13px}
 .d-totals strong,.d-totals small{display:block}
 .d-totals strong{font-size:23px;line-height:1.3}

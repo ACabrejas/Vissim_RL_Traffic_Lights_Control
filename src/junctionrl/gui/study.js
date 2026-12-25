@@ -10,6 +10,15 @@ const Study = (() => {
     'validation.traffic_seeds', 'evaluation.traffic_seeds'];
   const nameFields = new Set(['environment.scenario', 'environment.reward', 'environment.demand',
     'algorithm.name', 'algorithm.inputs', 'training.recording.profile']);
+  const labels = {
+    'environment.duration_s':'Episode length','environment.decision_s':'Decision interval',
+    'training.episodes':'Episodes per learner','training.checkpoint_every_episodes':'Save every',
+    'training.recording.every_episodes':'Record every','training.recording.byte_limit':'Recording cap',
+    'environment.scenario':'Junction','environment.reward':'Reward','environment.demand':'Demand profile',
+    'algorithm.name':'Algorithm','algorithm.inputs':'Network input','training.recording.profile':'Recording detail',
+    'training.policy_seeds':'Learner seeds','training.traffic_seeds':'Training traffic',
+    'validation.traffic_seeds':'Validation traffic','evaluation.traffic_seeds':'Held-out traffic'
+  };
   const isObject = obj => obj !== null && typeof obj === 'object' && Object.getPrototypeOf(obj) === Object.prototype;
   const read = (obj,path) => path.split('.').reduce((o,key)=>o?.[key],obj);
   const copy = value => structuredClone(value);
@@ -44,11 +53,11 @@ const Study = (() => {
   }
   function setting(path,value) {
     if (integerFields.has(path)) {
-      expect(Number.isSafeInteger(value)&&value>0,path,'Use a positive whole number for '+path+'.');
+      expect(Number.isSafeInteger(value)&&value>0,path,'Enter a whole number of 1 or more for '+labels[path]+'.');
     } else if (nameFields.has(path)) {
-      expect(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value),path,'Use a catalogue name for '+path+'.');
+      expect(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value),path,'Choose a listed option for '+labels[path]+'.');
     } else if (seedFields.includes(path)) {
-      expect(Array.isArray(value) && value.every(Number.isSafeInteger),path,'Enter a list of whole numbers for '+path+'.');
+      expect(Array.isArray(value) && value.every(Number.isSafeInteger),path,'Enter whole numbers separated by commas in '+labels[path]+'.');
       expect(value.length <= (path==='training.policy_seeds'?256:10000),path,'This seed list exceeds the local planning limit.');
     } else {
       expect(false,path,'Unsupported proposal field '+path+'.');
@@ -147,7 +156,7 @@ const Study = (() => {
       const duration=e.duration_s, interval=e.decision_s??3;
       for (const [path,n] of [['environment.duration_s',duration],['environment.decision_s',interval],
         ['training.episodes',t.episodes],['training.checkpoint_every_episodes',t.checkpoint_every_episodes]]) {
-        expect(Number.isSafeInteger(n)&&n>0,path,'Choose a positive whole number for '+path+'.');
+        expect(Number.isSafeInteger(n)&&n>0,path,'Enter a whole number of 1 or more for '+labels[path]+'.');
       }
       const runs=t.policy_seeds.length;
       const product=(n,count)=>n===null?null:n*count;

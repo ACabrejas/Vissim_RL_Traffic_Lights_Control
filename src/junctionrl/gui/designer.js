@@ -307,9 +307,9 @@ window.Designer=(()=>{
               if(plan.locallyRunnable!==true)result.localReason=reasons.join(' ')||'Local execution is unavailable.';
               if(plan.storage?.ready===false)result.localReason=plan.storage.reason||'Local storage check failed.';
               for(const [i,variant] of plan.exposure.entries()){
-                for(const warning of variant.warnings||[]){
-                  const message=(i?result.variants[i].label+' · ':'')+warning;
-                  if(!result.warnings.some(issue=>issue.message===message))result.warnings.push({message,path:'training.episodes'});
+                for(const warning of variant.warning_details??(variant.warnings||[]).map(message=>({message,path:'training.episodes'}))){
+                  const message=(i?result.variants[i].label+' · ':'')+warning.message;
+                  if(!result.warnings.some(issue=>issue.message===message))result.warnings.push({message,path:warning.path});
                 }
               }
               for(const warning of plan.warnings||[]){
@@ -319,7 +319,7 @@ window.Designer=(()=>{
                 if(!result.warnings.some(issue=>issue.message===message))result.warnings.push({message,path:warning.path});
               }
             }else{
-              result.warnings.push({path:'training.episodes',message:'Shared exposure preview is unavailable. The budget shows requested exposure. Launch checks effective exposure and local capacity separately.'});
+              result.warnings.push({path:'training.episodes',message:'The planned episode count is shown. The number the learner will actually run is unavailable. Check the launch review before starting.'});
             }
           }catch(error){
             result.localReason=error.message;
@@ -327,7 +327,7 @@ window.Designer=(()=>{
         }
         result.summary=Study.summary(result.variants,result.exposure);
         if(result.summary.explicitRecordingBytes>100000000000)
-          result.errors.push({path:'training.recording.byte_limit',message:'Combined recording allowances exceed the 100 GB recording limit.'});
+          result.errors.push({path:'training.recording.byte_limit',message:'The recording limits across all learners add up to more than 100 GB. Lower the per-learner recording limit or remove an explicit limit.'});
       }
     }catch(err){
       let path=err.path||'draft';
@@ -398,7 +398,7 @@ window.Designer=(()=>{
       const status=aside.querySelector('.d-state');
       if(status){
         status.classList.add('d-pending');
-        status.textContent='Checking settings… Budget is stale.';
+        status.textContent='Checking settings… Previous estimate shown.';
       }
       for(const button of aside.querySelectorAll('#runLocal,#deployPlan,#batchReview,#resolved,#summary'))button.disabled=true;
     }
@@ -450,9 +450,9 @@ window.Designer=(()=>{
       });
       const disabled=result.errors.length?'disabled':'';
       const origin=current().origin;
-      aside.innerHTML=`<div class="head"><h2>Study budget</h2>${help('Simulated time is exposure. Wall time and total disk use need separate measurements. Local scheduling uses the worker count shown in review.')}</div>
+      aside.innerHTML=`<div class="head"><h2>Study budget</h2>${help('This is how much traffic the simulator will run. The time on your clock and the disk space used depend on your computer and recording settings.')}</div>
         <div aria-live="polite">${Planner.status(result)}</div>
-        ${result.errors.length&&entry.lastSummary?'<p class="sub d-pad">Last valid workload · stale</p>':''}
+        ${result.errors.length&&entry.lastSummary?'<p class="sub d-pad">Estimate from the last valid settings.</p>':''}
         ${Planner.workload(result.summary||entry.lastSummary)}
         ${result.localReason?`<p class="d-callout">Local launch unavailable · ${esc(result.localReason)}</p>`:''}
         ${origin?`<div class="foot"><b>Proposal · ${esc(origin.author)}</b><p class="sub">${esc(origin.reason)}</p><small>${origin.modified?'Edited since acceptance':'Accepted into draft'}</small></div>`:''}

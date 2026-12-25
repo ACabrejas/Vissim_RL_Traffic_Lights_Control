@@ -6,6 +6,7 @@ from dataclasses import asdict
 from functools import lru_cache
 from hashlib import sha256
 from importlib.metadata import version
+from math import gcd
 from os import scandir
 from pathlib import Path
 
@@ -13,6 +14,7 @@ from junctionrl.dataset import Dataset, _decode, _digest
 from junctionrl.demand import PROFILES
 from junctionrl.experiments.algorithms import capabilities as algorithm_capabilities
 from junctionrl.experiments.config import TEMPE_DEMAND, native_rewards, normalize
+from junctionrl.experiments.exposure import batch_warning
 from junctionrl.experiments.storage import manifest, policy_directory, read_json
 from junctionrl.junctions import JUNCTIONS
 from junctionrl.online_rewards import validate_online_reward
@@ -92,11 +94,11 @@ def evaluation_controls():
     from ..experiments.presets import get_preset
 
     return dict(referenceControllers={
-        "webster": dict(label="Webster", description="Frozen cycle and stage splits from pre-evaluation calibration."),
-        "detector_actuated": dict(label="Detector-actuated", description="Cyclic gap-out with shared green bounds and clearance.",
+        "webster": dict(label="Webster", description="Cycles through a fixed timing plan tuned on separate traffic."),
+        "detector_actuated": dict(label="Detector-actuated", description="Stays green while detectors see arriving vehicles, up to the maximum green time.",
                                   defaults=dict(gap_s=3, detector_distance_m=25)),
-        "max_pressure": dict(label="Max-pressure", description="Movement-weighted upstream and downstream queues."),
-    }, detectorDropout=dict(label="Detector dropout", description="Replace one incoming lane queue with zero over a seeded window."),
+        "max_pressure": dict(label="Max-pressure", description="Favors movements with a long incoming queue and a shorter queue downstream."),
+    }, detectorDropout=dict(label="Detector dropout", description="Test how the controller responds when one lane sensor reports zero vehicles."),
         benchmark=dict(id="tempe_i744", label="Sim2Signal Tempe i744",
                        description="Protected stages and fixed windows from one pinned authored demand trace.",
                        config=get_preset("tempe_i744")))
@@ -121,7 +123,7 @@ def _split_errors(config):
             if shared:
                 sample = ", ".join(map(str, shared[:8])) + (" …" if len(shared) > 8 else "")
                 errors.append(_issue(f"{phase}.traffic_seeds",
-                                     f"Traffic seeds overlap with {other} ({sample}). Use separate traffic draws."))
+                                     f"Seeds {sample} are also used in {other}. Replace them with unused seeds so each phase sees different traffic."))
         prior[phase] = set(seeds)
     return errors
 
@@ -186,16 +188,16 @@ def _learner_errors(params):
                      "target_update_interval", "cg_max_steps", "line_search_max_iter",
                      "n_critic_updates", "sub_sampling_factor"):
             if type(n) is not int or n < 1:
-                errors.append(_issue(path, f"{key} must be a positive integer."))
+                errors.append(_issue(path, "Enter a whole number of 1 or more."))
         elif key == "learning_starts" and (type(n) is not int or n < 0):
-            errors.append(_issue(path, "Use a nonnegative integer."))
+                errors.append(_issue(path, "Enter a whole number of 0 or more."))
         elif type(n) not in (int, float):
-            errors.append(_issue(path, f"{key} must be a number."))
+            errors.append(_issue(path, "Enter a number. Clear the field to use the default."))
         elif key == "learning_rate" and n <= 0:
             errors.append(_issue(path, "Learning rate must be positive."))
         elif key in ("gamma", "gae_lambda", "tau", "priority_alpha", "priority_beta",
                      "exploration_fraction", "exploration_initial_eps", "exploration_final_eps") and not 0 <= n <= 1:
-            errors.append(_issue(path, f"{key} must be between 0 and 1."))
+            errors.append(_issue(path, "Enter a number from 0 to 1."))
     return errors
 
 
@@ -242,26 +244,33 @@ def validate_config(config, *, junction_only=True):
             for key in ("batch_size", "n_steps"):
                 if params[key] == 1:
                     errors.append(_issue("algorithm.parameters." + key,
-                                         "PPO advantage normalization requires more than one sample."))
+                                         "PPO advantage normalization needs at least two decisions in a batch. "
+                                         "Raise Rollout decisions and Batch size to at least 2."))
     if not errors and env["kind"] == "junction":
         duration, interval = env["duration_s"], env.get("decision_s", 3)
         decisions = (duration + interval - 1) // interval
         if duration % interval:
             warnings.append(_issue("environment.decision_s",
-                                   f"The last decision lasts {duration % interval} s."))
+                                   f"The last decision lasts {duration % interval} seconds instead of {interval}. "
+                                   f"If all decisions should last the same time, use a Decision interval that divides "
+                                   f"the {duration}-second episode evenly."))
         learner = algorithm_capabilities()[algo["name"]]
-        if learner["off_policy"]:
-            if params.get("learning_starts", 0) >= decisions * training["episodes"]:
-                warnings.append(_issue("algorithm.parameters.learning_starts",
-                                       "Requested training may end before the first learner update."))
-        elif params.get("n_steps"):
+        if not learner["off_policy"] and params.get("n_steps"):
             steps = params["n_steps"]
-            if (decisions * training["checkpoint_every_episodes"]) % steps:
-                warnings.append(_issue("algorithm.parameters.n_steps",
-                                       "Rollouts cross a checkpoint boundary. Actual save times may differ."))
-            if params.get("batch_size") and steps % params["batch_size"]:
-                warnings.append(_issue("algorithm.parameters.batch_size",
-                                       "The final minibatch in each rollout will be smaller."))
+            every = training["checkpoint_every_episodes"]
+            target = every * decisions
+            if every <= training["episodes"] and target % steps:
+                saved_at = ((target + steps - 1) // steps) * steps
+                extra = saved_at - target
+                multiple = steps // gcd(decisions, steps)
+                warnings.append(_issue("training.checkpoint_every_episodes",
+                                       f"The first save is due after {every} "
+                                       f"{'episode' if every == 1 else 'episodes'}. It waits for {extra} more "
+                                       f"{'decision' if extra == 1 else 'decisions'} until the learner finishes its current "
+                                       f"{steps}-decision group. Set Save every to a multiple of {multiple} episodes "
+                                       "to align the saves, or change Rollout decisions."))
+            if params.get("batch_size") and (message := batch_warning(steps, params["batch_size"])):
+                warnings.append(_issue("algorithm.parameters.batch_size", message))
     return dict(config=None if errors else resolved, errors=errors, warnings=warnings)
 
 

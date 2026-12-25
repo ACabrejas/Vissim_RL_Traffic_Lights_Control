@@ -40,7 +40,7 @@
 .vj summary{font-size:13px;font-weight:600;cursor:pointer;color:var(--teal)}
 .vj details[open] summary{margin-bottom:10px}
 .vj-params{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
-.vj-params small{font-family:Consolas,monospace;font-size:12px}
+.vj-params small{display:block;margin-top:4px;font-size:12px;line-height:1.45}
 .vj-reward{grid-template-columns:minmax(0,.8fr) minmax(0,1fr);align-items:center}
 .vj-formula{padding:9px 13px;background:#f3f7fa;border-radius:7px}
 .vj-formula p{font-weight:600;margin-top:2px}

@@ -1,5 +1,11 @@
 # Changes and migration
 
+## JunctionRL 0.4.3
+
+Designer help explains what settings change, including training parameters, traffic seeds, recording and detector dropout. Controller fields distinguish values saved in a draft from algorithm defaults. Clearing an override uses the default again.
+
+Warnings give the affected counts and a next step. For example, a checkpoint warning says how many more decisions must finish before the save and suggests a save interval that lines up with training updates. A repeated-traffic warning says how many distinct seeds to enter to avoid reusing the same arrival schedules. Select **Go to setting** on a warning to edit the relevant field.
+
 ## JunctionRL 0.4.2
 
 Batch archive verification now accepts the paired `comparison.csv` when an extended report lists it alongside SVG figures. The archive must include the CSV and its report receipt must contain a matching SHA-256 checksum. Other CSV names and paths in the figure list are rejected.

@@ -6,6 +6,7 @@ import pytest
 from junctionrl.experiments.config import normalize
 from junctionrl.experiments.exposure import _checkpoints, exposure
 from junctionrl.experiments.presets import get_preset
+from junctionrl.gui.adapter import validate_config
 
 
 def _junction(*, episodes=2, every=1, steps=7, algorithm=None):
@@ -65,6 +66,27 @@ def test_checkpoint_preview_matches_runner_threshold_rule():
                     predicted = _checkpoints(episodes, every, per_episode, rollout)
                     assert predicted["count_per_learner"] == len(expected)
                     assert predicted["boundaries"] == expected[:9] + expected[max(9, len(expected) - 1):]
+
+
+def test_workbench_warnings_explain_the_problem_and_link_to_the_fix():
+    config = _junction()
+    checked = validate_config(config)
+    notes = {row["path"]: row["message"] for row in checked["warnings"]}
+    assert "waits for 3 more decisions" in notes["training.checkpoint_every_episodes"]
+    assert "multiple of 7 episodes" in notes["training.checkpoint_every_episodes"]
+    assert "Set Batch size to 7" in notes["algorithm.parameters.batch_size"]
+    assert "instead of 3" in notes["environment.decision_s"]
+    details = {row["path"]: row["message"] for row in exposure(config)["warning_details"]}
+    assert details["algorithm.parameters.batch_size"] == notes["algorithm.parameters.batch_size"]
+    assert "3 episodes with 2 training traffic seeds" in details["training.traffic_seeds"]
+    assert "enter at least 3 distinct seeds" in details["training.traffic_seeds"]
+
+    config["training"].update(episodes=7, checkpoint_every_episodes=7, traffic_seeds=list(range(10, 17)))
+    config["algorithm"]["parameters"]["batch_size"] = 7
+    checked = validate_config(config)
+    assert [row["path"] for row in checked["warnings"]] == ["environment.decision_s"]
+    remaining = {row["path"] for row in exposure(checked["config"])["warning_details"]}
+    assert remaining == {"environment.reward"}
 
 
 def test_large_budget_checkpoint_preview_is_bounded():

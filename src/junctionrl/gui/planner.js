@@ -21,6 +21,13 @@ window.Planner=(()=>{
   const referenceName=id=>referenceNames[id]??id;
   const dropoutFields={lane_id:'Incoming queue lane',seed:'Fault seed',start_s:'Window start (s)',
     end_s:'Window end (s)',duration_s:'Dropout duration (s)'};
+  const dropoutHelp={
+    lane_id:'The SUMO ID of the lane whose queue reading will be set to zero during the fault.',
+    seed:'Chooses a repeatable start time inside the window. Keep it the same when comparing controllers.',
+    start_s:'Earliest time the fault can begin, in seconds from the start of the episode.',
+    end_s:'Latest time the fault can end, in seconds from the start of the episode.',
+    duration_s:'How long the faulty reading lasts. It must fit inside the window.'
+  };
   function evaluationFields(api){
     const catalogue=api.caps.evaluationControls;
     if(!catalogue)return '';
@@ -37,10 +44,11 @@ window.Planner=(()=>{
     }).join('');
     const fault=evaluation.detector_dropout;
     const controls=fault?`<div class="d-pair">${Object.entries(dropoutFields).map(([key,label])=>
-      `<label>${esc(label)}<input data-dropout="${key}" data-field="evaluation.detector_dropout.${key}"
+      `<div><label for="dropout-${key}">${esc(label)}</label> ${help(dropoutHelp[key])}
+        <input id="dropout-${key}" data-dropout="${key}" data-field="evaluation.detector_dropout.${key}"
         ${key==='lane_id'?'type="text"':'type="number" step="1" min="'+(['duration_s','end_s'].includes(key)?1:0)+'"'}
-        value="${esc(fault[key])}"></label>`).join('')}</div>`:'';
-    return `<div class="d-block box"><h2>Held-out evaluation ${help('Reference controllers and detector dropout apply only during held-out evaluation. The clean and dropout runs use the same checkpoint, demand and scored window.')}</h2>
+        value="${esc(fault[key])}"></div>`).join('')}</div>`:'';
+    return `<div class="d-block box"><h2>Held-out evaluation ${help('Tests the finished controller on traffic it did not train on. The clean run and the sensor fault run use the same saved controller and traffic.')}</h2>
       <fieldset class="d-evaluation-options" data-field="evaluation.reference_controllers" tabindex="-1">
         <legend>Reference controllers</legend><p class="sub">Fixed and Queue are included in every evaluation.</p>${references}
       </fieldset>
@@ -90,8 +98,10 @@ window.Planner=(()=>{
   function fields(container,api){
     const d=api.draft, config=d.config, training=config.training, rec=training.recording;
     const field=(path,label,list=false,desc='',min=1)=>{
-      const raw=path==='workers'?d.workers:at(config,path);
-      return `<label>${esc(label)}<input data-field="${path}" ${list?'type="text"':'type="number" min="'+min+'" step="1"'} value="${esc(list?raw.join(', '):raw??'')}">${desc?'<small>'+esc(desc)+'</small>':''}</label>`;
+      const raw=path==='workers'?d.workers:path==='training.recording.every_episodes'&&!Object.hasOwn(rec,'every_episodes')?1:at(config,path);
+      return `<div><label for="plan-${path}">${esc(label)}</label> ${desc?help(desc):''}
+        <input id="plan-${path}" data-field="${path}" ${list?'type="text"':'type="number" min="'+min+'" step="1"'}
+        value="${esc(list?raw.join(', '):raw??'')}" ${path.endsWith('.byte_limit')?'placeholder="No explicit limit"':''}></div>`;
     };
     const benchmark=api.caps.evaluationControls?.benchmark?.config;
     const onBenchmark=config.environment.scenario===benchmark?.environment.scenario;
@@ -100,34 +110,37 @@ window.Planner=(()=>{
     const {path,values}=d.comparison,base=path?at(config,path):null;
     const options=choices[path];
     container.innerHTML=`<div class="d-block box">
-      <div class="head"><h2>Compare one factor ${help('Each alternative changes exactly one setting from the baseline draft. All learner and traffic seeds stay paired.')}</h2>
+      <div class="head"><h2>Compare one factor ${help('Try different values for one setting. The rest of the draft stays the same, including the traffic and learner seeds.')}</h2>
       <span class="tag" id="variantCount"></span></div>
       <div class="d-pair">
-        <label>Variable<select id="factor" data-field="comparison.path">${Object.entries(factors).filter(([k])=>!onBenchmark||k!=='environment.demand'||k===path).map(([k,v])=>'<option value="'+k+'" '+(path===k?'selected':'')+'>'+v+'</option>').join('')}</select></label>
+        <div><label for="factor">Setting to compare</label> ${help('Pick the one setting you want to change between runs.')}
+          <select id="factor" data-field="comparison.path">${Object.entries(factors).filter(([k])=>!onBenchmark||k!=='environment.demand'||k===path).map(([k,v])=>'<option value="'+k+'" '+(path===k?'selected':'')+'>'+v+'</option>').join('')}</select></div>
         <div><b>Baseline</b><div class="d-static">${esc(value(base))}</div></div>
       </div>
       ${options?`<fieldset class="d-options" data-field="comparison.values" tabindex="-1"><legend>Alternatives</legend>${options.filter(v=>v!==base).map(v=>`<label><input type="checkbox" value="${esc(v)}" ${values.includes(v)?'checked':''}> ${esc(v)}</label>`).join('')}</fieldset>`:
-        `<label class="d-alt">Alternative values <small>Up to five, comma separated</small><input data-field="comparison.values" id="alternatives" placeholder="${path==='environment.decision_s'?'e.g. 6, 12':'Enter values'}" value="${esc(values.join(', '))}"></label>`}
+        `<div class="d-alt"><label for="alternatives">Alternative values</label> ${help('Enter up to five values separated by commas. Each value becomes a separate run.')}
+          <input data-field="comparison.values" id="alternatives" placeholder="${path==='environment.decision_s'?'e.g. 6, 12':'Enter values'}" value="${esc(values.join(', '))}"></div>`}
       <div id="matrix"></div>
       </div>
-      <div class="d-block box"><h2>Replication & traffic ${help('Learner seeds control independent policy training. Traffic draws must be disjoint across training, validation and final evaluation.')}</h2>
+      <div class="d-block box"><h2>Learners and traffic ${help('Learner seeds start separate training runs. Traffic seeds pick repeatable arrival schedules. Use different traffic seeds for training, validation and final testing.')}</h2>
       <p class="sub">Use comma-separated integers. Each variant shares these seeds.</p>
       <div class="d-pair">
-        ${field('training.policy_seeds','Learner seeds',true)}
-        ${field('training.traffic_seeds','Training traffic',true)}
-        ${field('validation.traffic_seeds','Validation traffic',true)}
-        ${field('evaluation.traffic_seeds','Held-out traffic',true)}
+        ${field('training.policy_seeds','Learner seeds',true,'Enter one seed per independently trained learner. Use more than one to see how sensitive training is to the starting choices.')}
+        ${field('training.traffic_seeds','Training traffic',true,'Arrival schedules the learner trains on, in order. The list starts over if you run more episodes than you have seeds.')}
+        ${field('validation.traffic_seeds','Validation traffic',true,'Separate arrival schedules for checking saved checkpoints as training progresses.')}
+        ${field('evaluation.traffic_seeds','Held-out traffic',true,'Fresh arrival schedules for comparing the finished learner and reference controllers. Keep them out of training and validation.')}
       </div></div>
       ${evaluationFields(api)}
       <div class="d-block box"><h2>Budget & recording</h2>
       <div class="d-pair">
-        ${field('training.episodes','Episodes per learner')}
-        ${field('training.checkpoint_every_episodes','Save every (episodes)')}
-        <label>Recording profile<select data-field="training.recording.profile" id="profile">${['off','minimal','research','diagnostic'].map(v=>'<option '+((rec?.profile||'off')===v?'selected':'')+'>'+v+'</option>').join('')}</select></label>
-        ${rec?field('training.recording.every_episodes','Record every (episodes)',false,'One records every completed episode.')+field('training.recording.byte_limit','Recording cap per learner (bytes)',false,'Optional. Leave blank to use free-space protection alone. An explicit cap can stop the run.',65536):''}
+        ${field('training.episodes','Episodes per learner',false,'How many episodes each learner should train on. Training can finish slightly later to complete the current group of decisions.')}
+        ${field('training.checkpoint_every_episodes','Save every (episodes)',false,'How often to save the learner. Each save waits for the current group of training decisions to finish.')}
+        <div><label for="profile">Recording detail</label> ${help('Off skips decision recordings. Minimal saves actions and signals. Research adds measurements for the Inspector. Diagnostic saves more detail and takes more space.')}
+          <select data-field="training.recording.profile" id="profile">${['off','minimal','research','diagnostic'].map(v=>'<option '+((rec?(rec.profile??'research'):'off')===v?'selected':'')+'>'+v+'</option>').join('')}</select></div>
+        ${rec?field('training.recording.every_episodes','Record every (episodes)',false,'Use 1 to record every episode, or 5 to record every fifth episode.')+field('training.recording.byte_limit','Recording cap per learner (bytes)',false,'An optional cap for decision recordings. Training stops if a recording would exceed it. Leave blank to rely on free-space protection.',65536):''}
       </div></div>
-      <div class="d-block box"><h2>Execution preferences ${help('This local estimate stays outside the portable experiment. Changing workers leaves the scientific definition ID and seeds unchanged. The local approval includes this worker count.')}</h2>
-      <div class="d-pair">${field('workers','Worker limit',false,'CPU learners within each variant can run concurrently. Variants run in order.')}
+      <div class="d-block box"><h2>Local execution</h2>
+      <div class="d-pair">${field('workers','Worker limit',false,'Maximum number of learners to run at once on this computer. Each variant finishes before the next starts. Start with 1 if memory is tight.')}
       <div><b>Deployment target</b><div class="d-static">Local CPU</div></div></div></div>`;
     container.querySelector('#factor').onchange=e=>{
       api.change('comparison',{path:e.target.value,values:[]});
@@ -174,8 +187,8 @@ window.Planner=(()=>{
   }
   function status(result){
     const issues=result.errors.concat(result.warnings);
-    return `<div class="d-state ${result.errors.length?'d-bad':''}">${result.errors.length?'Check settings':'✓  Package checks passed'}</div>
-      ${issues.map((e,i)=>`<button class="d-issue ${i>=result.errors.length?'d-warn':''}" data-fix="${esc(e.path)}">${esc(e.message)} ↗</button>`).join('')}`;
+    return `<div class="d-state ${result.errors.length?'d-bad':''}">${result.errors.length?'Fix these settings before running':result.warnings.length?'Settings are valid. Review these notes.':'✓ Settings are valid'}</div>
+      ${issues.map((e,i)=>`<button class="d-issue ${i>=result.errors.length?'d-warn':''}" data-fix="${esc(e.path)}">${esc(e.message)}<small>Go to setting ↗</small></button>`).join('')}`;
   }
   function recording(s){
     if(s.uncappedRecording)return s.explicitRecordingBytes?'Uncapped and '+bytes(s.explicitRecordingBytes)+' in explicit limits':'Enabled · no explicit cap';
@@ -304,17 +317,17 @@ window.Planner=(()=>{
     const {exposure,variants}=result;
     if(!Array.isArray(exposure)||!exposure.length)return '';
     const nullable=(value,unit='')=>Number.isFinite(value)?num(value)+unit:'Unavailable';
-    return '<section class="box d-block"><h2>Effective experiment exposure</h2><p class="sub">Package preview for a fresh uninterrupted run. Actual continuation and elapsed time depend on execution.</p>'+
+    return '<section class="box d-block"><h2>What the study will run</h2><p class="sub">Estimates for a fresh run. Resuming after an interruption can add work.</p>'+
       exposure.map((e,i)=>{
         const {episode,training,learning,checkpoints,validation,evaluation,reward,discount}=e;
         const end=checkpoints.boundaries?.at(-1);
         const half=discount.half_life_status==='infinite'?'No decay':discount.half_life_status==='instant'?'Immediate':nullable(discount.half_life_s_at_full_hold,' s');
         const fields=[
-          ['Decision hold',nullable(episode.decision_s,' s')],['Last hold',nullable(episode.final_hold_s,' s')],
-          ['Rollout size',nullable(learning.rollout_decisions)],['Batch · configured / effective',nullable(learning.configured_batch_size)+' / '+nullable(learning.effective_batch_size)],
-          ['Warm-up decisions',nullable(learning.exploration_warmup_decisions)],['Learner training calls',nullable(learning.training_calls_per_learner)],
-          ['Distinct / repeated requested traffic episodes',nullable(training.distinct_requested_traffic_seeds_per_learner)+' / '+nullable(training.repeated_requested_episodes_per_learner)],
-          ['Overshoot decisions per learner',nullable(training.overshoot_decisions_per_learner)],
+          ['Seconds per decision',nullable(episode.decision_s,' s')],['Final decision length',nullable(episode.final_hold_s,' s')],
+          ['Decisions collected between updates',nullable(learning.rollout_decisions)],['Batch size (requested / used)',nullable(learning.configured_batch_size)+' / '+nullable(learning.effective_batch_size)],
+          ['Decisions before training starts',nullable(learning.exploration_warmup_decisions)],['Times training is called',nullable(learning.training_calls_per_learner)],
+          ['New / reused arrival schedules per learner',nullable(training.distinct_requested_traffic_seeds_per_learner)+' / '+nullable(training.repeated_requested_episodes_per_learner)],
+          ['Extra decisions to finish training',nullable(training.overshoot_decisions_per_learner)],
           ['Checkpoint count per learner',nullable(checkpoints.count_per_learner)],
           ['Final save · episodes + partial decisions',end?num(end.completed_episodes)+' + '+num(end.partial_episode_decisions):'Unavailable'],
           ['Validation · checkpoint / final',nullable(validation.retained_checkpoints.episodes)+' / '+nullable(validation.final.episodes)],

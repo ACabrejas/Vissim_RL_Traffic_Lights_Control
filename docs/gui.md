@@ -31,6 +31,8 @@ From **Dashboard**, open **Experiment Designer** (or choose **New from preset…
 
 ![Designer with signal stages, timing and the starter budget](gui/designer.png)
 
+Select a **?** beside a field for help. In **Controller → Advanced parameters**, the box shows the value saved in this draft. Clear it to restore the algorithm default. The quick demo uses six rollout decisions and a batch size of six, while JunctionRL defaults for PPO are 128 and 32. In **Study budget**, **Go to setting** opens the field mentioned in a warning.
+
 For a second variant, enter 6 as the alternative decision interval. At the same horizon, the two intervals schedule 12 and 18 requests per episode. To repeat the study with more learners enter 11, 12, 13. Save a draft before leaving. Accepting a proposed edit updates the draft only.
 
 ## 2. Verify the inputs and start
