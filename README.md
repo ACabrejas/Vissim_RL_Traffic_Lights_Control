@@ -21,7 +21,7 @@
 
 **JunctionRL** is a Python toolkit and local browser workbench for reproducible **traffic signal control** and **reinforcement learning** experiments in [SUMO](https://eclipse.dev/sumo/).
 
-Most RL traffic-control scripts blur what an agent *requests* with what the signals *actually display*. JunctionRL enforces real signal clocks, evaluates learners against conventional baselines on **identical scheduled routes**, and records auditable decision histories you can inspect, rescore under new rewards, train offline learners on, or drive cleanly from an external AI assistant—without restarting the simulator.
+Most RL traffic-control scripts blur what an agent *requests* with what the signals *actually display*. JunctionRL enforces real signal clocks, evaluates learners against conventional baselines on **identical scheduled routes** while reporting traffic service alongside congestion, and records auditable decision histories you can inspect, rescore under new rewards, train offline learners on, or drive cleanly from an external AI assistant—without restarting the simulator.
 
 [![JunctionRL Decision Inspector comparing Requested Stage 7 (W split) against Executed Stage 1 (E–W through and right), showing 3 s remaining minimum green, 3 s amber, and 3 s all-red filling the 9 s interval](assets/decision-detail.png)](docs/gui.md#4-inspect-the-result)
 
@@ -31,12 +31,12 @@ Most RL traffic-control scripts blur what an agent *requests* with what the sign
 
 ## Why JunctionRL?
 
-- **Decoupled signal clocks** — `StageClock` and `TwoStageTiming` enforce minimum green, amber, all-red, and maximum green independently of the learner, exposing feasible `request_mask()` actions (vehicle-only) and exact `step_duration_s` for partial terminal holds.
-- **Physical-time discounting & interval fidelity** — Scale discount factors to physical seconds (`discount_factor`, `interval_reward`) and integrate 1 Hz measurements across each decision interval rather than relying on end-of-step snapshots.
-- **Route-matched, admission-aware evaluation** — Check scheduled `routes_sha256` digests, report `scheduled / inserted / arrived` trips alongside queues, run `Fixed` and `Queue` baselines at each variant's own decision interval, block train/validation/test seed overlap, and verify copied reports with `junctionrl verify-report`.
+- **Decoupled signal clocks & reviewed timing** — `StageClock` and `TwoStageTiming` enforce minimum green, amber, all-red, and maximum green independently of the learner, exposing feasible `request_mask()` actions (vehicle-only), exact `step_duration_s` for partial terminal holds, and opt-in reviewed `signal_timing` and `fixed_green_s` overrides on protected junctions.
+- **Physical-time discounting & interval fidelity** — Scale discount factors to physical seconds (`discount_factor`, `interval_reward`) and preview effective batch size, rollout overshoot, discount half-life, and checkpoint boundaries before starting SUMO (`junctionrl check-config --preview`).
+- **Service-aware, route-matched evaluation** — Verify scheduled `routes_sha256` digests, report `scheduled`, `inserted`, `arrived`, `not_inserted`, `inserted_without_arrival`, `admission_fraction`, and `completion_fraction` alongside queue and time loss, validate every retained checkpoint across reserved validation draws, and check copied reports with `junctionrl verify-report`.
 - **Literature-cited reward catalogue** — 82 entries (66 definitions and 16 weight presets) linked to source papers and equations, with strict sign, unit, and missing-sensor validation—using identical standard-library code online and offline.
-- **Zero-dependency offline audit & crash-safe runs** — Core `junctionrl` uses only the Python standard library to relabel SHA-256-verified episodes, audit state-action coverage, and create leakage-free splits across repeated seeds and counterfactual branches via union-find; online runs use atomic checkpoint commits and byte-exact diagnostic recovery.
-- **External-agent ready, researcher controlled** — Versioned JSON and Python study APIs (`junctionrl study`) let external AI tools discover capabilities, preview validated studies, run one explicitly approved local or cloud study, and cite verified results—with zero embedded chat, model, or autonomy loop, and **Allow cloud spending** off by default.
+- **Zero-dependency offline audit & guarded local runs** — Core `junctionrl` uses only the Python standard library to relabel SHA-256-verified episodes, audit state-action coverage, and create leakage-free splits across repeated seeds and counterfactual branches via union-find; local runs use atomic checkpoint commits, per-volume free-space reserves (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default 512 MiB), optional explicit recording caps, and separate live vs. committed progress.
+- **External-agent ready, researcher controlled** — Versioned JSON and Python study APIs (`junctionrl study`) and named editable presets (`junctionrl preset`) let external AI tools preview validated studies, run one explicitly approved local or cloud study, and cite verified results—with zero embedded chat, model, or autonomy loop, and **Allow cloud spending** off by default.
 
 ---
 
@@ -120,28 +120,30 @@ Call `env.decision_constraints()` to inspect active timing locks, or `env.reques
 
 ### 2. Local browser workbench
 
-Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"` to design studies, adjust cloud spending settings, and inspect existing runs without SUMO:
+Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"` to design studies, adjust settings, and inspect existing runs without SUMO:
 
 ```sh
 junctionrl-gui --workspace my-study
 ```
 
-Open **Designer** to inspect the starter eight-stage `protected_cross` PPO study, launch it under **Review & jobs → Run locally**, and explore **Overview** and **Decisions** once it finishes. Re-running the same command reconnects to saved jobs; opening a finished run folder (`junctionrl-gui runs/lesson`) needs neither SUMO nor the trained model.
+Open **Experiment Designer** from **Dashboard** to inspect the bounded demonstration or start an editable draft via **New from preset…**, queue and monitor local CPU jobs in **Execution**, compare service and congestion in **Results**, and inspect individual signal decisions in **Inspector**. Opening a finished run folder (`junctionrl-gui runs/preset-demo`) needs neither SUMO nor the trained model.
 
-### 3. Reproducible YAML study from the CLI
+### 3. Editable preset to verified report (CLI)
 
-From a cloned repository or the [latest release source archive](https://github.com/ACabrejas/JunctionRL/releases/latest) (which supplies `examples/configs/`), install `"junctionrl[experiment]"` (or `-e ".[experiment]"`) and run:
+Works from either an installed wheel (`"junctionrl[experiment]"`) or a source checkout (`-e ".[experiment]"`):
 
 ```sh
-junctionrl check-config --config examples/configs/recorded-junction.yaml
-junctionrl train --config examples/configs/recorded-junction.yaml --run runs/lesson
-junctionrl validate-checkpoints --run runs/lesson
-junctionrl evaluate --run runs/lesson
-junctionrl report --run runs/lesson
-junctionrl verify-report --run runs/lesson
+junctionrl preset
+junctionrl preset demo --output trial.yaml
+junctionrl check-config --config trial.yaml --preview
+junctionrl train --config trial.yaml --run runs/preset-demo
+junctionrl validate-checkpoints --run runs/preset-demo
+junctionrl evaluate --run runs/preset-demo
+junctionrl report --run runs/preset-demo
+junctionrl verify-report --run runs/preset-demo
 ```
 
-This trains PPO on `protected_cross`, validates every checkpoint on reserved traffic, evaluates the final policy against matched `Fixed` and `Queue` baselines on unseen seeds, and writes a self-contained `runs/lesson/report.html` (also browsable in `junctionrl-gui runs/lesson`).
+`junctionrl preset` lists both the bounded `demo` check (1 MB recording cap) and the editable multi-seed `research` preset (three learners, 64 × 900 s episodes, physical-time discounting, no implicit 1 MB cap). `check-config --preview` shows effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before SUMO launches. Use `--workers 2` on `train` or `resume` to run independent CPU learners in separate processes. Open `runs/preset-demo/summary.md` and `report.html` to check reported service counts alongside queue and time loss—see [docs/runner-reference.md](docs/runner-reference.md#start-from-an-editable-preset-and-preview-the-run).
 
 ### 4. Structured study CLI for external AI agents
 
@@ -160,26 +162,26 @@ In Python, call `junctionrl.study.discover()` (which includes an editable `examp
 
 ### Local browser workbench
 
-`junctionrl-gui` serves a private loopback (`127.0.0.1`) interface for designing, running, and auditing experiments without editing YAML by hand:
+`junctionrl-gui` serves a private loopback (`127.0.0.1`) interface organised into **six primary views** (**Dashboard**, **Experiment Designer**, **Execution**, **Results**, **Inspector**, and **Settings**) alongside library views (**Experiments**, **Compare**, **Saved studies**, and **Notebook**):
 
 [![JunctionRL Workbench Designer showing protected_cross stages, directional demand profiles, and live simulated-time Study Budget](docs/gui/designer.png)](docs/gui.md#1-design-a-short-experiment)
 
-- **Design & preflight** — Pick junctions, demand profiles, signal timing, rewards, algorithms, and explicit train/validation/held-out seed splits with live simulated-time budgets and seed-overlap checks.
-- **Recoverable local jobs & external study inspection** — Run CPU variants sequentially, monitor live stage logs, cancel safely, resume interrupted runs from committed checkpoints, or open **Local jobs → Inspect study** to inspect external-agent studies read-only in the same workspace.
-- **Route-matched comparison & decision inspection** — Compare learners across variants with route-digest verification, drill down from learning curves to individual signal decisions, or export self-contained deployment ZIPs.
+- **Dashboard & Experiment Designer** — Start from shared presets (**New from preset…**), preview effective settings and workload via the same study preview used by the CLI/Python API, configure optional explicit recording caps (new research drafts omit the old 1 MB default), inspect reviewed timing settings, and verify disjoint seeds before launch.
+- **Execution (local queue & truthful progress)** — Approved jobs enter a persistent local queue; **Execution** separates live attempt-scoped learner activity from committed checkpoints, exposes logs, cancellation, explicit recovery (including linked-copy recovery when a saved recording cap blocks resume), **Inspect study** for external-agent runs, and **Batch history**.
+- **Results, Inspector & Settings** — Compare learners on matched route digests with scheduled, entered, and arrived service counts alongside time loss, trace individual requested vs. executed signal decisions, and manage workspace storage/display preferences and **Settings → Cloud → Allow cloud spending**.
 
 ### Working with external AI agents
 
 JunctionRL embeds **no chat interface, no language model, and no autonomy loop**. Instead, it exposes versioned JSON and Python operations (`junctionrl study` and `from junctionrl import study`) so an external assistant handles dialogue, literature, study translation, and interpretation while the researcher stays in charge of the science and execution:
 
-- **Discover & preview without side effects** — `junctionrl study discover` / `junctionrl.study.discover()` returns installed scenarios, algorithms, rewards, held-out metrics, dependency preflight, and an editable template. `junctionrl study preview` normalises one to six explicit CPU variants, validates disjoint seeds and metric compatibility, estimates workload and rollout overshoot, and returns a content-bound `studyId` without launching anything.
-- **Explicit human approval & target choice** — Present the previewed `studyId`, variants, workload, and execution target (**local** or **cloud**) to the researcher. `junctionrl study run --workspace W --request R --approve STUDY_ID` binds one local job to that exact preview; repeating an approval reopens the existing job, and changed inputs require a fresh preview. Track progress via `plan`, `status`, `logs`, `cancel`, and explicit `recover`.
-- **Verified results & citations** — `junctionrl study results` returns units, `complete`, per-variant `verified` status, exclusions, learner/traffic coverage, matched differences (`right - left`), file SHA-256 citations, and limitations. Missing or mismatched evidence withholds paired comparisons.
-- **Host trust boundary** — A `studyId` hash identifies settings, not human consent. Enforce approval and shell/filesystem/credential restrictions through your host client permissions. See [docs/study.md](docs/study.md).
+- **Discover & preview without side effects** — `junctionrl study discover` / `junctionrl.study.discover()` returns installed scenarios, algorithms, rewards, held-out metrics, dependency preflight, and an editable template. `junctionrl study preview` normalises one to six explicit CPU variants, validates disjoint seeds, metric compatibility, reviewed `signal_timing` / `fixed_green_s`, and optional `workers` ceiling, estimates workload and rollout overshoot, and returns a content-bound `studyId` without launching anything.
+- **Explicit human approval & target choice** — Present the previewed `studyId`, variants, workload, and execution target (**local** or **cloud**) to the researcher. `junctionrl study run --workspace W --request R --approve STUDY_ID` queues one local job bound to that exact preview; repeating an approval reopens the existing job, and changed inputs require a fresh preview. Track progress via `plan`, `status` (including `progressInfo`), `logs`, `cancel`, explicit `recover`, and `copy-without-cap` when a legacy cap blocks resume.
+- **Verified results & citations** — `junctionrl study results` returns units, `complete`, per-variant `verified` status, checkpoint-validation exclusions, learner/traffic coverage, matched differences (`right - left`), file SHA-256 citations, and limitations. Missing or mismatched evidence withholds paired comparisons while preserving valid individual observations.
+- **Host trust boundary & current scope** — A `studyId` hash identifies settings, not human consent; enforce shell/filesystem/credential permissions through your host client. Junction studies support fixed-window episodes, episode-count budgets, and opt-in reviewed configurations for named raw observation fields (`environment.observation_profile`, 1 to 8 frames, `algorithm.inputs: raw`) and weighted combinations of catalogue reward terms (`environment.reward_combination`, 2 to 8 terms); default protocols stay unchanged, and exact replay refuses these opt-in profiles. Separate traffic warm-up, alternative stopping rules, and automatic checkpoint/recording eviction remain unavailable. See [docs/study.md](docs/study.md).
 
 ### Research notebook & offline comparison helper
 
-From a recorded run (such as the 36 s → 45 s Stage 7 delay shown above), use **Decisions** to cite the request and the first matching green inside a manual [research note](docs/research.md) ([example note](docs/gui/research-note.png)). The nine seconds between them measure signal response. To study journey delay across drivers, choose held-out vehicle time loss instead.
+From a recorded run (such as the 36 s → 45 s Stage 7 delay shown above), use **Inspector → Decisions** to cite the request and the first matching green inside a manual [research note](docs/research.md) ([example note](docs/gui/research-note.png)). The nine seconds between them measure signal response. To study journey delay across drivers, choose held-out vehicle time loss instead.
 
 [![JunctionRL Plan investigation screen showing the cited 36 s and 45 s intervals, validated 9 s vs 6 s PPO study budget and seeds, Offline comparison helper scope, and Propose only / Run and report controls](docs/gui/research-plan.png)](docs/research.md)
 
@@ -211,7 +213,7 @@ JunctionRL provides **13 synthetic SUMO road environments** across three familie
 *Time–space progression on `pair`: southbound trajectories, stop-line signal indications, and all-approach queue heatmap under a 15 s corridor offset.*
 
 - **Multimodal traffic on all 13 layouts** — Enable pedestrian crossings (`pedestrians=0..3600` persons/h per junction, served by an exclusive all-walk phase with vehicle-clearance verification) and mixed vehicle fleets (`cars`, `mixed_urban`, `freight`, `bus_corridor`, or custom passenger/delivery/bus/truck shares). See [docs/pedestrians.md](docs/pedestrians.md).
-- **Conventional baselines** — `fixed` and `queue` (`longest_queue`) are built into `env.baseline()` and `junctionrl evaluate` across all 13 SUMO layouts. Two-stage corridors additionally support `coordinated` (offset green waves), `actuated`, `pressure` (max-pressure), and `webster` plans via `junctionrl.plans` and `junctionrl-corridor` ([docs/signal-plans.md](docs/signal-plans.md)).
+- **Conventional baselines** — `fixed` and `queue` (`longest_queue`) are built into `env.baseline()` and `junctionrl evaluate` across all 13 SUMO layouts (with optional reviewed `environment.fixed_green_s` on protected junctions). Two-stage corridors additionally support `coordinated` (offset green waves), `actuated`, `pressure` (max-pressure), and `webster` plans via `junctionrl.plans` and `junctionrl-corridor` ([docs/signal-plans.md](docs/signal-plans.md)).
 
 ### Algorithms, rewards & offline learning
 
@@ -231,7 +233,7 @@ Run `junctionrl algorithms` (works in a zero-dependency install) to inspect the 
 ```python
 from junctionrl.offline import OfflineData
 
-data = OfflineData(["runs/lesson/policies/15/experience"])  # recorded by Quick start #3
+data = OfflineData(["runs/preset-demo/policies/11/experience"])  # recorded by Quick start #3
 split = data.split(seed=314, validation=0.2, held_out=0.25)
 if "queue_mean" in data.available_rewards():
     rows = list(data.transitions(reward="queue_mean", projection="queues_stage", families=split.train))
@@ -240,11 +242,11 @@ if "queue_mean" in data.available_rewards():
 
 - **Counterfactual replay & branching** *(experimental, Windows `libsumo 1.29.0`)* — Fork from a qualified recorded decision (`junctionrl branch` or `junctionrl.counterfactual`) to test alternative signal requests under identical upstream traffic while preserving episode family lineage ([docs/reconstruction.md](docs/reconstruction.md)).
 
-### Playback, sweeps & cloud spending controls
+### Playback, local storage & cloud spending controls
 
-- **Watch, notebooks & films** — Replay rules or saved checkpoints in SUMO-GUI (`python -m junctionrl.watch --run runs/lesson --gui`; experimental desktop check), follow 6 self-contained Jupyter notebooks (`examples/*.ipynb`, [docs/notebook.md](docs/notebook.md)), or render MP4 replays and lane maps (`python -m examples.films`, [docs/films.md](docs/films.md)) from a source checkout.
-- **Parallel sweeps & resource planning** — Estimate runtime and disk budgets (`python -m junctionrl.estimate`), run multi-worker local sweeps (`python -m junctionrl.sweep`), and build multi-run HTML comparison dashboards (`python -m junctionrl.experiments.dashboard`).
-- **Google Cloud Batch, Slurm & cloud spending controls** — Export self-contained offline scheduler bundles with SHA-256 verification via `junctionrl-deploy` or the workbench without cloud credentials. **Settings → Cloud → Allow cloud spending** defaults **OFF** (persisted per workspace and checked across GUI, CLI, and Python), blocking all new billable cloud staging, submissions, retries, and credit-funded jobs while keeping local studies, offline preview (`--batch-preview`), history, and cancellation of running jobs available. Enabling it reveals a per-investigation spending cap (`EUR`, `GBP`, or `USD`, default zero; read-only for agents via `junctionrl study batch budget`) without submitting or authorising any job. Experimental live Batch controls (`--batch-live` / `BatchOperator`) require separate per-attempt operator approval of a gross estimate and remain distinct from the spending switch ([docs/cloud-budget.md](docs/cloud-budget.md), [docs/deployment.md](docs/deployment.md)).
+- **Watch, notebooks & films** — Replay rules or saved checkpoints in SUMO-GUI (`python -m junctionrl.watch --run runs/preset-demo --gui`; experimental desktop check), follow 6 self-contained Jupyter notebooks (`examples/*.ipynb`, [docs/notebook.md](docs/notebook.md)), or render MP4 replays and lane maps (`python -m examples.films`, [docs/films.md](docs/films.md)) from a source checkout.
+- **Storage inspection, sweeps & resource planning** — Inspect run disk usage and review TensorBoard log cleanup (`junctionrl storage --run RUN`), estimate runtime and disk budgets (`python -m junctionrl.estimate`), run multi-worker local sweeps (`python -m junctionrl.sweep`), and build multi-run HTML comparison dashboards (`python -m junctionrl.experiments.dashboard`). New local research recordings omit an implicit byte cap and rely on per-volume free-space checks (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default `512 MiB` on output and temporary volumes, active even with recording off); explicit caps remain optional.
+- **Google Cloud Batch, Slurm & cloud spending controls** — Export self-contained offline scheduler bundles with SHA-256 verification via `junctionrl-deploy` or the workbench without cloud credentials. **Settings → Cloud → Allow cloud spending** defaults **OFF** (persisted per workspace and checked across GUI, CLI, and Python), blocking all new billable cloud staging, submissions, retries, and credit-funded jobs while keeping local studies, offline preview (`--batch-preview`), history, and cancellation of running jobs available. Enabling it reveals a per-investigation spending cap (`EUR`, `GBP`, or `USD`, default zero; read-only for agents via `junctionrl study batch budget`) without submitting or authorising any job. Experimental live Batch controls (`--batch-live` / `BatchOperator`) validate versioned report summaries on import, support safe local reconciliation only when the current receipt permits, and remain distinct from the spending switch ([docs/cloud-budget.md](docs/cloud-budget.md), [docs/deployment.md](docs/deployment.md)).
 
 [![Workbench Settings → Cloud screen showing Allow cloud spending saved Off, currency and maximum cloud spend per investigation fields, and guidance that local studies and offline previews remain available](docs/gui/cloud-settings.png)](docs/cloud-budget.md)
 
@@ -254,11 +256,12 @@ if "queue_mean" in data.available_rewards():
 
 | Area | Status | Scope & boundaries |
 | --- | --- | --- |
-| **SUMO 1.29.0 headless** (workbench, YAML runner, baselines, rewards, offline audit) | **Supported** | Tested on **Windows** (`libsumo`) and **Linux** (`traci`), Python 3.10+ (3.11 reference); macOS unverified. Interactive SUMO-GUI playback is **Experimental**. |
-| **External-agent study interface & manual Notebook** ([study](docs/study.md), [notebook](docs/research.md)) | **Supported (local)** | Local `junctionrl study` discovery, preview, explicit approval, single-attempt execution, verified results, and Workbench inspection verified end-to-end with an isolated external client (all 44 citation hashes matched). |
+| **SUMO 1.29.0 headless** (workbench, YAML runner, presets, baselines, rewards, offline audit) | **Supported** | Tested on **Windows** (`libsumo`) and **Linux** (`traci`), Python 3.10+ (3.11 reference); macOS unverified. Interactive SUMO-GUI playback is **Experimental**. |
+| **External-agent study interface & manual Notebook** ([study](docs/study.md), [notebook](docs/research.md)) | **Supported (local)** | Shared presets, `POST /study/preview`, explicit approval, local queue, live vs. committed progress, verified results, and Workbench inspection on Windows; release-specific acceptance outcomes are published in each release's notes. |
+| **Serial & parallel benchmarks** ([performance](docs/performance.md)) | **Measured limits** | Controlled 5-pair Windows serial benchmarks on `five_leg` showed comparable throughput to 0.3.0 (median wall-time ratio `0.993`, range `0.903–1.048`; replay `0.975`, `0.943–1.070`; no 10× speedup established). Bounded 1- vs. 2-worker parallel checks (`11.28 s` vs. `15.33 s` including cold start on 5 × 360 s episodes) verified isolation and ordering without establishing a throughput gain. |
 | **Online & offline RL** | **Supported / Experimental** | `ppo`, `a2c`, and `dqn` have end-to-end verified workflows; the other 10 online methods and 6 CPU offline batch methods are **Experimental** (fixture-verified). |
 | **Counterfactual replay & branching** | **Experimental** | Qualified on Windows + `libsumo 1.29.0`, cars-only, zero pedestrians, 5 generated junctions, default timing clock & unmodified stages, `queue_integral`/`queue_sum` reward. |
-| **Google Cloud Batch, Slurm & cloud spending controls** ([budget](docs/cloud-budget.md), [deploy](docs/deployment.md)) | **Offline & spending gates verified · Live experimental** | Offline ZIP export, `--batch-preview`, and **Allow cloud spending** / per-investigation caps are verified across GUI, CLI, Python, and restarts using simulated provider responses. Live Batch controls remain **Experimental** (`BatchOperator` verified on a synthetic `europe-west2` collection job; browser submission tested with simulated responses; remote training and live Slurm unverified). |
+| **Google Cloud Batch, Slurm & cloud spending controls** ([budget](docs/cloud-budget.md), [deploy](docs/deployment.md)) | **Offline & spending gates verified · Live experimental** | Offline ZIP export, `--batch-preview`, **Allow cloud spending** / per-investigation caps, and versioned import verification are verified using simulated provider responses. Live Batch controls remain **Experimental** (`BatchOperator` verified on a synthetic `europe-west2` collection job; browser submission tested with simulated responses; remote training and live Slurm unverified). |
 | **UXsim 1.16.0** ([guide](docs/uxsim.md)) | **Compatibility** | Fixed-plan single-cross replay (`junctionrl.simulators.uxsim`) sharing demand schedules and timing clocks, plus standalone deterministic corridor script `examples/corridor.py` (no Gymnasium/training). |
 | **PTV Vissim COM** ([guide](docs/vissim.md)) | **Compatibility** | Windows `VissimEnv` Gymnasium wrapper verified against mock COM doubles; live licensed verification pending. |
 
@@ -273,8 +276,8 @@ Read the searchable **[Online Manual](https://acabrejas.github.io/JunctionRL/)**
 - **Getting started:** [Foundations (no install)](docs/foundations.md) · [Installation](docs/install.md) · [Graphical workbench](docs/gui.md) · [First experiment](docs/first-run.md) · [Six notebooks](docs/notebook.md) · [Troubleshooting](docs/troubleshooting.md)
 - **Traffic & junctions:** [Signal stages](docs/stages.md) · [Multi-stage junctions](docs/junctions.md) · [Two-stage layouts](docs/layouts.md) · [SUMO corridors](docs/sumo-corridor.md) · [Pedestrians & fleets](docs/pedestrians.md) · [Signal plans](docs/signal-plans.md)
 - **Controllers & rewards:** [Implement a rule](docs/first-contribution.md) · [Observations & inputs](docs/observations.md) · [Timing & timescales](docs/timing.md) · [Learning methods](docs/methods.md) · [Choosing a reward](docs/rewards.md) · [Reward catalogue](docs/reward-reference.md)
-- **Studies & offline RL:** [Experimental design](docs/design.md) · [Working with an external AI agent](docs/study.md) · [Investigate a decision](docs/research.md) · [Training & recovery](docs/experiments-runner.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
-- **Scaling & reference:** [Watch in SUMO-GUI](docs/watch.md) · [Make films](docs/films.md) · [Sweeps & resource estimates](docs/sweeps.md) · [Google Batch & Slurm](docs/deployment.md) · [Cloud spending controls](docs/cloud-budget.md) · [CLI & Python API](docs/interfaces.md) · [Source & test map](docs/coverage.md) · [Changes](docs/changes.md)
+- **Studies & offline RL:** [Experimental design](docs/design.md) · [Working with an external AI agent](docs/study.md) · [Investigate a decision](docs/research.md) · [Training & recovery](docs/experiments-runner.md) · [Recording, presets & recovery](docs/runner-reference.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
+- **Scaling & reference:** [Watch in SUMO-GUI](docs/watch.md) · [Make films](docs/films.md) · [Resource planning & benchmarks](docs/performance.md) · [Parallel sweeps](docs/sweeps.md) · [Google Batch & Slurm](docs/deployment.md) · [Cloud spending controls](docs/cloud-budget.md) · [CLI & Python API](docs/interfaces.md) · [Source & test map](docs/coverage.md) · [Changes](docs/changes.md)
 
 ---
 
@@ -290,7 +293,7 @@ JunctionRL began from doctoral research on traffic signal control and is maintai
 @software{cabrejas_egea_junctionrl,
   author  = {Cabrejas Egea, Alvaro},
   title   = {JunctionRL},
-  version = {0.3.0},
+  version = {0.4.0},
   year    = {2026},
   url     = {https://github.com/ACabrejas/JunctionRL}
 }

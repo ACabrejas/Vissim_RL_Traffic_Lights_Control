@@ -8,16 +8,32 @@ from uuid import uuid4
 from .adapter import capabilities, validate_config
 
 
+def observation_review(config):
+    profile = config["environment"].get("observation_profile")
+    controls = {"encoding": config["algorithm"]["inputs"], "profile": None}
+    if profile is not None:
+        from junctionrl.experiments.observation_profile import observation_controls
+        from junctionrl.junctions import JUNCTIONS
+        from .adapter import approach_lanes
+
+        lanes = approach_lanes(JUNCTIONS[config["environment"]["scenario"]])
+        controls["profile"] = observation_controls(profile, sum(arm["count"] for arm in lanes))
+    return controls
+
+
+def reward_review(config):
+    environment = config["environment"]
+    combination = environment.get("reward_combination")
+    if combination is None:
+        return {"name": environment["reward"], "combination": None}
+    from junctionrl.experiments.reward_combination import combination_controls
+
+    return {"name": environment["reward"], "combination": combination_controls(combination)}
+
+
 def starter():
-    config = dict(
-        environment=dict(kind="junction", scenario="protected_cross", duration_s=108,
-                         demand="arterial", reward="queue_sum", decision_s=9),
-        algorithm=dict(name="ppo", device="cpu", inputs="traffic_v1",
-                       parameters=dict(n_steps=6, batch_size=6)),
-        training=dict(episodes=6, policy_seeds=[11], traffic_seeds=list(range(101, 107)),
-                      checkpoint_every_episodes=2, tensorboard=False,
-                      recording=dict(profile="research", every_episodes=1, byte_limit=1000000)),
-        validation=dict(traffic_seeds=[23]), evaluation=dict(traffic_seeds=[24, 25]))
+    from ..experiments.presets import get_preset
+    config = get_preset("demo")
     return dict(template=True, config=config, started_at=None, learnerCount=1,
                 learner=dict(algorithm="ppo", seed=11, checkpoint=None, episodes=0),
                 recording={}, report=False, errors=[], training=[], validation=[], final=[],
@@ -80,17 +96,33 @@ def validated(doc):
     return configs, texts, digest
 
 
-def prepare(server, configs, texts, digest):
+def prepare(server, configs, texts, digest, *, workers=1):
+    from junctionrl.experiments.config import reference_controls
+    from junctionrl.experiments.exposure import exposure
+    from junctionrl.experiments.local_storage import check_run_headroom
+    from junctionrl.experiments.worker_limits import check_worker_limit
+
+    check_worker_limit(workers)
     modules = ["gymnasium", "torch", "stable_baselines3", "libsumo" if sys.platform=="win32" else "traci"]
     missing = [name for name in modules if find_spec(name) is None]
     reason = ("Install the experiment dependencies. Missing " + ", ".join(missing)) if missing else ""
     if any(c["algorithm"].get("device") != "cpu" for c in configs):
         reason = "Choose CPU in the controller settings before running locally."
+    if not reason:
+        try:
+            check_run_headroom(server.jobs_root)
+        except (ValueError, OSError) as error:
+            reason = str(error)
+    scientific_exposure = [exposure(config) for config in configs]
     job_id = uuid4().hex
     with server.guard:
         while len(server.pending) >= 64:
             server.pending.pop(next(iter(server.pending)))
         if not reason:
-            server.pending[job_id] = digest
-    return dict(jobId=job_id, definitionId=digest, yaml=texts,
-                output=str(server.jobs_root / job_id), ready=not reason, reason=reason)
+            server.pending[job_id] = (digest, workers)
+    return dict(jobId=job_id, definitionId=digest, yaml=texts, exposure=scientific_exposure,
+                observationControls=[observation_review(config) for config in configs],
+                rewardControls=[reward_review(config) for config in configs],
+                referenceControls=[reference_controls(config) for config in configs],
+                output=str(server.jobs_root / job_id), ready=not reason, reason=reason, workers=workers,
+                effectiveLearnerWorkers=min(workers, len(configs[0]["training"]["policy_seeds"])))

@@ -35,6 +35,60 @@ def test_relocated_report(tmp_path, capsys):
         verify_report(moved)
 
 
+@pytest.mark.parametrize("corrupt", ["service", "final_validation"])
+def test_versioned_report_rechecks_measurements_after_relocation(tmp_path, corrupt):
+    from junctionrl.experiments.reporting import _differences, service_by_draw
+    from junctionrl.experiments.storage import write_json
+
+    config = dict(environment={"scenario": "five_leg"}, algorithm={"name": "ppo"},
+                  training={"policy_seeds": [11], "episodes": 1},
+                  validation={"traffic_seeds": [23]}, evaluation={"traffic_seeds": [24]})
+    checkpoint = "episode-000001-aabbccddee"
+    checkpoints = {"11": checkpoint}
+    metric = dict(scheduled=3, inserted=2, arrived=1, routes_sha256="a" * 64,
+                  vehicle_time_loss_s=7)
+    pairs = [dict(traffic_seed=24, policies={"11": dict(metric)},
+                  baselines={key: dict(metric) for key in ("fixed", "queue")})]
+    evaluation = dict(phase="evaluation", checkpoints=checkpoints, pairs=pairs)
+    validation = dict(phase="validation", checkpoints=checkpoints, pairs=[
+        dict(traffic_seed=23, policies={"11": dict(metric)}, baselines={})])
+    scores = dict(phase="validation", checkpoints=checkpoints, pairs=[
+        dict(policy_seed=11, checkpoint=checkpoint, completed_episodes=1, decisions=6,
+             traffic_seed=23, metrics=dict(metric))])
+    report = dict(evidence_version=1, environment=config["environment"], algorithm="ppo",
+                  routes_verified=True, requested_episodes=1, evaluation_traffic_seeds=[24],
+                  independent_learner_seeds=1, checkpoint_validation_rows=1,
+                  service_by_draw=service_by_draw(pairs), policies=[
+                      dict(policy_seed=11, checkpoint=checkpoint, paired_differences={
+                          key: _differences(pairs, "11", key) for key in ("fixed", "queue")})])
+    run = tmp_path / "run"
+    for name, data in (("manifest", {"schema_version": 1, "config": config}),
+                       ("evaluation", evaluation), ("validation", validation),
+                       ("checkpoint-validation", scores), ("report", report)):
+        write_json(run / f"{name}.json", data)
+    for name in ("report.html", "report.csv", "summary.md"):
+        (run / name).write_text("fixture", encoding="utf-8")
+    record_report(run, [], evidence_version=1)
+    moved = run.rename(tmp_path / "relocated without model files")
+    receipt = verify_report(moved)
+    assert len(receipt["verified"]) == 8
+    assert receipt["checkpoint_validation"] == {"rows": 1, "retained_inventory_checked": False}
+    if corrupt == "service":
+        report["service_by_draw"][0]["policies"]["11"]["arrived"] = 2
+        write_json(moved / "report.json", report)
+    else:
+        scores["pairs"][0]["metrics"]["vehicle_time_loss_s"] = 8
+        write_json(moved / "checkpoint-validation.json", scores)
+    record_report(moved, [], evidence_version=1)
+    with pytest.raises(ValueError, match="differs from raw evidence|scores disagree"):
+        verify_report(moved)
+    if corrupt == "final_validation":
+        assert verify_report(moved, check_checkpoint_rows=False) == {"verified": receipt["verified"]}
+    else:
+        with pytest.raises(ValueError, match="differs from raw evidence"):
+            verify_report(moved, check_checkpoint_rows=False)
+
+
 def test_ordered_identity_and_recipe_targets():
     yaml = pytest.importorskip("yaml")
     from junctionrl.experiments.config import normalize

@@ -1,5 +1,29 @@
 # Changes and migration
 
+## JunctionRL 0.4.0
+
+### Compare service alongside congestion
+
+The [report](reports.md#final-policy-on-held-out-traffic) now shows how many vehicles were scheduled, entered and arrived (`scheduled`, `inserted`, `arrived`, `not_inserted`, `inserted_without_arrival`, `admission_fraction`, and `completion_fraction`) for each held-out traffic seed, for the learner and its references, alongside paired entered and arrival SVG plots. A controller can report lower in-network time loss while leaving more vehicles outside the network. Read the service counts before interpreting queue and loss differences. Earlier runs can still be opened; if a measurement was unavailable when the run was recorded, the report leaves it blank.
+
+Checkpoint validation now checks each retained checkpoint against every reserved validation draw. A report with complete local checkpoint history can verify exactly which saved policies contributed to the learning curve. A copy without that history has less evidence, even when its report checksums match.
+
+### Start from a named configuration and preview exposure
+
+`junctionrl preset` lists the `demo` and editable `research` configurations. Export either as YAML (`junctionrl preset demo --output trial.yaml`), edit your settings, and run `junctionrl check-config --config trial.yaml --preview` to inspect effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before launching SUMO. See the [preset-to-report walkthrough](runner-reference.md#start-from-an-editable-preset-and-preview-the-run). The `demo` preset keeps a small 1 MB recording limit for workflow checks; choose seeds, budget, and outcomes before using `research` for a study.
+
+### Run independent learners concurrently and measure serial parity
+
+`junctionrl train --workers 2` and `junctionrl resume --workers 2` run two independent CPU learners from the same study in separate processes (default `1`). Each learner keeps its own simulator and files, and the worker count does not change how many environments contribute to a learner's updates. Controlled five-pair Windows serial benchmarks on `five_leg` showed comparable serial throughput to 0.3.0 (median wall-time ratio 0.993, range 0.903–1.048); see [resource planning and benchmarking](performance.md#benchmark-one-learner-before-choosing-a-worker-count).
+
+### Six-view Workbench, local queue, storage reserves and Batch safeguards
+
+- **Workbench views & shared preview:** The [graphical workbench](gui.md) organises workflows across **Dashboard**, **Experiment Designer**, **Execution**, **Results**, **Inspector**, and **Settings**, sharing `GET /presets` and `POST /study/preview` with the CLI/Python study interface.
+- **Persistent local queue & truthful progress:** Approved local jobs run in queue order, and **Execution** / `junctionrl study status` keep live attempt-scoped learner progress separate from committed checkpoints.
+- **Volume reserves & optional recording caps:** New research recordings omitting `training.recording.byte_limit` have no implicit 1 MB ceiling and rely on per-volume free-space checks (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default 512 MiB on output and temporary volumes, active even with recording off). Existing explicit caps stay intact, and `junctionrl study copy-without-cap` creates a linked copy for fresh review when a saved cap blocks recovery.
+- **Reviewed timing & reference overrides:** Protected-junction studies accept opt-in `environment.signal_timing` and `environment.fixed_green_s` under study review (`docs/study.md`).
+- **Experimental Batch safeguards:** Batch imports validate versioned report summaries, and local reconciliation is offered only when the current receipt permits (`budget.can_reconcile_locally`), requiring fresh review and approval. Live Batch remains experimental with **Allow cloud spending** off by default.
+
 ## JunctionRL 0.3.0
 
 ### Working with an external agent

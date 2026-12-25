@@ -11,9 +11,9 @@ from shutil import which
 from .corridor_network import SCENARIOS as CORRIDORS
 from .estimate import MAX_GLOBAL_BYTES
 from .experiments.algorithms import BUILTINS, REGISTRY, capabilities as methods
-from .experiments.config import native_rewards, normalize
+from .experiments.config import native_rewards
+from .experiments.presets import get_preset, resolved_presets
 from .gui.adapter import capabilities
-from .gui.execution import starter
 from .online_rewards import validate_online_reward
 from .reward_catalog import REWARD_CATALOG
 from .scenarios import SCENARIOS as CROSSROADS
@@ -132,7 +132,8 @@ def discover() -> dict:
         rewards="Use environment.reward_parameters for required scales. Null defaults require a value.",
         recording="The recording allowance is per learner. Include every variant when budgeting storage.")
     data = dict(
-        schemaVersion=1, version=catalog["version"], template=normalize(starter()["config"]),
+        schemaVersion=1, version=catalog["version"], template=get_preset("demo"),
+        presets=resolved_presets(),
         algorithms=algorithms, dependencies=versions, kinds=kinds, targets=targets, constraints=constraints,
         scenarios={name: dict(kind=k, **meta)
                    for k, items in scenarios.items() for name, meta in items.items()},

@@ -1,9 +1,16 @@
 """Train a policy per seed and evaluate completed checkpoints."""
 
-import sys
+from collections import deque
 from datetime import datetime, timezone
 from importlib import import_module
+import os
+from pathlib import Path
+from shutil import copyfile
+import subprocess
+import sys
 from tempfile import mkdtemp
+from time import monotonic, sleep
+from uuid import uuid4
 
 import gymnasium as gym
 import torch
@@ -14,6 +21,8 @@ from .algorithms import ALGORITHMS, REGISTRY
 from .diagnostics import Diagnostics
 from .policies import MaskedRequests
 from .features import model_parameters
+from .local_storage import check_run_headroom
+from .progress import TrainingProgress
 from .recording import TrainingDataset, TrainingRecorder
 from .storage import (
     SCHEMA_VERSION, latest_checkpoint, load_replay, lock_run, manifest, policy_directory, read_json,
@@ -73,7 +82,8 @@ class _BudgetReached(Exception):
 class TrainingCheckpoints(BaseCallback):
     """Record actual terminals, then save only after a native SB3 rollout update."""
 
-    def __init__(self, directory, algorithm, training, env, previous, run_runtime, dataset):
+    def __init__(self, directory, algorithm, training, env, previous, run_runtime, dataset, stopped=None,
+                 progress=None):
         super().__init__()
         self.directory = directory
         self.dataset = dataset
@@ -89,8 +99,13 @@ class TrainingCheckpoints(BaseCallback):
             self.discarded = previous["discarded_decisions_on_resume"] + previous["partial_episode_decisions"]
             self.resume_count = previous["resume_count"] + 1
         self.run_runtime = run_runtime
+        self.stopped = stopped
+        self.progress = progress
+        self.next_headroom_check = None
 
     def _on_step(self):
+        self._check_parent()
+        self._check_space()
         record = self.locals["infos"][0].get("completed_episode")
         if record is not None:
             self.records.append({**record, "decisions": self.num_timesteps})
@@ -105,6 +120,8 @@ class TrainingCheckpoints(BaseCallback):
                     if isinstance(output, TensorBoardOutputFormat):
                         for name, value in fields.items():
                             output.writer.add_scalar(f"traffic/{name}", value, self.num_timesteps)
+        if self.progress is not None:
+            self.progress.publish(self.env.completed, self.num_timesteps, self.env.episode_decisions)
         return True
 
     def _save_if_due(self):
@@ -134,15 +151,31 @@ class TrainingCheckpoints(BaseCallback):
         if self.dataset:
             self.dataset.commit()
         self.saved_episodes = completed
+        if self.progress is not None:
+            self.progress.publish(completed, self.model.num_timesteps, self.env.episode_decisions, committed=True)
         print(f"Policy {self.directory.name} checkpoint saved after {completed} episodes", file=sys.stderr)
 
     def _on_rollout_start(self):
+        self._check_parent()
+        self._check_space()
         self._save_if_due()
         if self.env.completed >= self.training["episodes"]:
             raise _BudgetReached
 
     def _on_training_end(self):
+        self._check_parent()
+        self._check_space()
         self._save_if_due()
+
+    def _check_parent(self):
+        if self.stopped is not None and self.stopped.is_set():
+            raise RuntimeError("The learner's coordinator stopped. Resume from the latest checkpoint.")
+
+    def _check_space(self):
+        now = monotonic()
+        if self.next_headroom_check is None or now >= self.next_headroom_check:
+            check_run_headroom(self.directory)
+            self.next_headroom_check = now + 2
 
 
 def _device(config):
@@ -162,13 +195,18 @@ def _require_tensorboard(training):
             raise ValueError("Install the experiment dependencies with pip install 'junctionrl[experiment]'") from error
 
 
-def _train_policy(run, config, seed, run_runtime):
+def _train_policy(run, config, seed, run_runtime, *, stopped=None):
     directory = policy_directory(run, seed)
     checkpoint, previous = latest_checkpoint(directory)
     training = config["training"]
     completed = 0 if previous is None else previous["completed_episodes"]
     recording = training.get("recording")
+    progress = TrainingProgress.for_local_attempt(directory, seed, training["episodes"], previous)
+    if progress is not None:
+        progress.publish(completed, progress.committed_decisions, 0)
     if completed >= training["episodes"] and not recording:
+        if progress is not None:
+            progress.finish(previous)
         return previous
     _require_tensorboard(training)
     environment = config["environment"]
@@ -183,6 +221,8 @@ def _train_policy(run, config, seed, run_runtime):
             dataset = TrainingDataset(directory, manifest(run), seed, completed)
             dataset.open(env)
             if completed >= training["episodes"]:
+                if progress is not None:
+                    progress.finish(previous)
                 return previous
             # A skipped episode should avoid collecting unused measurements.
             plain = make_environment(environment) if dataset.every > 1 else None
@@ -212,7 +252,8 @@ def _train_policy(run, config, seed, run_runtime):
                     replay.timeouts[replay.pos - 1] = 1
         if recording:
             recorder.model = model
-        callback = TrainingCheckpoints(directory, name, training, env, previous, run_runtime, dataset)
+        callback = TrainingCheckpoints(directory, name, training, env, previous, run_runtime, dataset, stopped,
+                                       progress)
         # Keep the decision-based SB3 schedules on one upper bound across checkpoint resumes.
         total = training["episodes"] * decision_bound(environment) + callback.discarded
         # A large prior rollout can leave a partial episode after the latest completion.
@@ -232,13 +273,20 @@ def _train_policy(run, config, seed, run_runtime):
     _, state = latest_checkpoint(directory)
     if state is None or state["completed_episodes"] < training["episodes"]:
         raise RuntimeError(f"Policy seed {seed} did not reach the configured episode budget")
+    if progress is not None:
+        progress.finish(state)
     return state
 
 
 def _finished_checkpoints(run, config):
     checkpoints = {}
     for seed in config["training"]["policy_seeds"]:
-        checkpoint, state = latest_checkpoint(policy_directory(run, seed))
+        directory = policy_directory(run, seed)
+        if not directory.is_dir():
+            raise RuntimeError(f"Policy seed {seed} has an incomplete budget. Resume the run first.")
+        # A coordinator may have crashed before its child noticed EOF.
+        with lock_run(directory, initializing=True):
+            checkpoint, state = latest_checkpoint(directory)
         if state is None or state["completed_episodes"] < config["training"]["episodes"]:
             raise RuntimeError(f"Policy seed {seed} has an incomplete budget. Resume the run first.")
         checkpoints[str(seed)] = checkpoint
@@ -276,11 +324,92 @@ def _measure(run, config, phase, run_runtime):
     write_json(output, result)
 
 
-def _continue(run, config):
+def _leased_policy(run, config, seed, run_runtime, *, stopped=None):
+    directory = policy_directory(run, seed)
+    directory.mkdir(parents=True, exist_ok=True)
+    with lock_run(directory, initializing=True):
+        if stopped is None:
+            return _train_policy(run, config, seed, run_runtime)
+        if stopped.is_set():
+            raise RuntimeError("The learner's coordinator stopped before training.")
+        return _train_policy(run, config, seed, run_runtime, stopped=stopped)
+
+
+def _worker_count(config, workers):
+    from .worker_limits import check_worker_limit
+
+    check_worker_limit(workers)
+    effective = min(workers, len(config["training"]["policy_seeds"]))
+    if effective > 1 and config["algorithm"]["device"] != "cpu":
+        raise ValueError("Parallel learners require algorithm.device: cpu")
+    return effective
+
+
+def _stop_workers(active):
+    """Ask every owned worker to stop before waiting on any one of them."""
+    for process in active.values():
+        process.stdin.close()
+    deadline = monotonic() + 3
+    for process in active.values():
+        try:
+            process.wait(timeout=max(0, deadline - monotonic()))
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+def _parallel_policies(run, seeds, workers):
+    """Schedule independent seeds without sharing models, simulator state or RNGs."""
+    pending = deque(seeds)
+    active, errors = {}, {}
+    env = dict(os.environ, OMP_NUM_THREADS="1", MKL_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1",
+               NUMEXPR_NUM_THREADS="1")
+    session = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt"
+               else {"start_new_session": True})
+    cancellation = os.environ.get("JUNCTIONRL_LOCAL_CANCEL_FILE")
+    stop = Path(cancellation) if cancellation else None
+    try:
+        while pending or active:
+            if stop is not None and stop.exists():
+                raise RuntimeError("The local study was cancelled. Resume from the latest checkpoints.")
+            while pending and len(active) < workers:
+                if stop is not None and stop.exists():
+                    raise RuntimeError("The local study was cancelled. Resume from the latest checkpoints.")
+                seed = pending.popleft()
+                try:
+                    active[seed] = subprocess.Popen(
+                        [sys.executable, "-B", "-m", "junctionrl.experiments.policy_worker",
+                         str(run.resolve()), str(seed)], stdin=subprocess.PIPE, stdout=2, env=env, **session)
+                except OSError as error:
+                    errors[seed] = f"worker launch failed ({error})"
+            for seed, process in list(active.items()):
+                code = process.poll()
+                if code is not None:
+                    process.stdin.close()
+                    del active[seed]
+                    if code:
+                        errors[seed] = f"worker exited with status {code}"
+            if active:
+                sleep(0.05)
+    finally:
+        _stop_workers(active)
+    if errors:
+        failures = ", ".join(f"{seed}: {errors[seed]}" for seed in seeds if seed in errors)
+        raise RuntimeError(f"Parallel learner failures ({failures}). See stderr and resume the run.")
+
+
+def _continue(run, config, workers=1):
     run_runtime = runtime()
     policies = []
-    for seed in config["training"]["policy_seeds"]:
-        state = _train_policy(run, config, seed, run_runtime)
+    seeds = config["training"]["policy_seeds"]
+    if workers > 1:
+        _parallel_policies(run, seeds, workers)
+        _finished_checkpoints(run, config)
+    for seed in seeds:
+        if workers > 1:
+            _, state = latest_checkpoint(policy_directory(run, seed))
+        else:
+            state = _leased_policy(run, config, seed, run_runtime)
         policy = {
             "policy_seed": seed, "completed_episodes": state["completed_episodes"],
             "decisions": state["decisions"], "overshoot_episodes": state["overshoot_episodes"],
@@ -292,10 +421,13 @@ def _continue(run, config):
     return {"run": str(run), "policies": policies, "validation": str(run / "validation.json")}
 
 
-def train(run, config):
+def train(run, config, *, workers=1):
+    """Create a run. An explicit worker count changes scheduling only."""
+    workers = _worker_count(config, workers)
     REGISTRY[config["algorithm"]["name"]].resolve()
     _require_tensorboard(config["training"])
     _device(config)
+    check_run_headroom(run)
     run.mkdir(parents=True, exist_ok=True)
     if any(path.name != ".lock" for path in run.iterdir()):
         raise ValueError(f"{run} already contains a run or other files. Use resume or choose a new directory.")
@@ -306,7 +438,7 @@ def train(run, config):
             "schema_version": SCHEMA_VERSION, "started_at_utc": datetime.now(timezone.utc).isoformat(),
             "config": config, "runtime": runtime(), "source_revision": source_revision(),
         })
-        return _continue(run, config)
+        return _continue(run, config, workers)
 
 
 def _continuation_config(run):
@@ -321,13 +453,18 @@ def _continuation_config(run):
     return config
 
 
-def resume(run):
+def resume(run, *, workers=1):
+    """Resume the saved definition using the requested local worker count."""
+    check_run_headroom(run)
     with lock_run(run):
-        return _continue(run, _continuation_config(run))
+        config = _continuation_config(run)
+        return _continue(run, config, _worker_count(config, workers))
 
 
-def validate_checkpoints(run):
+def validate_checkpoints(run, *, refresh_final_validation=False):
     """Score retained training checkpoints without consuming held-out test traffic."""
+    from .evidence import validate_final_scores
+
     with lock_run(run):
         config = _continuation_config(run)
         latest = _finished_checkpoints(run, config)
@@ -343,9 +480,38 @@ def validate_checkpoints(run):
                                      completed_episodes=count, decisions=decisions,
                                      traffic_seed=traffic, metrics=metrics))
         output = run / "checkpoint-validation.json"
-        write_json(output, dict(phase="validation", checkpoints={k: v.name for k, v in latest.items()},
-                                runtime=runtime(), pairs=rows))
-    return {"validation": str(output), "measurements": len(rows)}
+        final_path = run / "validation.json"
+        names = {seed: path.name for seed, path in latest.items()}
+        run_runtime = runtime()
+        result = {"validation": str(output), "measurements": len(rows)}
+        if refresh_final_validation:
+            final_metrics = {(str(row["policy_seed"]), row["traffic_seed"]): row["metrics"]
+                             for row in rows if row["checkpoint"] == names[str(row["policy_seed"])]}
+            final = dict(schema_version=SCHEMA_VERSION, phase="validation", checkpoints=names,
+                         runtime=run_runtime, pairs=[
+                             dict(traffic_seed=traffic, policies={seed: final_metrics[seed, traffic]
+                                                                 for seed in names}, baselines={})
+                             for traffic in seeds
+                         ])
+            validate_final_scores(config, final, names, rows)
+            history = run / "validation-history" / uuid4().hex
+            previous = [path for path in (final_path, output) if path.is_file()]
+            if previous:
+                if history.parent.resolve() != run.resolve() / history.parent.name:
+                    raise ValueError("Validation history cannot use a redirected directory.")
+                history.mkdir(parents=True)
+                for path in previous:
+                    copyfile(path, history / path.name)
+                result["previousValidation"] = str(history)
+            write_json(final_path, final)
+        elif final_path.is_file():
+            try:
+                validate_final_scores(config, read_json(final_path), names, rows)
+            except (ValueError, KeyError, TypeError) as error:
+                raise ValueError("Cached final validation differs from current checkpoint scoring. "
+                                 "Review the mismatch before using --refresh-final-validation.") from error
+        write_json(output, dict(phase="validation", checkpoints=names, runtime=run_runtime, pairs=rows))
+    return result
 
 
 def evaluate(run):

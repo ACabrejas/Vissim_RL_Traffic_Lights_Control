@@ -11,6 +11,7 @@ from ..experiments.algorithms import REGISTRY
 from ..experiments.config import demand_profile, normalize, scenario_kind
 from ..sweep import _plan
 from .batch import batch_files
+from .resources import DEFAULT_MINIMUM_FREE_BYTES, review_resources
 from .runner import runner
 from .slurm import slurm_files
 
@@ -99,7 +100,8 @@ def _resolve(config, workers):
     return filename, payload, resolved, extra
 
 
-def build_plan(config, *, target, workers=1):
+def build_plan(config, *, target, workers=1, estimated_wall_seconds=None, estimated_output_bytes=None,
+               minimum_free_bytes=DEFAULT_MINIMUM_FREE_BYTES):
     """Return flat filenames and UTF-8 text without writing files or running a job."""
     if target not in ("batch", "slurm"):
         raise ValueError("Choose batch or slurm.")
@@ -107,16 +109,19 @@ def build_plan(config, *, target, workers=1):
         raise ValueError("Choose 1 to 8 CPU workers.")
     if not isinstance(config, dict):
         raise ValueError("Expected a training configuration or a sweep object.")
+    resources = review_resources(target, workers, estimated_wall_seconds=estimated_wall_seconds,
+                                 estimated_output_bytes=estimated_output_bytes,
+                                 minimum_free_bytes=minimum_free_bytes)
     try:
         name, payload, resolved, extra = _resolve(deepcopy(config), workers)
         plan = _json(dict(schema_version=1, target=target, workers=workers, input=name,
                           input_sha256=_digest(payload), junctionrl_version=version("junctionrl"),
-                          required_extra=extra, resolved=resolved, output="results"))
+                          required_extra=extra, resolved=resolved, output="results", resources=resources))
     except (AttributeError, KeyError, TypeError, OverflowError, RecursionError) as exc:
         raise ValueError(f"Invalid deployment configuration: {exc}") from exc
     files = {"plan.json": plan, name: payload, "run.sh": runner(_digest(plan), workers, name == "sweep.json")}
-    files.update(batch_files(workers, name, files["run.sh"]) if target == "batch"
-                 else slurm_files(workers, name))
+    files.update(batch_files(workers, name, files["run.sh"], resources=resources) if target == "batch"
+                 else slurm_files(workers, name, resources=resources))
     return files
 
 
@@ -126,6 +131,10 @@ def main(argv=None):
     parser.add_argument("--config", required=True, type=Path, help="Training YAML or sweep JSON")
     parser.add_argument("--target", required=True, choices=("batch", "slurm"))
     parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--estimated-wall-seconds", type=float, help="Optional measured or operator estimate")
+    parser.add_argument("--estimated-output-bytes", type=int, help="Optional estimate for retained output")
+    parser.add_argument("--minimum-free-bytes", type=int, default=DEFAULT_MINIMUM_FREE_BYTES,
+                        help="Minimum free space to maintain on job storage volumes")
     parser.add_argument("--out", required=True, type=Path, help="New local bundle directory")
     args = parser.parse_args(argv)
     try:
@@ -138,7 +147,10 @@ def main(argv=None):
                 config = yaml.safe_load(source)
             except yaml.YAMLError as exc:
                 raise ValueError(f"Invalid training YAML: {exc}") from exc
-        files = build_plan(config, target=args.target, workers=args.workers)
+        files = build_plan(config, target=args.target, workers=args.workers,
+                           estimated_wall_seconds=args.estimated_wall_seconds,
+                           estimated_output_bytes=args.estimated_output_bytes,
+                           minimum_free_bytes=args.minimum_free_bytes)
         args.out.mkdir(parents=True, exist_ok=False)
         for filename, content in files.items():
             (args.out / filename).write_text(content, encoding="utf-8", newline="\n")

@@ -43,6 +43,17 @@ class InstalledWorkbench(unittest.TestCase):
         self.assertTrue(json.loads(self.fetch("/catalog/0"))["template"])
         self.assertFalse((self.root/"jobs").exists())
 
+    def test_designer_uses_the_public_presets_and_preview(self):
+        from junctionrl import study
+
+        presets = json.loads(self.fetch("/presets"))
+        self.assertEqual(presets, study.discover()["presets"])
+        request = dict(schemaVersion=1, target="local", configs=[presets["demo"]["config"]],
+                       metrics=["mean_queue_vehicles"])
+        response = json.loads(self.fetch("/study/preview", request))
+        self.assertEqual(response, study.preview(self.root, request))
+        self.assertFalse((self.root / "jobs").exists())
+
     def test_cross_origin_rejected(self):
         with self.assertRaises(HTTPError) as ctx:
             self.fetch("/submit", {}, "https://example.org")
@@ -102,3 +113,28 @@ class InstalledWorkbench(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(results(server,"demo")["indices"],[1,2])
             self.assertEqual(server.runs,[None,first,second])
+
+    def test_workbench_prepare_binds_worker_ceiling(self):
+        from unittest.mock import patch
+        from junctionrl.gui import runner
+
+        config = starter()["config"]
+        config["training"]["policy_seeds"] = [11, 12]
+        identity = dict(format="junctionrl.workbench.definition", version=1,
+                        packageVersion=capabilities()["version"])
+        digest = sha256(canonical(dict(**identity, configs=[config])).encode()).hexdigest()
+        definition = dict(**identity, seedMode="explicit", execution="planning-only",
+                          definitionId=digest, variants=[{"config": config}])
+        with patch("os.sched_getaffinity", return_value={0, 1}, create=True), patch.object(runner, "_start",
+                                                                                      side_effect=lambda _, row: row):
+            prepared = json.loads(self.fetch("/prepare", dict(definition=definition, workers=2)))
+            if not prepared["ready"]:
+                self.skipTest(prepared["reason"])
+            self.assertEqual(prepared["effectiveLearnerWorkers"], 2)
+            request = dict(definition=definition, jobId=prepared["jobId"])
+            with self.assertRaises(HTTPError) as exc:
+                self.fetch("/submit", request)
+            self.assertEqual(exc.exception.code, 400)
+            self.assertFalse(Path(prepared["output"]).exists())
+            submitted = json.loads(self.fetch("/submit", dict(request, workers=2)))
+            self.assertEqual(submitted["workers"], 2)

@@ -4,6 +4,53 @@ Every online experiment separates what the controller asks for from what drivers
 
 This reference guides you through one short four-episode run with recording enabled, explains how learner choices, request masks and physical-time rewards behave, details what happens during interruption and recovery, and finishes with frozen-policy collection, counterfactual branching and custom provider registration. Four episodes serve purely to verify installation, storage, checkpoints, inference and dataset schemas. They provide far too little evidence to evaluate control quality.
 
+## Start from an editable preset and preview the run
+
+If you are setting up your first experiment—or scaling up from a smoke test—start from one of the named configurations instead of assembling YAML by hand. Inspect the built-in presets and their stated assumptions first:
+
+```sh
+junctionrl preset
+```
+
+JunctionRL provides two presets:
+
+- **`demo`** — One CPU PPO learner (`policy_seeds: [11]`), six 108-second episodes on `protected_cross` (`decision_s: 9`, `n_steps: 6`, `batch_size: 6`), one validation draw, two held-out draws, and a 1 MB recording cap. Use it to check the workflow and inspect decisions, not to judge policy quality.
+- **`research`** — Three CPU PPO learners (`policy_seeds: [41, 42, 43]`), 64 episodes of 900 seconds (`decision_s: 9`, `n_steps: 128`, `batch_size: 32`), a physical-time `interval_reward` (`objective: queue`, `discount_s: 300`, giving `gamma ≈ 0.9704` and a ~207.9 s half-life), 64 distinct training draws, four validation draws, and eight held-out draws.
+
+Export a preset to a new YAML file (`--output` refuses to overwrite an existing file), edit the settings you want to test, and preview the effective exposure before starting SUMO:
+
+```sh
+junctionrl preset demo --output trial.yaml
+junctionrl check-config --config trial.yaml --preview
+```
+
+Read four parts of the JSON preview before launching:
+
+1. **`exposure.learning`** — Check `rollout_decisions`, `configured_batch_size`, `effective_batch_size`, `first_eligible_training_boundary_decisions`, and `training_calls_per_learner`. With `demo`, one learner runs 72 decisions across 12 training calls (`effective_batch_size: 6`). If you configure PPO with `n_steps: 6` and `batch_size: 32` on this single-environment runner, the preview reports `effective_batch_size: 6` and warns that the rollout produces a smaller minibatch than configured. For off-policy methods, check `zero_training_calls_possible` so a short run does not finish before warm-up ends.
+2. **`exposure.training` and `exposure.checkpoints`** — Compare `requested_episodes_per_learner` against `completed_episodes_per_learner` and `overshoot_decisions_per_learner`, and check `checkpoints.boundaries` for partial episodes (for example, `research` saves at rollouts 13 and 38 with `partial_episode_decisions: 64`). When decision count depends on actions (such as `single_cross`), unknown counts stay `null`.
+3. **`exposure.discount` and `exposure.reward`** — Confirm whether discounting is `per_decision` (`demo`: `gamma = 0.99`, half-life ~620.7 s at 9 s holds) or `physical_time_linked` (`research`: `discount_s = 300`, half-life ~207.9 s), and confirm the reward's units and aggregation.
+4. **`exposure.validation` and `exposure.evaluation`** — Check how many extra episodes validation (including retained checkpoints) and held-out baselines (`fixed` and `queue`) add beyond training. On `research`, 172,800 simulated training seconds are followed by 54,000 validation seconds (with retained checkpoints) and 36,000 evaluation seconds.
+
+Once the preview matches the experiment you intend to run, execute the full local pipeline in a fresh directory:
+
+```sh
+junctionrl train --config trial.yaml --run runs/preset-demo
+junctionrl validate-checkpoints --run runs/preset-demo
+junctionrl evaluate --run runs/preset-demo
+junctionrl report --run runs/preset-demo
+junctionrl verify-report --run runs/preset-demo
+```
+
+Open `runs/preset-demo/summary.md` and `runs/preset-demo/report.html` to read **reported service alongside congestion** (`scheduled`, `inserted`, `arrived`, `not_inserted`, `inserted_without_arrival`, `admission_fraction`, and `completion_fraction`) before interpreting queue or time-loss differences. See [reading the report](reports.md#final-policy-on-held-out-traffic) for the interpretation checks and [benchmarking one learner](performance.md#benchmark-one-learner-before-choosing-a-worker-count) for measured serial timings before scaling up.
+
+Use `--workers` on `train` and `resume` (for example `junctionrl train --config research.yaml --run runs/study --workers 2`) when you have more than one independent CPU learner and headroom to run them in separate processes. The default is `1`. Each worker runs its own simulator and files and does not change how many environments feed a learner's updates. Start with `--workers 1` when checking a new setup or timing one learner.
+
+## Inspect a run's storage
+
+`junctionrl storage --run runs/trial` reports the files and bytes used by models, replay, experience, diagnostics, logs and reports. It can also list TensorBoard event files eligible for removal. Removing those files discards the event history shown in TensorBoard.
+
+To review a cleanup, pass `--select` with exact relative paths from the inspection. The preview shows the affected files and provides a digest. To remove the selected logs, repeat the command with `--approve DIGEST --confirm-delete`. A changed selection or file requires a fresh preview. Wait for the run to stop writing before attempting cleanup.
+
 ## Run the four-episode recording exercise
 
 If you completed the [first lesson](first-run.md), keep its `runs/lesson` directory. Skip the installation, training and evaluation block below and substitute `runs/lesson` for `runs/trial` throughout this chapter. You can test recovery on that completed run without repeating training.
@@ -90,7 +137,11 @@ training:
     byte_limit: 1000000
 ```
 
-Setting `every_episodes: 2` records complete episodes 2 and 4 while using a lighter unmeasured environment for skipped episodes so you avoid paying SUMO measurement overhead when no row is saved. Setting it to 1 records every episode. Each learner receives its own `byte_limit` between 65,536 and 100,000,000,000 bytes (100 decimal GB), and the runner requires `byte_limit * len(policy_seeds)` to stay at or below 100,000,000,000 bytes. Leave separate headroom on disk for model weights, full-buffer replay snapshots, reports, archives and temporary staging files. If a write would exceed the byte limit, the run halts before committing the new block. Size budgets ahead of time with [resource planning](performance.md) and review the three profiles (`minimal`, `research`, `diagnostic`) in the [collection guide](collection.md). Note that a catalogue reward can force physical measurements even when `profile` is `minimal`.
+Set `every_episodes: 1` to record every completed episode, or `2` to record episodes 2, 4 and so on. Between recorded episodes the runner can use a lighter environment. Some catalogue rewards still need detailed measurements to calculate the reward.
+
+The example uses an explicit recording limit. You can omit `byte_limit` in a new training configuration and rely on volume free-space checks. If you set a limit, it applies to each learner's dataset, including pending and retained discarded files. The allowed range is 65,536 through 100,000,000,000 bytes. The sum of explicit allowances in a single training configuration must stay within 100 decimal GB. The writer also reserves 32,768 bytes within an explicit allowance so it can publish metadata. An existing run keeps its recorded cap on resume.
+
+Allow further space on the run and temporary volumes for model weights, replay, diagnostics and reports. The default local reserve is 512 MiB. Set `JUNCTIONRL_LOCAL_RESERVE_BYTES` before starting the runner to choose a different reserve in bytes. If storage blocks a write, preserve the run directory and review the interruption before resuming. See [resource planning](performance.md) for estimates and the [collection guide](collection.md) for recording profiles.
 
 Files inside `policies/15/experience/` follow the standard compressed [offline dataset format](offline.md). Metadata records the environment, algorithm, training seed, timing dataclass, runtime and a SHA-256 digest of the resolved configuration (`config_sha256`). Episode identifiers follow `<algorithm>:<policy_seed>:<episode_number>`, such as `ppo:15:2`. Each row records `policy_updates` and `policy_decisions` immediately before selecting the action. Epsilon-greedy policies also write `warmup_random` and `epsilon` (reporting `1.0` during initial random warm-up before `learning_starts`). Because a learner can update its weights during an episode, a checkpoint saved afterwards may select different actions from the transitions recorded earlier in that same episode.
 

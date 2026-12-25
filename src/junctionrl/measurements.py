@@ -16,13 +16,20 @@ class MeasuredEnv(gym.Wrapper):
     the original value, including its sampling convention, is returned unchanged.
     """
 
-    def __init__(self, env, reward=None, *, parameters=None, diagnostic=False, signals_only=False):
+    def __init__(self, env, reward=None, *, parameters=None, combination=None, diagnostic=False, signals_only=False):
         super().__init__(env)
         self.reward = reward
         self.parameters = parameters or {}
+        self.combination = combination
         self.diagnostic = diagnostic
-        self.signals_only = signals_only and not reward
+        self.signals_only = signals_only and not reward and combination is None
         self.downstream = diagnostic or bool(reward and REWARD_CATALOG[reward].required_fields & _DOWNSTREAM)
+        if combination is not None:
+            from .experiments.reward_combination import measurement_fields
+
+            if reward is not None:
+                raise ValueError("Choose a single reward or a weighted combination.")
+            self.downstream = self.downstream or bool(measurement_fields(combination) & _DOWNSTREAM)
 
     def reset(self, **kwargs):
         state, info = self.env.reset(**kwargs)
@@ -208,4 +215,8 @@ class MeasuredEnv(gym.Wrapper):
             info["queue_trace"] = self.trace
         if self.reward:
             reward = score_reward(self.reward, m, **self.parameters)
+        elif self.combination is not None:
+            from .experiments.reward_combination import score_combination
+
+            reward = score_combination(self.combination, m)
         return state, reward, terminated, truncated, info

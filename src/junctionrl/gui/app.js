@@ -36,7 +36,8 @@ for(const event of ['scroll','resize'])window.addEventListener(event,()=>{
   else showTip(pinnedHelp);
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')releaseHelp()});
-const metrics={vehicle_time_loss_s:'Time loss (veh·s)',mean_queue_vehicles:'Mean queue (veh)',arrived:'Arrivals (veh)'};
+const metrics={vehicle_time_loss_s:'In-network time loss (veh·s)',mean_queue_vehicles:'Mean queue (veh)',
+  arrived:'Completed trips (veh)',inserted:'Admitted vehicles (veh)'};
 const tabs=['Overview','Decisions'];
 if(window.Designer)tabs.push('Designer','Review & jobs');
 const format=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
@@ -90,7 +91,9 @@ function go(k){
   if(k===0)overview();
   if(k===1){
     const wanted=new URLSearchParams(location.search).get('episode');
-    if(window.Workbench&&wanted&&!run.availableEpisodes?.includes(+wanted)){
+    if(run.recording?.inspectionReason){
+      view.innerHTML='<div class="box">'+esc(run.recording.inspectionReason)+' Saved results remain available in Overview.</div>';
+    }else if(window.Workbench&&wanted&&!run.availableEpisodes?.includes(+wanted)){
       view.innerHTML='<div class="box">No committed recording for episode '+esc(wanted)+'. Open Overview for the available measurements.</div>';
     }else if(window.Workbench&&run.recording?.paged)Workbench.pageInspector(run);
     else if(run.decisions.length && (!run.selectedEpisode || run.decisions.some(d=>d.episode===run.selectedEpisode)))renderInspector(view,run,index);
@@ -138,6 +141,8 @@ function overview(){
     $('#startStudy').onclick=()=>go(2);return;
   }
   const rows=validation(), current=rows.find(r=>r.episode===selected);
+  const training=run.training.find(r=>r.episode===selected)||run.training.at(-1);
+  const selectedValidation=run.validation.filter(r=>r.episode===selected);
   const max=rows.reduce((largest,r)=>Math.max(r.value,largest),1);
   const ix=rows.indexOf(current);
   const visible=rows.length>20?rows.slice(Math.max(ix-4,0),ix+5):rows;
@@ -145,14 +150,23 @@ function overview(){
   <select id="metric" aria-label="Chart metric">${Object.entries(metrics).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('')}</select></div>
   <div class="legend"><span>Training · ${run.training.length} episodes</span><span>Validation</span></div>
   ${chart(rows)}<p class="sub" style="text-align:center">Training episode</p></div>
-  <div class="box"><h2>Validation checkpoints ${help('Each row is the mean over validation traffic seeds. Choosing a checkpoint leaves the final evaluation unchanged.')}</h2>
+  <div class="box"><div class="head" id="validationHead"><h2>Validation checkpoints ${help('Each row is the mean over validation traffic seeds. Choosing a checkpoint leaves the final evaluation unchanged.')}</h2></div>
   <p class="sub">Traffic seed${unique(run.validation.map(r=>r.traffic_seed)).length===1?'':'s'} ${esc(unique(run.validation.map(r=>r.traffic_seed)).join(', ')||'unavailable')} · ${metrics[metric]}</p>
   ${rows.length>20?'<label class="wb-checkpoints">Jump to checkpoint <select id="jumpCheck">'+rows.map(r=>'<option value="'+r.episode+'" '+(selected===r.episode?'selected':'')+'>Episode '+r.episode+'</option>').join('')+'</select></label>':''}
   <div style="margin-top:17px">${visible.map(r=>`<button class="pick" data-check="${r.episode}" aria-pressed="${selected===r.episode}">Episode ${r.episode}<i><b style="width:${100*r.value/max}%"></b></i>${format(r.value)}</button>`).join('')}</div>
   ${current?`<div class="foot"><small>Snapshot · ${esc(current.checkpoint)}</small>
-  ${(run.availableEpisodes?.includes(selected)||run.decisions.some(r=>r.episode===selected))?`<button data-episode="${selected}">Inspect training episode ${selected} →</button>`:'<p>No recording for this episode.</p>'}</div>`:'<p>Validation results unavailable.</p>'}</div></div>
-  <div class="box" id="final"></div>
-  <p class="sub foot">Local inspection · ${run.training.length<1500?'Short run for software checks only. Avoid drawing conclusions about policy performance.':'Check replication and traffic coverage before interpreting results.'}</p>`;
+  ${(run.availableEpisodes?.includes(selected)||run.decisions.some(r=>r.episode===selected))?`<button data-episode="${selected}">Inspect training episode ${selected} →</button>`:'<p>No recording for this episode.</p>'}</div>
+  <details><summary>Service by validation draw</summary>
+  ${selectedValidation.map(r=>'<p>Seed '+esc(r.traffic_seed)+' · '+serviceCaption(r)+'</p>').join('')}</details>`:'<p>Validation results unavailable.</p>'}</div></div>
+  <section class="box">
+    <h2>Training evidence</h2>
+    <p>${run.training.length} committed episodes of ${esc(run.config?.training?.episodes??'unknown')} planned ·
+       ${count(run.learner.decisions)} committed decisions · one learner shown
+       ${Number.isSafeInteger(run.learner.optimizer_updates)?' · '+count(run.learner.optimizer_updates)+' optimiser updates':''}.</p>
+    ${training?'<p>Episode '+esc(training.episode)+' · traffic seed '+esc(training.traffic_seed)+' · '+serviceCaption(training)+'</p>':''}
+    <p class="sub">Check learning updates, independent learner seeds and held-out coverage before drawing conclusions.</p>
+  </section>
+  <div class="box" id="final"></div>`;
   if($('#wb-long-chart')){
     const wrap=$('#wb-long-chart').parentElement;
     wrap.querySelector('.legend')?.remove();
@@ -168,7 +182,7 @@ function overview(){
     const metricSelect=document.createElement('select');
     metricSelect.id='metric';metricSelect.setAttribute('aria-label','Validation metric');
     metricSelect.innerHTML=Object.entries(metrics).map(([v,t])=>'<option value="'+v+'">'+t+'</option>').join('');
-    $('#view .grid > :nth-child(2) h2').after(metricSelect);
+    $('#validationHead').append(metricSelect);
   }
   if($('#jumpCheck'))$('#jumpCheck').onchange=e=>{selected=+e.target.value;overview();$('#jumpCheck').focus()};
   $('#metric').value=metric;
@@ -188,29 +202,76 @@ function overview(){
   view.insertAdjacentHTML('beforeend','<details class="box provenance"><summary>Recorded software and source</summary><p>Values from the saved manifest. The evidence ID identifies this source and checkpoint.</p><dl>'+
     fields.map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v==null?'Unknown':typeof v==='object'?JSON.stringify(v):v)+'</dd>').join('')+'</dl></details>');
 }
+const count = n => Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:2}) : '—';
+function serviceCounts(row) {
+  const {scheduled,inserted,arrived}=row;
+  const valid=[scheduled,inserted,arrived].every(Number.isSafeInteger)&&
+    0<=arrived&&arrived<=inserted&&inserted<=scheduled;
+  return valid ? {scheduled,inserted,arrived,notInserted:scheduled-inserted,unfinished:inserted-arrived,
+    admission:scheduled?100*inserted/scheduled:null,completion:scheduled?100*arrived/scheduled:null} : {};
+}
+function serviceCaption(row) {
+  const m=serviceCounts(row);
+  return count(m.scheduled)+' scheduled · '+count(m.inserted)+' admitted · '+count(m.arrived)+' completed · '+
+    count(m.notInserted)+' never admitted · '+count(m.unfinished)+' admitted without arrival';
+}
 function finalPanel(){
   const parent=$('#final');
   if(run.partialFinal?.length){
-    parent.innerHTML='<h2>Final evaluation · incomplete</h2><p>No mean available. Verified individual draws from evaluation.json</p>'+
-      run.partialFinal.map(r=>'<p>Traffic '+esc(r.traffic_seed)+' · '+format(r.vehicle_time_loss_s)+' veh·s lost · '+esc(r.arrived)+' arrivals / '+esc(r.inserted)+' admitted / '+esc(r.scheduled)+' due</p>').join('');
+    parent.innerHTML='<h2>Final evaluation · incomplete</h2><p>Individual draws verified from evaluation.json. Coverage is incomplete.</p>'+
+      run.partialFinal.map(r=>'<p>Traffic '+esc(r.traffic_seed)+' · '+format(r.vehicle_time_loss_s)+' veh·s in-network loss · '+serviceCaption(r)+'</p>').join('');
     return;
   }
   if(!run.final.length){parent.innerHTML='<h2>Final evaluation</h2>Held-out results unavailable.';return}
   const data=run.final.filter(r=>draw==='all'||String(r.traffic_seed)===draw);
   const routesChecked=data.every(r=>r.routes_sha256&&['fixed','queue'].every(k=>r.routes_sha256===r.baselines[k].routes_sha256));
   const rows=[null,'fixed','queue'].map(key=>{
-    const values=m=>mean(data.map(r=>(key?r.baselines[key]:r)?.[m]));
-    return {name:key?title(key):run.learner.algorithm.toUpperCase(),loss:values('vehicle_time_loss_s'),queue:values('mean_queue_vehicles'),arrived:values('arrived'),inserted:values('inserted')};
+    const evidence=data.map(r=>({traffic_seed:r.traffic_seed,...(key?r.baselines[key]:r)}));
+    const values=(source,k)=>source.every(r=>Number.isFinite(r[k]))?mean(source.map(r=>r[k])):null;
+    const counts=evidence.map(serviceCounts);
+    return {name:key?title(key):run.learner.algorithm.toUpperCase(),loss:values(evidence,'vehicle_time_loss_s'),
+      queue:values(evidence,'mean_queue_vehicles'),teleports:values(evidence,'teleports'),
+      collisions:values(evidence,'colliding_vehicles'),
+      service:['scheduled','inserted','arrived','notInserted','unfinished'].map(k=>values(counts,k)),
+      admission:values(counts,'admission'),completion:values(counts,'completion'),evidence};
   });
   const max=Math.max(...rows.map(r=>r.loss),1);
-  parent.innerHTML=`<div class="head"><div><h2>Final evaluation ${help('The difference subtracts each baseline from the learner on the same traffic seed. Negative values favour the learner. Check arrivals and admissions alongside time loss.')}</h2>
-  <p class="sub">Held-out traffic · ${esc(run.learner.checkpoint)} · ${draw==='all'?'Mean across matched seeds':'Single traffic draw'}</p></div>
-  <select id="draw" aria-label="Evaluation traffic"><option value="all">All ${run.final.length} traffic seeds</option>${run.final.map(r=>'<option value="'+esc(r.traffic_seed)+'">Seed '+esc(r.traffic_seed)+'</option>').join('')}</select></div>
-  <p class="sub">${routesChecked?'The recorded route digests match across controllers.':'Seeds and vehicle counts match. Some route digests are missing, so identical journeys cannot be verified.'}</p>
-  <div class="scroll"><table class="results"><thead><tr><th>Controller</th><th>Time loss (veh·s)</th><th>Learner − baseline</th><th>Mean queue (veh)</th><th>Arrived / inserted</th></tr></thead><tbody>
-  ${rows.map((r,i)=>`<tr><td>${esc(r.name)}</td><td><span class="bar"><b style="width:${100*r.loss/max}%"></b></span>${format(r.loss)}</td><td>${i?(rows[0].loss>r.loss?'+':'')+format(rows[0].loss-r.loss):'—'}</td><td>${format(r.queue)}</td><td>${r.arrived} / ${r.inserted}</td></tr>`).join('')}</tbody></table></div>`;
+  parent.innerHTML=`<div class="head"><div><h2>Final evaluation ${help('The difference subtracts each baseline from the learner on the same traffic seed. Check service counts alongside time loss.')}</h2>
+  <p class="sub">Held-out traffic · ${esc(run.learner.checkpoint)} · ${draw==='all'?'Mean per draw · '+data.length+' draws':'Single traffic draw'} · one learner</p></div>
+  <div class="flex"><select id="draw" aria-label="Evaluation traffic"><option value="all">All ${run.final.length} traffic seeds</option>${run.final.map(r=>'<option value="'+esc(r.traffic_seed)+'">Seed '+esc(r.traffic_seed)+'</option>').join('')}</select>
+  <button id="exportService">Export evidence ↓</button></div></div>
+  <p class="sub">${routesChecked?'Recorded route digests match across controllers.':'Some route digests are missing. The table shows descriptive outcomes and withholds differences.'} Lower recorded loss can reflect fewer admissions. The mean across traffic draws describes this learner.</p>
+  <div class="scroll result-service-scroll" tabindex="0" role="region" aria-label="Held-out outcomes and service"><table class="results"><thead><tr>
+    <th>Controller</th><th>In-network loss (veh·s)</th><th>Learner − baseline</th><th>Mean queue (veh)</th>
+    <th>Scheduled</th><th>Admitted</th><th>Completed</th><th>Never admitted</th><th>Admitted without arrival</th><th>Admission / completion (%)</th>
+    <th>Teleports</th><th>Colliding vehicles</th>
+  </tr></thead><tbody>
+  ${rows.map((r,i)=>`<tr><th scope="row">${esc(r.name)}</th><td><span class="bar"><b style="width:${100*r.loss/max}%"></b></span>${format(r.loss)}</td>
+    <td>${i&&routesChecked?(rows[0].loss>r.loss?'+':'')+format(rows[0].loss-r.loss):'—'}</td><td>${format(r.queue)}</td>
+    ${r.service.map(n=>'<td>'+count(n)+'</td>').join('')}<td>${count(r.admission)} / ${count(r.completion)}</td><td>${count(r.teleports)}</td><td>${count(r.collisions)}</td></tr>`).join('')}</tbody></table></div>
+  <details><summary>Signal service by traffic draw</summary>
+    ${rows.flatMap(r=>r.evidence.map(e=>{
+      const s=e.signal_service;
+      const phases=s?.seconds_by_phase;
+      return '<p><strong>'+esc(r.name)+' · seed '+esc(e.traffic_seed)+'</strong> · '+
+        (phases&&typeof phases==='object'&&!Array.isArray(phases)
+          ? count(s.observed_seconds)+' s observed · '+count(s.forced_changes)+' forced changes · '+
+            Object.entries(phases).map(([k,v])=>esc(k.replaceAll('_',' '))+' '+count(v)+' s').join(' · ')
+          : 'Signal service unavailable in this artifact.')+'</p>';
+    })).join('')}
+  </details>`;
   $('#draw').value=draw;
   $('#draw').onchange=e=>{draw=e.target.value;finalPanel();$('#draw').focus()};
+  $('#exportService').onclick=()=>{
+    const artifact={format:'junctionrl.workbench.held-out',version:1,source:run.source,phase:'evaluation',
+      learner:run.learner,config:run.config,routesVerified:routesChecked,draws:data};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(artifact,null,2)],{type:'application/json'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='junctionrl-held-out.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
 }
 function failed(e){view.textContent=e.message;$('#toolbar').replaceChildren();$('#alerts').replaceChildren()}
 if(window.Workbench)Workbench.start();

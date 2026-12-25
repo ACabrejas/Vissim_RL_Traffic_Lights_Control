@@ -25,14 +25,15 @@ class _Once(argparse.Action):
 def _study_commands(commands):
     parser = commands.add_parser("study", help="preview, approve and inspect studies as JSON", allow_abbrev=False)
     actions = parser.add_subparsers(dest="action", required=True)
-    for name in ("discover", "preview", "run", "plan", "status", "logs", "cancel", "recover", "results", "batch"):
+    for name in ("discover", "preview", "run", "plan", "status", "logs", "cancel", "recover", "results",
+                 "copy-without-cap", "batch"):
         command = actions.add_parser(name, allow_abbrev=False)
         if name == "discover":
             continue
         command.add_argument("--workspace", action=_Once, required=True, type=Path, help="Workbench workspace directory")
         if name == "batch":
             command.add_argument("operation", choices=("budget", "prepare", "list", "current", "history",
-                                                       "submit", "refresh", "cancel", "retry", "retrieve"))
+                                                       "submit", "refresh", "cancel", "retry", "retrieve", "reconcile"))
         if name in ("preview", "run", "batch"):
             command.add_argument("--request", action=_Once, required=name != "batch", help="UTF-8 JSON file or - for stdin")
         else:
@@ -70,7 +71,7 @@ def _study(args):
         values.append(args.attempt)
     if hasattr(args, "approve"):
         values.append(args.approve)
-    return getattr(study, args.action)(*values)
+    return getattr(study, args.action.replace("-", "_"))(*values)
 
 
 def main(argv=None):
@@ -84,8 +85,19 @@ def main(argv=None):
     study_parser = _study_commands(commands)
 
     commands.add_parser("algorithms", help="list online methods, supported environments and parameters")
+    preset = commands.add_parser("preset", help="list named presets or print an editable training YAML")
+    preset.add_argument("name", nargs="?", help="preset name from the list")
+    preset.add_argument("--overrides", type=Path, help="nested JSON overrides, or - for stdin")
+    preset.add_argument("--output", type=Path, help="write UTF-8 YAML to a new file")
+    storage = commands.add_parser("storage", help="inspect a run or review removal of expendable logs",
+                                  allow_abbrev=False)
+    storage.add_argument("--run", type=Path, required=True)
+    storage.add_argument("--select", nargs="+", help="exact relative paths from the inspection")
+    storage.add_argument("--approve", action=_Once, help="digest of the reviewed selection")
+    storage.add_argument("--confirm-delete", action="store_true", help="delete the approved selection")
     check = commands.add_parser("check-config", help="normalize training YAML without starting SUMO")
     check.add_argument("--config", type=Path, required=True, help="path to the training YAML file")
+    check.add_argument("--preview", action="store_true", help="include training and evaluation exposure")
     train = commands.add_parser(
         "train", help="start training from a YAML configuration",
         description="Create a run and train the learners listed in the configuration. "
@@ -93,6 +105,7 @@ def main(argv=None):
     )
     train.add_argument("--config", type=Path, required=True, help="path to the training YAML file")
     train.add_argument("--run", type=Path, help="experiment directory (default: runs/<config name>)")
+    train.add_argument("--workers", type=int, default=1, help="maximum simultaneous CPU learners (default: 1)")
     for name, description in (
         ("resume", "continue training from the latest checkpoints"),
         ("validate-checkpoints", "score saved policies on validation traffic only"),
@@ -102,6 +115,11 @@ def main(argv=None):
     ):
         command = commands.add_parser(name, help=description, description=description.capitalize() + ".")
         command.add_argument("--run", type=Path, required=True, help="experiment directory created by train")
+        if name == "resume":
+            command.add_argument("--workers", type=int, default=1, help="maximum simultaneous CPU learners (default: 1)")
+        elif name == "validate-checkpoints":
+            command.add_argument("--refresh-final-validation", action="store_true",
+                                 help="preserve previous validation files and refresh final validation from these scores")
     record = commands.add_parser("collect", help="record complete SUMO episodes")
     record.add_argument("--config", type=Path, required=True, help="JSON collection settings")
     record.add_argument("--run", type=Path, required=True, help="dataset directory")
@@ -137,11 +155,44 @@ def main(argv=None):
         print(json.dumps(capabilities(), indent=2))
         return
     try:
+        if args.command == "preset":
+            from .experiments.presets import dump_config, get_preset, list_presets
+
+            if args.name is None:
+                if args.overrides or args.output:
+                    parser.error("Name a preset before supplying overrides or an output file.")
+                print(json.dumps(list_presets(), indent=2))
+            else:
+                overrides = _study_request(args.overrides) if args.overrides else None
+                content = dump_config(get_preset(args.name, overrides))
+                if args.output:
+                    with args.output.open("x", encoding="utf-8", newline="\n") as handle:
+                        handle.write(content)
+                else:
+                    print(content, end="")
+            return
+        if args.command == "storage":
+            from .experiments.housekeeping import apply_cleanup, inspect_storage, preview_cleanup
+
+            if args.approve is not None or args.confirm_delete:
+                if not (args.approve and args.confirm_delete and args.select):
+                    parser.error("Deletion requires --select, --approve and --confirm-delete together.")
+                result = apply_cleanup(args.run, args.select, args.approve, confirmed=True)
+            elif args.select:
+                result = preview_cleanup(args.run, args.select)
+            else:
+                result = inspect_storage(args.run)
+            print(json.dumps(result, indent=2, allow_nan=False))
+            return
         if args.command == "check-config":
             from importlib.metadata import version
             from .experiments.config import load_config
 
             result = {"version": version("junctionrl"), "config": load_config(args.config)}
+            if args.preview:
+                from .experiments.exposure import exposure
+
+                result["exposure"] = exposure(result["config"])
             print(json.dumps(result, indent=2, allow_nan=False))
             return
 
@@ -190,11 +241,15 @@ def main(argv=None):
                 if args.command == "train":
                     from .experiments.config import load_config
 
-                    result = runner.train(run, load_config(args.config))
+                    config = load_config(args.config)
+                    result = (runner.train(run, config, workers=args.workers) if args.workers != 1
+                              else runner.train(run, config))
                 elif args.command == "validate-checkpoints":
-                    result = runner.validate_checkpoints(run)
+                    result = (runner.validate_checkpoints(run, refresh_final_validation=True)
+                              if args.refresh_final_validation else runner.validate_checkpoints(run))
                 elif args.command == "resume":
-                    result = runner.resume(run)
+                    result = (runner.resume(run, workers=args.workers) if args.workers != 1
+                              else runner.resume(run))
                 else:
                     result = runner.evaluate(run)
     except ModuleNotFoundError as error:

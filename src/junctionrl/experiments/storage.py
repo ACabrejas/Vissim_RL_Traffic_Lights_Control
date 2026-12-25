@@ -13,6 +13,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
+from .local_storage import ReservedWriter, check_headroom, check_run_headroom
+
 
 SCHEMA_VERSION = 1
 
@@ -23,10 +25,12 @@ def read_json(path):
 
 
 def write_json(path, value):
+    check_headroom(path.parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=path.parent) as directory:
         temporary = Path(directory) / path.name
-        with temporary.open("w", encoding="utf-8", newline="\n") as handle:
+        with io.TextIOWrapper(io.BufferedWriter(ReservedWriter(temporary, "w"), 1024 * 1024),
+                              encoding="utf-8", newline="\n") as handle:
             json.dump(value, handle, indent=2, allow_nan=False)
             handle.write("\n")
             handle.flush()
@@ -192,6 +196,7 @@ def retained_checkpoints(final):
 def save_checkpoint(directory, algorithm, model, state):
     checkpoints = directory / "checkpoints"
     pointer = directory / "latest.json"
+    check_run_headroom(checkpoints)
     history = []
     if pointer.exists():
         history = read_json(pointer).get("history")
@@ -199,16 +204,26 @@ def save_checkpoint(directory, algorithm, model, state):
             # Upgrade an older run once, while latest.json still points at its last commit.
             previous, _ = latest_checkpoint(directory)
             history = [path.name for path, _, _ in retained_checkpoints(previous)]
+    if history and isinstance(history[-1], str) and Path(history[-1]).name == history[-1]:
+        previous_checkpoint = checkpoints / history[-1]
+        previous_model = previous_checkpoint / "model.zip"
+        if (previous_checkpoint.resolve().parent == checkpoints.resolve()
+                and not previous_model.is_symlink() and previous_model.is_file()):
+            check_headroom(checkpoints, write_bytes=previous_model.stat().st_size)
     checkpoints.mkdir(parents=True, exist_ok=True)
     name = f"episode-{state['completed_episodes']:06d}-{uuid4().hex[:10]}"
     with TemporaryDirectory(dir=checkpoints) as temporary:
         staged = Path(temporary) / "checkpoint"
         staged.mkdir()
         model.save(staged / "model.zip")
+        check_headroom(staged)
         from .algorithms import REGISTRY
         if REGISTRY[algorithm].off_policy:
-            with io.BufferedWriter(gzip.open(staged / "replay.pkl.gz", "wb", compresslevel=1)) as handle:
-                model.save_replay_buffer(handle)
+            replay = staged / "replay.pkl.gz"
+            with io.BufferedWriter(ReservedWriter(replay, "w"), 1024 * 1024) as output:
+                with gzip.GzipFile(filename=replay.name, mode="wb", compresslevel=1, fileobj=output) as zipped:
+                    with io.BufferedWriter(zipped) as handle:
+                        model.save_replay_buffer(handle)
         state = {**state, "checkpoint_payload_bytes": sum(p.stat().st_size for p in staged.iterdir() if p.is_file())}
         write_json(staged / "state.json", state)
         staged.rename(checkpoints / name)

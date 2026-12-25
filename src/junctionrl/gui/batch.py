@@ -20,7 +20,7 @@ _FIELDS = {
     "prepare": {"definition", "variant", "target"}, "list": set(),
     "current": {"jobId"}, "history": {"jobId"},
     "submit": _ATTEMPT | {"approved_sha256"}, "retrieve": _ATTEMPT | {"archive"},
-    "refresh": _ATTEMPT, "cancel": _ATTEMPT, "retry": _ATTEMPT,
+    "refresh": _ATTEMPT, "cancel": _ATTEMPT, "retry": _ATTEMPT, "reconcile": _ATTEMPT,
 }
 _ARCHIVE = r"artifacts-[0-9a-f]{32}\.tar\.gz"
 
@@ -41,6 +41,14 @@ def _prepare(root, data):
     _check(config["algorithm"]["device"] == "cpu", "Choose a CPU configuration.")
     key = _digest([definition, variant, target, 1])
     folder = root / key
+    if _exists(folder, directory=True):
+        _, history = _read(folder)
+        if not batch_operator.supersedable_review(history[-1]):
+            return folder
+        # Keep the old journal and its commitments. A new recipe has a fresh
+        # review and approval within the original definition's allowance.
+        key = _digest([definition, variant, target, 1, "storage-guard-v1"])
+        folder = root / key
     if not _exists(folder, directory=True):
         # Publish the binding and closed SQLite journal together. Concurrent
         # prepares can only win the rename once because the directory is nonempty.
@@ -102,7 +110,13 @@ def verified_archive(server, job_id, attempt_id):
     review = receipt["review"]
     _check(review["attempt"] == attempt_id and receipt["local_verified"],
            "Select a verified download for the current attempt.")
-    return server.batch_root / "downloads" / job_id / attempt_id / receipt["archive"], receipt
+    path = server.batch_root / "downloads" / job_id / attempt_id / receipt["archive"]
+    # Historical receipts attest the digest. Apply the current scientific
+    # checks before handing an archive to the Workbench evidence importer.
+    with path.open("rb") as source:
+        digest = batch_operator.verify_archive(source, review["files"], attempt_id)
+    _check(digest == receipt["archive_sha256"], "The downloaded archive changed after verification.")
+    return path, receipt
 
 
 def _command(root, folder, run, action, data):
@@ -126,6 +140,8 @@ def _command(root, folder, run, action, data):
             return operator.refresh()
         if action == "cancel":
             return operator.cancel(attempt)
+        if action == "reconcile":
+            return operator.reconcile(attempt)
         if action == "retry":
             _check(budget.read(root.parent)["enabled"], "Cloud spending is off.")
             return operator.retry(attempt)

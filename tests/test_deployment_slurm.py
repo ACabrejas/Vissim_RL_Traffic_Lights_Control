@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -59,8 +60,7 @@ def test_local_shell_isolation_claim_and_exit_status(tmp_path):
     venv = tmp_path / "venv with spaces"
     (venv / "bin").mkdir(parents=True)
     python = venv / "bin/python"
-    python.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-    python.chmod(0o700)
+    python.symlink_to(sys.executable)
     (tmp_path / "run.sh").write_text(
         '#!/bin/sh\n[ -z "${TEST_SECRET+x}" ] || exit 90\n'
         '[ "$#" = 1 ] && [ -x "$1" ] || exit 91\nexit 17\n', encoding="utf-8"

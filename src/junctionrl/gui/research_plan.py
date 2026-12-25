@@ -53,8 +53,9 @@ def _workload(definition, metric):
     duration = config["environment"]["duration_s"]
     if config["environment"].get("stage_indices"):
         raise ValueError("Choose the complete stage plan so the results reader can verify the signals.")
-    recording_bytes = runs * recording["byte_limit"] if recording else 0
-    if recording_bytes > 100_000_000_000:
+    limit = recording.get("byte_limit") if recording else 0
+    recording_bytes = runs * limit if limit is not None else None
+    if recording_bytes is not None and recording_bytes > 100_000_000_000:
         raise ValueError("Combined recording allowances exceed 100 GB. Reduce the per-learner limit.")
     if config["algorithm"].get("device") != "cpu":
         raise ValueError("Select CPU in Designer, then save your draft.")

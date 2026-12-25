@@ -3,14 +3,16 @@
 from dataclasses import asdict
 from hashlib import sha256
 import json
+import os
+import re
 from uuid import uuid4
 
 import gymnasium as gym
 
 from ..collection import transition_row
-from ..dataset import Dataset, DatasetWriter
+from ..dataset import Dataset, DatasetWriter, RecordingLimitError
 from .algorithms import REGISTRY
-from .storage import lock_run
+from .storage import lock_run, write_json
 
 
 class TrainingDataset:
@@ -24,7 +26,7 @@ class TrainingDataset:
         self.name = config["algorithm"]["name"]
         self.prefix = f"{self.name}:{seed}:"
         self.path = directory / "experience"
-        self.limit = recording["byte_limit"]
+        self.limit = recording.get("byte_limit")
         self.metadata = dict(
             **environment, duration=environment["duration_s"], controller=self.name, policy_seed=seed,
             profile=recording["profile"], every_episodes=self.every,
@@ -39,7 +41,7 @@ class TrainingDataset:
     def open(self, env):
         self.metadata["timing"] = asdict(env.unwrapped.timing)
         DatasetWriter(self.path, self.metadata, byte_limit=self.limit)
-        self.staging = DatasetWriter(self.path / ".pending", self.metadata, byte_limit=self.limit)
+        self.staging = DatasetWriter(self.path / ".pending", self.metadata, byte_limit=self.limit, check_volume=True)
         self.published = sum(p.stat().st_size for p in self.path.iterdir() if p.is_file())
         expected = {self.prefix + str(i) for i in range(self.every, self.completed + 1, self.every)}
         committed = Dataset(self.path).ids()
@@ -54,10 +56,24 @@ class TrainingDataset:
         self.commit()
 
     def stage(self, number, traffic_seed, rows):
-        self.staging.limit = self.limit - self.published
+        self.staging.limit = None if self.limit is None else self.limit - self.published
         scenario = self.metadata["scenario"]
-        self.staging.write_episode(self.prefix + str(number), rows, seed=traffic_seed,
-                                   family=f"{scenario}:{traffic_seed}")
+        try:
+            self.staging.write_episode(self.prefix + str(number), rows, seed=traffic_seed,
+                                       family=f"{scenario}:{traffic_seed}")
+        except RecordingLimitError as error:
+            attempt = os.environ.get("JUNCTIONRL_LOCAL_ATTEMPT", "")
+            if self.limit is not None and self.limit > 0 and re.fullmatch(r"[0-9a-f]{32}", attempt):
+                try:
+                    write_json(self.path.parent / "recording-blocked.json", dict(
+                        schemaVersion=1, attemptId=attempt, totalCapBytes=self.limit,
+                        requiredBytes=self.published + error.required_bytes, additionalBytes=error.additional_bytes,
+                        policySeed=self.metadata["policy_seed"],
+                    ))
+                except OSError:
+                    # Keep reporting the cap even when its observation cannot be written.
+                    pass
+            raise
 
     def commit(self):
         with lock_run(self.path):

@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 
@@ -15,7 +15,7 @@ from junctionrl.gui import runner
 
 @pytest.fixture(autouse=True)
 def worker(monkeypatch):
-    fake = Mock()
+    fake = MagicMock()
     monkeypatch.setattr(subprocess, "Popen", fake)
     return fake
 
@@ -42,6 +42,100 @@ def command(capsys, *args, code=0):
     if code:
         assert value["error"]
     return value
+
+
+def test_storage_reserve_blocks_unrecorded_study_without_changing_approval(tmp_path, draft, monkeypatch, worker):
+    from junctionrl.experiments import local_storage
+
+    draft["configs"][0]["training"].pop("recording")
+    reviewed = study.preview(tmp_path, draft)
+
+    def low_space(_):
+        raise OSError("Insufficient free space")
+
+    monkeypatch.setattr(local_storage, "check_run_headroom", low_space)
+    blocked = study.preview(tmp_path, draft)
+    assert blocked["studyId"] == reviewed["studyId"]
+    assert not blocked["storage"]["ready"]
+    with pytest.raises(OSError, match="Insufficient free space"):
+        study.run(tmp_path, draft, reviewed["studyId"])
+    assert not (tmp_path / "jobs").exists()
+    worker.assert_not_called()
+
+
+def test_reviewed_worker_ceiling_is_bound_and_used(tmp_path, draft, monkeypatch, worker):
+    from junctionrl.experiments import worker_limits
+
+    monkeypatch.setattr(worker_limits.os, "sched_getaffinity", lambda _: {0, 1}, raising=False)
+    draft["configs"][0]["training"]["policy_seeds"] = [11, 12]
+    serial = study.preview(tmp_path, draft)
+    assert study.preview(tmp_path, dict(draft, workers=1)) == serial
+    parallel = study.preview(tmp_path, dict(draft, workers=2))
+    assert parallel["definition"] == serial["definition"]
+    assert parallel["studyId"] != serial["studyId"]
+    assert parallel["workload"]["effectiveLearnerWorkers"] == 2
+    for bad in (True, 0, 1.0, 3):
+        with pytest.raises(ValueError, match="workers"):
+            study.preview(tmp_path, dict(draft, workers=bad))
+    with pytest.raises(ValueError, match="Approval"):
+        study.run(tmp_path, dict(draft, workers=2), serial["studyId"])
+    worker.assert_not_called()
+    row = study.run(tmp_path, dict(draft, workers=2), parallel["studyId"])
+    folder = tmp_path / "jobs" / row["jobId"]
+    seen = []
+    monkeypatch.setattr(runner, "_execute", lambda *args: seen.append(args[2]) or 1)
+    runner._run(folder, runner._record(folder))
+    assert seen[0][0] == "train" and seen[0][-2:] == ["--workers", "2"]
+    learner = folder / "variant-1" / "policies" / "11"
+    learner.mkdir(parents=True)
+    with runner._lease(learner / ".lock") as held:
+        assert held
+        with pytest.raises(ValueError, match="learner is still stopping"):
+            study.recover(tmp_path, row["jobId"], row["attemptId"], parallel["studyId"])
+    monkeypatch.setattr(worker_limits.os, "sched_getaffinity", lambda _: {0})
+    with pytest.raises(ValueError, match="logical CPUs"):
+        study.recover(tmp_path, row["jobId"], row["attemptId"], parallel["studyId"])
+    worker.assert_called_once()
+
+
+def test_parallel_cancel_waits_for_cli_cleanup(tmp_path, worker, monkeypatch):
+    stop = tmp_path / "cancel"
+    stop.touch()
+    child = worker.return_value.__enter__.return_value
+    child.poll.return_value = None
+    monkeypatch.setattr(runner, "_save", Mock())
+    args = ["train", "--run", "run", "--workers", "2"]
+    assert runner._execute(tmp_path, {"attempt": 1, "variant": 1, "stage": "train"}, args, stop) is None
+    assert worker.call_args.kwargs["env"]["JUNCTIONRL_LOCAL_CANCEL_FILE"] == str(stop)
+    child.wait.assert_called_once_with(timeout=8)
+    child.terminate.assert_not_called()
+
+
+def test_cap_rejection_requires_reviewed_copy_or_space(tmp_path, draft, worker, capsys):
+    config = draft["configs"][0]
+    config["training"]["recording"]["byte_limit"] = 65536
+    reviewed = study.preview(tmp_path, draft)
+    row = study.run(tmp_path, draft, reviewed["studyId"])
+    path = tmp_path / "jobs" / row["jobId"]
+    run = path / "variant-1"
+    policy = run / "policies" / "11"
+    experience = policy / "experience"
+    experience.mkdir(parents=True)
+    (experience / "retained.episode").write_bytes(b"x" * 40000)
+    runner._write(run / "manifest.json", dict(config=config))
+    runner._write(policy / "recording-blocked.json", dict(schemaVersion=1, attemptId=row["attemptId"],
+                  policySeed=11, totalCapBytes=65536, requiredBytes=73000, additionalBytes=33000))
+    runner._save(path, runner._record(path), state="failed")
+    original = (path / "study.json").read_bytes()
+    assert study.status(tmp_path, row["jobId"])["recordingLimit"]["requiredBytes"] == 73000
+    with pytest.raises(ValueError, match="approved cap is 65536"):
+        study.recover(tmp_path, row["jobId"], row["attemptId"], reviewed["studyId"])
+    copy = command(capsys, "copy-without-cap", "--workspace", tmp_path, "--job", row["jobId"])
+    assert copy["sourceStudyId"] == reviewed["studyId"]
+    assert study.preview(tmp_path, copy)["workload"]["recordingBytes"] is None
+    assert study.preview(tmp_path, copy)["studyId"] != reviewed["studyId"]
+    assert (path / "study.json").read_bytes() == original
+    worker.assert_called_once()
 
 
 def test_discovery_and_preview(capsys, tmp_path, monkeypatch, worker):

@@ -32,8 +32,8 @@
 .ji-key{margin:15px 0 7px}
 .ji-key span:before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:#a5b8c9}
 .ji-key span+span:before,.ji-bars i+i{background:#008779}
-.ji-bars{gap:3px;text-align:center;font-size:11px}
-.ji-bars>div{flex:1}
+.ji-bars{gap:3px;text-align:center;font-size:11px;overflow-x:auto;padding-bottom:4px}
+.ji-bars>div{flex:1 0 22px}
 .ji-bars b{font-size:12px;font-weight:600}
 .ji-bars>div>div{height:90px;align-items:flex-end;gap:2px;justify-content:center;border-bottom:1px solid #cbd5df;margin:6px 0 4px}
 .ji-bars i{width:min(9px,45%);background:#a5b8c9;border-radius:2px 2px 0 0}
@@ -41,8 +41,13 @@
 .ji-scores{gap:24px;margin-bottom:10px}
 .ji-scores b{font-size:22px}
 .ji-scores strong{margin-left:auto}
-.ji-vector{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
-.ji-vector span{padding:3px 8px;border-radius:4px;background:#eef3f6}
+.ji-service{margin:9px 0;color:var(--muted);font-size:13px}
+.ji-input-scroll{overflow-x:auto;margin:10px 0}
+.ji-input-table{min-width:475px;width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ji-input-table :is(th,td){padding:6px 10px;text-align:left;border-bottom:1px solid var(--line)}
+.ji-input-table thead th{background:#eef3f6}
+.ji-input-table tbody th{font-weight:600}
+.ji-input-table td:last-child{min-width:110px}
 .ji h4{margin:12px 0 4px}
 .ji dl>div{display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #ecf0f4;overflow-wrap:anywhere}
 .ji dd{margin:0;text-align:right;color:var(--ink)}

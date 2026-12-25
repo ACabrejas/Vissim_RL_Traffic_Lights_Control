@@ -14,7 +14,20 @@ window.WorkspaceSettings=(()=>{
     const root=document.createElement('section');
     root.className='cloud-settings';
     $('#view').replaceChildren(root);
-    root.innerHTML=`<h1>Settings</h1><p>Operator preferences for this workspace</p>
+    root.innerHTML=`<h1>Settings</h1><p>Local resources, display and cloud permissions</p>
+      <div class="cs-local-grid">
+        <section class="box" aria-labelledby="cs-resources"><h2 id="cs-resources">Local resources</h2>
+          <dl class="cs-definition"><div><dt>Workers</dt><dd>Set per study in Designer. Review confirms the approved limit and effective learner concurrency.</dd></div>
+          <div><dt>Disk headroom</dt><dd>Checked on the job output and simulator temporary volumes. Configure the process reserve with <code>JUNCTIONRL_LOCAL_RESERVE_BYTES</code>.</dd></div>
+          <div><dt>Recording</dt><dd>Choose a profile, cadence and optional dataset allowance in Designer. Models and logs use separate storage.</dd></div></dl>
+        </section>
+        <section class="box" aria-labelledby="cs-layout"><h2 id="cs-layout">Display</h2>
+          <label class="cs-display-option"><input type="checkbox" id="cs-compact"> Compact experiment rows</label>
+          <label for="cs-rail">Sidebar width on wide screens <output id="cs-rail-width" for="cs-rail"></output></label>
+          <input id="cs-rail" type="range" min="192" max="270" step="1">
+          <p>Display preferences are saved in this browser.</p>
+        </section>
+      </div>
       <div class="cs-layout"><form class="box">
       <header><h2>Cloud</h2><strong id="cs-saved">Checking…</strong></header>
       <fieldset disabled>
@@ -39,6 +52,17 @@ window.WorkspaceSettings=(()=>{
         <p>Local studies, offline previews and history remain available. Use a live session to monitor or cancel existing jobs.</p>
       </aside></div>`;
     const find=s=>root.querySelector(s);
+    const layout=Workbench.layout();
+    const compact=find('#cs-compact'),rail=find('#cs-rail'),width=find('#cs-rail-width');
+    compact.checked=layout.compact;
+    rail.value=layout.width;
+    width.value=layout.width+' px';
+    const saveLayout=()=>{
+      const applied=Workbench.layout(compact.checked,Number(rail.value));
+      width.value=applied.width+' px';
+    };
+    compact.onchange=saveLayout;
+    rail.oninput=saveLayout;
     const form=find('form'),fields=find('fieldset'),save=find('.primary'),reload=find('[type=button]');
     const toggle=find('#allowCloudSpending'),currency=find('select'),limit=find('#cs-limit');
     const status=find('[role=status]'),badge=find('#cs-saved');

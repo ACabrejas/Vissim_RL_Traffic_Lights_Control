@@ -23,7 +23,9 @@ No running simulator or model loading is needed for inspection. The optional fol
 
 ## 1. Design a short experiment
 
-With no run arguments, **Designer** opens a starter PPO study. Keep the protected cross, arterial demand, 108-second horizon and 9-second request interval. In **Study**, check learner 11, training traffic 101 through 106, validation 23 and held-out traffic 24 and 25. Keep the research recording for decision inspection.
+The Workbench organises work into six primary views—**Dashboard**, **Experiment Designer**, **Execution**, **Results**, **Inspector**, and **Settings**—alongside **Experiments**, **Compare**, **Saved studies**, and **Notebook**.
+
+From **Dashboard**, open **Experiment Designer** (or choose **New from preset…** to create a separate editable draft from `demo` or `research`). For a quick check, keep the bounded demonstration: protected cross, arterial demand, 108-second horizon, 9-second request interval, learner 11, training traffic 101 through 106, validation 23, held-out traffic 24 and 25, and research recording. New research drafts omit the demonstration's 1 MB recording cap and rely on per-volume free-space checks (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default 512 MiB) unless you set an explicit limit.
 
 ![Designer with signal stages, timing and the starter budget](gui/designer.png)
 
@@ -31,29 +33,29 @@ For a second variant, enter 6 as the alternative decision interval. At the same 
 
 ## 2. Verify the inputs and start
 
-Choose **Review & jobs**. The seed table preserves the order in each variant. Reusing traffic 101 for validation should block review until corrected. Six 108-second episodes give 648 simulated training seconds per learner. Checkpoint scoring, final validation and held-out evaluation add work. Allow disk space for checkpoints and logs beyond the recording limit.
+Choose **Review & jobs**. Designer uses the same shared study preview (`POST /study/preview`) as the CLI and Python interface, showing ordered seeds, effective learning settings, worker limits, and any reviewed `signal_timing` or `fixed_green_s` overrides. Reusing traffic 101 for validation blocks review until corrected. Six 108-second episodes give 648 simulated training seconds per learner. Checkpoint scoring, final validation and held-out evaluation add work. Allow disk space for checkpoints, diagnostics and logs beyond any explicit recording limit.
 
 ![Study review with the four seed lists and local launch controls](gui/review.png)
 
-Choose **Run locally**, inspect the per-variant YAML and destination, then choose **Confirm and run**. The local runner processes CPU variants in sequence. Each gets a fresh run folder. Training uses all listed learners before checkpoint validation, evaluation and reporting. If a dependency is missing, install the required extras in the environment that launches the workbench. Some algorithms require the advanced extra.
+Choose **Run locally**, inspect the per-variant YAML and destination, then choose **Confirm and run**. Approved jobs enter the workspace's persistent local queue and process CPU variants in sequence, running independent learners up to the approved worker limit. Each variant gets a fresh run folder and completes training, checkpoint validation, held-out evaluation and reporting. If a dependency is missing, install the required extras in the environment that launches the workbench. Some algorithms require the advanced extra.
 
 ## 3. Follow a job and recover an interruption
 
-**Local jobs** shows the current attempt, stage, checkpoint progress, output and errors. Closing a browser tab leaves the local worker running. Reopen the GUI against the same workspace and select the existing job. Starting another study from Designer creates a separate job.
+**Execution** shows queued and active jobs, the current attempt, stage, live attempt-scoped learner activity separately from committed checkpoints, output and errors. Closing a browser tab leaves queued or running work active. Reopen the GUI against the same workspace and select the existing job. Starting another study from Experiment Designer queues a separate job.
 
-For a local job created by an [external study client](study.md), select **Inspect study**. Match the approved study ID, question and ordered seeds with the original preview. Choose a held-out metric to see its unit, learner range and coverage. Expand the evidence for file paths and SHA-256 digests. Paired differences are right minus left. An incomplete study withholds comparisons. Reopen the snapshot after more variants finish. Use the external client's recovery command with the approved study ID and current attempt to recover that job.
+For a local job created by an [external study client](study.md), select **Inspect study** in **Execution**. Match the approved study ID, question and ordered seeds with the original preview. Choose a held-out metric to see its unit, learner range and coverage. Expand the evidence for file paths and SHA-256 digests. Paired differences are right minus left. An incomplete study withholds comparisons. Reopen the snapshot after more variants finish. Use the external client's recovery command with the approved study ID and current attempt to recover that job.
 
 ![Completed local job with stage history, process logs and Open results](gui/jobs.png)
 
-Use **Cancel job** and confirm to stop the selected attempt. After it stops, inspect **Errors** and **Execution details**. For ordinary Workbench jobs, **Recover** starts a new attempt for the same job. Training resumes from its saved manifest and checkpoints where available. A failed post-training stage retries directly. Completed variants are retained. If the observer is interrupted, verify the process has stopped before recovery. Only recover jobs you created and trust. Never replace saved YAML or checkpoints to change a study in place.
+Use **Cancel job** and confirm to stop the selected attempt. After it stops, inspect **Errors** and **Execution details**. For ordinary Workbench jobs, **Recover** starts a new attempt for the same job. Training resumes from its saved manifest and committed checkpoints where available. If a saved explicit recording cap prevents recovery, inspect the linked-copy guidance rather than mutating the original run in place. A failed post-training stage retries directly, and completed variants are retained. If the observer is interrupted, verify the process has stopped before recovery. Only recover jobs you created and trust. Never replace saved YAML or checkpoints to change a study in place.
 
 ## 4. Inspect the result
 
-Choose **Open results** and select the learner. Validation refers to checkpoint selection. Final evaluation uses separate held-out traffic. Expand **Recorded software and source** for saved runtime versions, source revision and checkpoint. An unknown value means the evidence was unavailable.
+In **Execution**, choose **Open results** to add a completed job to **Results**, then select the learner. Validation refers to checkpoint selection. Final evaluation uses separate held-out traffic. Expand **Recorded software and source** for saved runtime versions, source revision and checkpoint. An unknown value means the evidence was unavailable.
 
 ![Training history, validation checkpoints and held-out traffic outcomes](gui/overview.png)
 
-Select **Decisions**. Compare the requested stage with the intervals that actually ran. Minimum green, amber and all red can delay a request. Select an approach to inspect individual lane changes. The queue bars are recorded boundary snapshots. The movement arrows and destinations use catalogue geometry. Inspect **Agent inputs** for reconstructed features and **Measurements** for the reward evidence.
+Open **Inspector** (or select **Decisions** from a learner). Compare the requested stage with the intervals that actually ran. Minimum green, amber and all red can delay a request. Select an approach to inspect individual lane changes. The queue bars are recorded boundary snapshots. The movement arrows and destinations use catalogue geometry. Inspect **Agent inputs** for reconstructed features and **Measurements** for the reward evidence.
 
 ![Training decision with the north approach selected](gui/decisions.png)
 
@@ -94,7 +96,7 @@ junctionrl-gui --workspace my-study --batch-preview
 1. Open the starter study in **Designer**. Keep the nine-second interval for the first variant and add a second with a six-second interval. Go to review and choose **Review Batch**.
 2. Select the second option, **Variant 1**, and confirm the interval reads **6 s**. The first option is **Baseline**, so the receipt counts your selection as variant 2. Use the fictional identifiers below for this exercise. Keep passwords, tokens and key files out of the form.
 3. Choose **Prepare review**. Expand **Reviewed YAML and deployment files**. Compare the ordered seed lists with `config.yaml`. Inspect `job.json` for the worker resources, time limit and destination. This step writes a journal under the workspace's `batch` directory. It never uploads the files.
-4. Close the browser, reopen the same workspace with the preview option and find **Batch history** under **Local jobs**. An unchanged review reuses its job identifier. A change of variant or target requires a separate review.
+4. Close the browser, reopen the same workspace with the preview option and find **Batch history** under **Execution**. An unchanged review reuses its job identifier. A change of variant or target requires a separate review.
 
 | Field | Example for local review only |
 | --- | --- |
@@ -132,7 +134,7 @@ Start a separate live session only when authorized. Choose one of `--batch-live`
 junctionrl-gui --workspace my-study --batch-live
 ```
 
-1. Check the **LIVE** banner. Choose **Review Batch** and prepare one CPU variant, or open **Local jobs → Batch history** in the same workspace. Opening the window, reading history and preparing the review use local records only.
+1. Check the **LIVE** banner. Choose **Review Batch** and prepare one CPU variant, or open **Execution → Batch history** in the same workspace. Opening the window, reading history and preparing the review use local records only.
 2. Check the YAML, ordered seeds, project, region, bucket, service account, pinned image, machine, CPU, memory and task duration. Choose **Add estimate**. Enter the gross cost before credits and explain the assumptions, including compute, disks, storage, logs and transfers. Choose **Save estimate**. Check the remaining allowance and obtain spending approval for this exact review digest and attempt. A time limit cannot bound the total bill.
 3. Choose **Review live submission**. Check the details again, enter the displayed attempt ID exactly and acknowledge the spending approval. **Submit live job** uploads the reviewed files and requests execution. **Back** discards the confirmation.
 4. Reopen **Batch history** and choose **Refresh status** to contact Batch. The last provider observation can be older than the saved receipt. Closing a tab or stopping the Workbench leaves the job running. If the session changes, reload and reopen the saved attempt. If submission is uncertain, refresh the original attempt and reconcile it with an administrator before considering another submission.

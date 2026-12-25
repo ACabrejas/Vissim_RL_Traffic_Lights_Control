@@ -102,6 +102,15 @@ def _split_errors(config):
 
 def _error_path(message, config):
     """Map the pinned package's unstructured validation errors to editable controls."""
+    if "observation_profile" in message:
+        return "environment.observation_profile"
+    if "reward_combination" in message:
+        return "environment.reward_combination"
+    if "fixed_green_s" in message:
+        return "environment.fixed_green_s"
+    if any(name in message for name in ("signal_timing", "minimum_green_s", "maximum_green_s",
+                                       "amber_s", "all_red_s")):
+        return "environment.signal_timing"
     if "interval_reward" in message and "gamma" in message:
         return "algorithm.parameters.gamma"
     if "decision interval" in message:
@@ -381,13 +390,24 @@ def _recording(directory, run, mode, selected):
     interval = env.get("decision_s", 3)
     requests = (env["duration_s"] + interval - 1) // interval
     paged = size >= _MAX_COMPRESSED or len(numbers) * requests > _MAX_PAGE
-    run["recording"].update(episodeCount=len(numbers), bytes=size, available=bool(numbers) and profile == "research",
+    observation_profile = env.get("observation_profile")
+    combination = env.get("reward_combination")
+    run["recording"].update(episodeCount=len(numbers), bytes=size,
+                            available=bool(numbers) and profile == "research" and observation_profile is None,
                             paged=paged, every=every)
+    if observation_profile is not None:
+        run["observationProfile"] = observation_profile
+        run["recording"]["inspectionReason"] = "The current decision inspector requires the native observation layout."
+    if combination is not None:
+        from junctionrl.experiments.reward_combination import combination_controls
+
+        run["rewardCombination"] = combination_controls(combination)
     if len(numbers) != count // every or len(numbers) != found:
         run["errors"].append("Incomplete recording. Recorded episodes differ from the checkpoint history.")
     _require(numbers, "No committed episodes in the recording")
     if mode in ("series", "catalog"):
         return
+    _require(observation_profile is None, "Decision inspection does not support custom observation profiles")
     _require(profile == "research", "Detailed inspection needs a research recording")
     timing = meta["timing"]
     json.dumps(timing, allow_nan=False)
@@ -430,6 +450,10 @@ def _recording(directory, run, mode, selected):
             # Native queue_sum totals every second. The snapshot formula differs.
             row["recalculated"] = (score_reward("queue_integral", row["measurements"])
                                    if run["reward"] == "queue_sum" and "interval_reward" not in env else None)
+            if combination is not None:
+                from junctionrl.experiments.reward_combination import score_combination
+
+                row["recalculated"] = score_combination(combination, row["measurements"])
             decisions.append(row)
     json.dumps(decisions, allow_nan=False)
     run["decisions"] = decisions

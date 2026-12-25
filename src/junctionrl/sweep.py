@@ -133,7 +133,7 @@ def _plan(config):
             item["config"] = _train_config(task, groups)
             training = item["config"]["training"]
             if "recording" in training:
-                budgets.append(training["recording"]["byte_limit"] * len(training["policy_seeds"]))
+                budgets.append(training["recording"].get("byte_limit", 0) * len(training["policy_seeds"]))
         elif kind == "collect":
             item["settings"] = {**task["settings"], "seed": groups["collection"][0]}
         else:
@@ -161,8 +161,10 @@ def _read_receipt(receipt, root, task):
                 result_path = run / "policies" / str(policy["policy_seed"]) / "experience"
                 policy["experience"] = str(result_path)
     elif task["kind"] == "evaluate":
-        run = _directory(root, task["train_task"]) / "run"
-        result["raw_measurements"] = str(run / "evaluation.json")
+        # Reports use a portable filename. Rebase older absolute paths from either OS.
+        if result.get("raw_measurements") != "evaluation.json":
+            run = _directory(root, task["train_task"]) / "run"
+            result["raw_measurements"] = str(run / "evaluation.json")
     return saved
 
 

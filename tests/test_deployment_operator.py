@@ -15,6 +15,7 @@ import pytest
 
 from junctionrl.deployment import budget, operator as batch
 from junctionrl.deployment.operator import BatchOperator, _check_task
+from junctionrl.experiments.reporting import _differences
 
 
 TARGET = dict(project="test-project", region="us-central1", bucket="test-output",
@@ -75,10 +76,10 @@ class FakeCloud:
                                 members[base + "data/" + key + ".episode"] = b"block"
                         else:
                             files = ["manifest.json", "evaluation.json", "report.json", "report.html",
-                                     "report.csv", "summary.md"]
+                                     "report.csv", "summary.md", "validation.json", "checkpoint-validation.json"]
                             members.update({"results/" + name: b"{}" for name in files})
                             learners = [str(seed) for seed in plan["training"]["policy_seeds"]]
-                            metrics = {"scheduled": 3, "routes_sha256": "a" * 64}
+                            metrics = {"scheduled": 3, "inserted": 2, "arrived": 1, "routes_sha256": "a" * 64}
                             evaluation = {
                                 "phase": "evaluation",
                                 "checkpoints": dict.fromkeys(learners, "episode-000006-test"),
@@ -93,15 +94,39 @@ class FakeCloud:
                             if self.fault == "seed":
                                 evaluation["pairs"].reverse()
                             if self.fault == "policy":
-                                evaluation["pairs"][0]["policies"].pop(learners[0])
+                                evaluation["pairs"][0]["policies"] = {seed: metrics for seed in learners[1:]}
                             members["results/manifest.json"] = json.dumps({"config": plan}).encode()
                             members["results/evaluation.json"] = json.dumps(evaluation).encode()
+                            validation = dict(phase="validation", checkpoints=evaluation["checkpoints"], pairs=[
+                                dict(traffic_seed=seed, policies=dict.fromkeys(learners, metrics), baselines={})
+                                for seed in plan["validation"]["traffic_seeds"]
+                            ])
+                            completed = plan["training"]["episodes"]
+                            decisions = completed * 12
+                            scores = dict(phase="validation", checkpoints=evaluation["checkpoints"], pairs=[
+                                dict(policy_seed=int(seed), checkpoint=checkpoint, completed_episodes=completed,
+                                     decisions=decisions, traffic_seed=pair["traffic_seed"], metrics=metrics)
+                                for seed, checkpoint in evaluation["checkpoints"].items()
+                                for pair in validation["pairs"]
+                            ])
+                            members["results/validation.json"] = json.dumps(validation).encode()
+                            members["results/checkpoint-validation.json"] = json.dumps(scores).encode()
+                            report = dict(environment=plan["environment"], algorithm=plan["algorithm"]["name"],
+                                          requested_episodes=completed, routes_verified=True,
+                                          evaluation_traffic_seeds=plan["evaluation"]["traffic_seeds"], policies=[])
+                            if self.fault != "policy":
+                                for seed, checkpoint in evaluation["checkpoints"].items():
+                                    report["policies"].append(dict(
+                                        policy_seed=int(seed), checkpoint=checkpoint, completed_episodes=completed,
+                                        decisions=decisions, paired_differences={
+                                            base: _differences(evaluation["pairs"], seed, base) for base in ("fixed", "queue")
+                                        },
+                                    ))
+                            members["results/report.json"] = json.dumps(report).encode()
                             members["results/report-checksums.json"] = json.dumps({
                                 "schema_version": 1,
                                 "sha256": {n: sha256(members["results/" + n]).hexdigest() for n in files}
                             }).encode()
-                            members["results/validation.json"] = b"{}"
-                            members["results/checkpoint-validation.json"] = b"{}"
                             for seed, checkpoint in evaluation["checkpoints"].items():
                                 policy = f"results/policies/{seed}/"
                                 members[policy + "latest.json"] = json.dumps({"checkpoint": checkpoint}).encode()
@@ -110,7 +135,9 @@ class FakeCloud:
                                     key = sha256(f"ppo:{seed}:{number}".encode()).hexdigest()
                                     members[policy + f"experience/{key}.episode"] = b"episode"
                                 members[policy + f"checkpoints/{checkpoint}/model.zip"] = b"model"
-                                members[policy + f"checkpoints/{checkpoint}/state.json"] = b"{}"
+                                members[policy + f"checkpoints/{checkpoint}/state.json"] = json.dumps({
+                                    "completed_episodes": completed, "decisions": decisions,
+                                }).encode()
                             if self.fault == "model":
                                 del members[policy + f"checkpoints/{checkpoint}/model.zip"]
                             if self.fault == "recording":

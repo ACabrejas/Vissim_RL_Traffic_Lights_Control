@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 from statistics import mean
 
-from .storage import read_json, manifest, latest_checkpoint, policy_directory, validate_measurements
+from .evidence import accounting, validate_checkpoint_rows, validate_final_scores
+from .storage import (read_json, manifest, latest_checkpoint, policy_directory,
+                      retained_checkpoints, validate_measurements)
 
 
 def columns(rows):
@@ -36,23 +38,48 @@ def validate(policies):
                 raise ValueError("Unmatched evaluation traffic")
 
 
+def _validation(path, document, result):
+    """Check scores against committed checkpoints before drawing a learning curve."""
+    config = document["config"]
+    final = path / "validation.json"
+    history_file = path / "checkpoint-validation.json"
+    validation = {}
+    scores = []
+    if history_file.exists():
+        history = read_json(history_file)
+        if history.get("checkpoints") != result["checkpoints"]:
+            raise ValueError("Stale checkpoint measurements. Run validate-checkpoints again.")
+        retained, decisions = {}, {}
+        for seed in config["training"]["policy_seeds"]:
+            latest, _ = latest_checkpoint(policy_directory(path, seed))
+            if latest is None or latest.name != result["checkpoints"][str(seed)]:
+                raise ValueError("Re-evaluate after updating checkpoints")
+            retained[seed], decisions[seed] = {}, {}
+            for checkpoint, episodes, count in retained_checkpoints(latest):
+                retained[seed][checkpoint.name] = episodes
+                decisions[seed][checkpoint.name] = count
+        validate_checkpoint_rows(document, history, retained, decisions=decisions)
+        scores = history["pairs"]
+    if final.exists():
+        validate_final_scores(config, read_json(final), result["checkpoints"], scores)
+    for row in scores:
+        validation.setdefault(row["policy_seed"], []).append(dict(row, metrics=_measured(row["metrics"])))
+    return validation
+
+
+def _measured(metrics):
+    return {**metrics, **accounting(metrics)}
+
+
 def read_run(path):
-    config = manifest(path)["config"]
+    document = manifest(path)
+    config = document["config"]
     result = read_json(path / "evaluation.json")
     if "evaluation" in config:
         validate_measurements(config, "evaluation", result)
     env = config["environment"]
-    history_file = path / "checkpoint-validation.json"
-    validation = {}
-    if history_file.exists():
-        history = read_json(history_file)
-        if history["phase"] != "validation" or history["checkpoints"] != result["checkpoints"]:
-            raise ValueError("Stale checkpoint measurements. Run validate-checkpoints again.")
-        for row in history["pairs"]:
-            if row["traffic_seed"] not in config["validation"]["traffic_seeds"]:
-                raise ValueError("Unexpected checkpoint validation traffic")
-            validation.setdefault(row["policy_seed"], []).append(row)
-    references = {key: columns([dict(**p["baselines"][key], traffic_seed=p["traffic_seed"])
+    validation = _validation(path, document, result)
+    references = {key: columns([dict(_measured(p["baselines"][key]), traffic_seed=p["traffic_seed"])
                                 for p in result["pairs"]]) for key in result["pairs"][0]["baselines"]}
     for seed in config["training"]["policy_seeds"]:
         directory = policy_directory(path, seed)
@@ -70,8 +97,8 @@ def read_run(path):
                 row = json.loads(line)
                 if row["decisions"] <= state["decisions"]:
                     logs.append({**row, **row["metrics"]})
-        history = [{**row, **row["traffic_metrics"]} for row in state["episodes"]]
-        held = [dict(**p["policies"][str(seed)], traffic_seed=p["traffic_seed"]) for p in result["pairs"]]
+        history = [{**row, **_measured(row["traffic_metrics"])} for row in state["episodes"]]
+        held = [dict(_measured(p["policies"][str(seed)]), traffic_seed=p["traffic_seed"]) for p in result["pairs"]]
         yield dict(run=path.resolve().name, resume_count=state.get("resume_count", 0),
                    discarded=state.get("discarded_decisions_on_resume", 0),
                    algorithm=config["algorithm"]["name"], seed=seed, scenario=env["scenario"],

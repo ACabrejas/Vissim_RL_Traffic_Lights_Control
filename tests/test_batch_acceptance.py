@@ -16,6 +16,7 @@ from zipfile import ZipFile
 import pytest
 
 from junctionrl.deployment import budget
+from junctionrl.experiments.reporting import _differences
 from junctionrl.gui.app import Handler, initialize, main
 
 pytest.importorskip("yaml")
@@ -74,18 +75,26 @@ def write_archive(path, files, attempt):
     evaluation = dict(schema_version=1, phase="evaluation", checkpoints={"11": checkpoint}, pairs=[
         dict(traffic_seed=seed, policies={"11": metrics}, baselines=dict(queue=metrics, fixed=metrics))
         for seed in config["evaluation"]["traffic_seeds"]])
+    validation = dict(schema_version=1, phase="validation", checkpoints={"11": checkpoint}, pairs=[
+        dict(traffic_seed=seed, policies={"11": metrics}, baselines={})
+        for seed in config["validation"]["traffic_seeds"]])
     report = {"manifest.json": json.dumps(dict(schema_version=1, config=config,
                                                 started_at_utc="2026-12-24T00:00:00Z")).encode(),
               "evaluation.json": json.dumps(evaluation).encode(), "report.html": b"demo",
-              "report.csv": b"demo", "summary.md": b"demo", "validation.json": b"{}"}
+              "report.csv": b"demo", "summary.md": b"demo", "validation.json": json.dumps(validation).encode()}
     report["report.json"] = json.dumps(dict(
         schema_version=1, environment=config["environment"], algorithm="ppo",
-        evaluation_traffic_seeds=[24, 25], policies=[dict(policy_seed=11, checkpoint=checkpoint)]
+        requested_episodes=6, routes_verified=True,
+        evaluation_traffic_seeds=config["evaluation"]["traffic_seeds"],
+        policies=[dict(policy_seed=11, checkpoint=checkpoint, completed_episodes=6, decisions=108,
+                       paired_differences={base: _differences(evaluation["pairs"], "11", base)
+                                           for base in ("fixed", "queue")})]
     )).encode()
     report["checkpoint-validation.json"] = json.dumps(dict(
         phase="validation", checkpoints={"11": checkpoint},
-        pairs=[dict(policy_seed=11, completed_episodes=6, metrics=metrics,
-                    traffic_seed=23, checkpoint=checkpoint)]
+        pairs=[dict(policy_seed=11, completed_episodes=6, decisions=108, metrics=metrics,
+                    traffic_seed=seed, checkpoint=checkpoint)
+               for seed in config["validation"]["traffic_seeds"]]
     )).encode()
     hashes = {k: sha256(v).hexdigest() for k, v in report.items()}
     report["report-checksums.json"] = json.dumps(dict(schema_version=1, sha256=hashes)).encode()

@@ -121,3 +121,30 @@
 #studio .d-wide .d-meter{width:33%;margin:0 0 0 auto}
 #studio .d-changed{max-width:100%}
 }
+.d-pending{background:#f2f5f8;color:#485d6d}
+.d-presets{border:1px solid #c7d5de;border-radius:14px;padding:22px;width:min(620px,calc(100vw - 28px));color:var(--ink)}
+.d-presets::backdrop{background:#172f4277}
+.d-presets section{padding:13px 0;border-bottom:1px solid #dce3ea}
+.d-presets section p,.d-presets li{font-size:13px}
+.d-presets ul{padding-left:20px}
+.d-presets form{margin-top:14px;text-align:right}
+.d-exposure{padding:12px;background:#f2f6f9;border-radius:8px}
+.d-exposure .d-pair{gap:4px 20px}
+.d-exposure .d-line{border-bottom:1px solid #dce3ea;padding-bottom:5px}
+.vj-discount{border-top:1px solid #dce3ea;margin-top:8px;padding-top:12px;grid-column:1/-1}
+.vj-discount .sub{margin-top:8px}
+.vj-linkReward{justify-self:start;grid-column:1/-1}
+.vj-reward .vj-formula{grid-column:1/-1}
+.vj-features>div{min-width:0}
+.vj-method>.vj-features{display:grid;align-items:start;margin-top:12px}
+.vj-discount .vj-features,.vj-method>.vj-features{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (max-width:420px){
+  .vj-discount .vj-features,.vj-method>.vj-features{grid-template-columns:minmax(0,1fr)}
+}
+
+.d-reviewed-controls{margin:14px 0 8px;overflow-wrap:anywhere}
+.d-reviewed-controls h3{margin-bottom:6px}
+.d-reviewed-controls .d-line{align-items:baseline}
+.d-reviewed-controls .d-line b{min-width:0;text-align:right}
+.d-reviewed-controls ul{padding-inline-start:1.3em}
+.d-reviewed-controls li+li{margin-top:5px}

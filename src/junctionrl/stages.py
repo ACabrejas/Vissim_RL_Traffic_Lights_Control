@@ -26,6 +26,10 @@ class StageTiming:
             raise ValueError("maximum_green_s must be at least minimum_green_s")
 
 
+JUNCTION_STAGE_TIMING = StageTiming(all_red_s=3, maximum_green_s=45)
+JUNCTION_FIXED_GREEN_S = 24
+
+
 class StageClock:
     """Request a stage each second. Once amber starts, the target is committed.
 

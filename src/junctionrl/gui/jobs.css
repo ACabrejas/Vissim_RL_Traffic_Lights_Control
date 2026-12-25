@@ -66,3 +66,14 @@
   #jobMeta{display:block}
   #jobMeta dd{margin-bottom:8px}
 }
+
+#jobCounts{margin-top:5px;font-variant-numeric:tabular-nums}
+#jobSteps .halted{border-color:#a8441b;font-weight:650;color:#863209}
+.job-progress{margin:16px 0}
+.job-progress h3{margin:0 0 8px;font-size:15px}
+.job-table-scroll{overflow:auto}
+.job-learning{width:100%;min-width:400px;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
+.job-learning thead{background:#f3f7fa}
+.job-learning th,.job-learning td{padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.job-learning small{font-weight:400;color:var(--muted)}
+@media(max-width:560px){.job-learning th,.job-learning td{padding:6px;font-size:12px}}

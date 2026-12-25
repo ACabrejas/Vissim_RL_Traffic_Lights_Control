@@ -3,6 +3,9 @@
 from hashlib import sha256
 import json
 
+from .resources import (BATCH_MEMORY_MIB_PER_WORKER, WALL_TIME_LIMIT_SECONDS,
+                        batch_machine, guard_arguments, review_resources)
+
 
 _MOUNT_PATH = "/mnt/disks/junctionrl"
 _RUN_COMMAND = r'''set -eu
@@ -25,15 +28,21 @@ if [ -e "$archive" ]; then
 fi
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/junctionrl.XXXXXX")
-mkdir "$scratch/payload"
+mkdir "$scratch/payload" "$scratch/temp"
+export TMPDIR="$scratch/temp"
 cd "$scratch/payload"
 printf '%s\n' "$JUNCTIONRL_RUN_ID" >attempt-id.txt
 
-if cp "$run_dir/run.sh" "$run_dir/plan.json" "$run_dir/__INPUT_FILE__" . >run.log 2>&1 &&
+guard() {
+  python __GUARD_ARGS__ --volume "$scratch" --measure "$scratch" "$@"
+}
+if guard --volume "$run_dir" --staged "$run_dir/run.sh" --staged "$run_dir/plan.json" \
+       --staged "$run_dir/__INPUT_FILE__" >run.log 2>&1 &&
+   cp "$run_dir/run.sh" "$run_dir/plan.json" "$run_dir/__INPUT_FILE__" . >>run.log 2>&1 &&
    python -I -c 'import hashlib, pathlib, sys
 if hashlib.sha256(pathlib.Path("run.sh").read_bytes()).hexdigest() != "__RUN_SHA256__":
     sys.exit("Batch runner checksum mismatch")' >>run.log 2>&1 &&
-   /bin/sh run.sh >>run.log 2>&1
+   guard -- /bin/sh run.sh >>run.log 2>&1
 then
   run_status=0
 else
@@ -42,8 +51,9 @@ fi
 printf '%s\n' "$run_status" >exit-code.txt
 cat run.log
 
-if tar -czf "$scratch/artifacts.tar.gz" . &&
-   cp "$scratch/artifacts.tar.gz" "$archive"
+if guard -- tar -czf "$scratch/artifacts.tar.gz" . &&
+   guard --copy "$scratch/artifacts.tar.gz" "$archive" -- \
+       cp "$scratch/artifacts.tar.gz" "$archive"
 then
   exit "$run_status"
 fi
@@ -56,17 +66,19 @@ exit 74
 '''
 
 
-def batch_files(workers: int, filename: str, script: str) -> dict[str, str]:
+def batch_files(workers: int, filename: str, script: str, *, resources=None) -> dict[str, str]:
     """Return the Batch recipe for the sibling configuration and run script."""
     if type(workers) is not int or not 1 <= workers <= 8:
         raise ValueError("Batch workers must be an integer from 1 through 8")
     if filename not in ("config.yaml", "sweep.json"):
         raise ValueError("Batch input must be config.yaml or sweep.json")
 
-    machine_cpus = next(cpus for cpus in (2, 4, 8) if cpus >= workers)
+    if resources is None:
+        resources = review_resources("batch", workers)
     run_command = _RUN_COMMAND.replace("__MOUNT_PATH__", _MOUNT_PATH).replace(
         "__INPUT_FILE__", filename
-    ).replace("__RUN_SHA256__", sha256(script.encode("utf-8")).hexdigest())
+    ).replace("__RUN_SHA256__", sha256(script.encode("utf-8")).hexdigest()).replace(
+        "__GUARD_ARGS__", guard_arguments(resources))
     task_spec = {
         "runnables": [
             {
@@ -78,8 +90,8 @@ def batch_files(workers: int, filename: str, script: str) -> dict[str, str]:
                 }
             }
         ],
-        "computeResource": {"cpuMilli": 1000 * workers, "memoryMib": 3072 * workers},
-        "maxRunDuration": "900s",
+        "computeResource": {"cpuMilli": 1000 * workers, "memoryMib": BATCH_MEMORY_MIB_PER_WORKER * workers},
+        "maxRunDuration": f"{WALL_TIME_LIMIT_SECONDS}s",
         "maxRetryCount": 0,
         "environment": {
             "variables": {
@@ -104,7 +116,7 @@ def batch_files(workers: int, filename: str, script: str) -> dict[str, str]:
             "instances": [
                 {
                     "policy": {
-                        "machineType": f"e2-standard-{machine_cpus}",
+                        "machineType": batch_machine(workers),
                         "provisioningModel": "STANDARD",
                     }
                 }

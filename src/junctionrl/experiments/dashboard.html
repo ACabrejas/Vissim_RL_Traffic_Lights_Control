@@ -32,7 +32,7 @@ pre{overflow:auto;font-size:12px}summary{cursor:pointer}p{max-width:90ch}#legend
 <button id="svg">Save plot · SVG</button><button id="csv">Raw episodes · CSV</button><button id="displayCsv">Displayed curve · CSV</button></section>
 <section><div class="tag">02 · Generalisation within the demand profile</div><h2>Final policy on held-out traffic</h2>
 <div class="controls"><label>Outcome<select id="outcome"></select></label><label>Reference<select id="ref"></select></label></div>
-<p>One point per learner and traffic seed. Difference = learner minus matched reference. Negative differences favour the learner for costs and waits. Higher arrival counts are preferable.</p>
+<p>Each point subtracts the reference from the learner on one traffic draw. A controller can record lower in-network loss simply because fewer vehicles enter. Check how many entered and arrived for the same scheduled demand. Arrival-only means exclude unfinished trips.</p>
 <div class="plot" id="paired"></div><div class="plot"><table id="scores"></table></div>
 <p>Each row summarises paired traffic draws for one trained policy. The range is across those draws. Repeated traffic draws do not increase the number of independently trained policies. Loss and waiting stop at the episode boundary.</p>
 <button id="pairs">Paired measurements · CSV</button><button id="saveEval">Save differences · SVG</button></section>
@@ -52,7 +52,7 @@ const num=v=>Number.isFinite(v)?v!==0&&Math.abs(v)<.001?v.toExponential(2):v.toL
 const text=(id,value)=>$(id).textContent=value;
 const seriesColour=i=>i<colours.length?colours[i]:'hsl('+((i*137.508)%360)+' 70% 35%)';
 const label=p=>(p.run||"run")+" · "+p.algorithm+' · '+p.reward+' · '+(p.hold?p.hold+'s · ':'')+ 'seed '+p.seed;
-const name=k=>({vehicle_time_loss_s:'Total time loss (vehicle-seconds)',raw_sum:'Raw objective sum',mean_queue_vehicles:'Mean queue (vehicles)',p95_wait_s:'Episode wait p95 (s)'})[k]||k.replaceAll('_',' ');
+const name=k=>({vehicle_time_loss_s:'In-network time loss (vehicle-seconds)',raw_sum:'Raw objective sum',mean_queue_vehicles:'Mean queue (vehicles)',p95_wait_s:'Episode wait p95 (s)',not_inserted:'Never entered (vehicles)',inserted_without_arrival:'Entered without arrival (vehicles)',scheduled_without_arrival:'Scheduled without arrival (vehicles)'})[k]||k.replaceAll('_',' ');
 function options(id,list,preferred){
  const el=$(id),prev=el.value||String(preferred);
  el.replaceChildren(...list.map(v=>new Option(name(String(v)),v)));
@@ -121,18 +121,27 @@ function render(){
  plot('curve',series,name(key)+' · '+n+' episode window · '+current[0].reward+' · '+current[0].algorithm+(current[0].hold?' · '+current[0].hold+'s':''),'Training episode');
  text('range','Displayed episodes '+start+'–'+end+'. Gaps in recorded measurements are omitted from the mean.');
  const metric=$('outcome').value,ref=$('ref').value;
- points=[['learner','traffic_seed','metric','policy','reference','reference_value','difference']];
+ const counts=['scheduled','inserted','arrived'];
+ points=[['learner','traffic_seed','metric','policy','reference','reference_value','difference',...counts,...counts.map(k=>'reference_'+k)]];
  $('scores').replaceChildren();
  const row=(values,tag='td')=>{const tr=$('scores').insertRow();for(const v of values){const td=document.createElement(tag);td.textContent=v;tr.append(td)}};
- row(['Learner','Pairs','Mean','Reference','Difference','Min Δ','Max Δ'],'th');
+ row(['Learner','Pairs','Mean','Reference','Difference','Min Δ','Max Δ','Mean scheduled','Entered · learner / ref','Arrived · learner / ref'],'th');
  const delta=current.map(p=>{
- const base=p.references[ref],ev=p.evaluation,ds=[],a=[],b=[];
+ const base=p.references[ref],ev=p.evaluation,ds=[],a=[],b=[],indices=[];
  ev.traffic_seed.forEach((s,i)=>{
  const x=ev[metric][i],y=base[metric][i];
- if(Number.isFinite(x)&&Number.isFinite(y)){a.push(x);b.push(y);ds.push([s,x-y]);points.push([label(p),s,metric,x,ref,y,x-y])}
+ if(Number.isFinite(x)&&Number.isFinite(y)){
+ a.push(x);b.push(y);ds.push([s,x-y]);indices.push(i);
+ points.push([label(p),s,metric,x,ref,y,x-y,...[ev,base].flatMap(r=>counts.map(k=>r[k]?.[i]??''))]);
+ }
  });
  const d=ds.map(t=>t[1]);
- row([label(p),ds.length,...[avg(a),avg(b),avg(d),Math.min(...d),Math.max(...d)].map(num)]);return ds
+ const count=(r,k)=>{
+ const values=indices.map(i=>r[k]?.[i]);
+ return values.every(Number.isFinite)?num(avg(values)):'—';
+ };
+ const both=k=>count(ev,k)+' / '+count(base,k);
+ row([label(p),ds.length,...[avg(a),avg(b),avg(d),Math.min(...d),Math.max(...d)].map(num),count(ev,'scheduled'),both('inserted'),both('arrived')]);return ds
  });
  plot('paired',delta,name(metric)+' · difference from '+ref,'Held-out traffic seed',true);
  const checkpoints=current.map(p=>{
@@ -185,7 +194,9 @@ function choose(){
  $('stats').replaceChildren();
  for(const [v,k] of [[unique(current.map(p=>p.seed)).length,'Distinct learner seeds'],[size,'Episodes · longest run'],[current[0].evaluation.traffic_seed.length,'Evaluation seeds'],[current[0].training.scheduled?num(avg(current[0].training.scheduled)):'—','Mean scheduled · first learner']]){
  const d=document.createElement('div'),b=document.createElement('b');b.textContent=v;d.append(b,k);$('stats').append(d)}
- text('notice',current.length<4?'Exploratory comparison. A small learner count limits inference about training variability.':'Check the variation between learner seeds before interpreting averages.');
+ text('notice',unique(current.map(p=>p.seed)).length===1
+ ?'One learner seed is visible. These results cannot measure variation across training seeds.'
+ :'Check variation between learner seeds before interpreting averages.');
  $('legend').replaceChildren(...current.map((p,i)=>{const s=document.createElement('span');s.textContent=label(p);s.style.borderBottom='3px solid '+seriesColour(i);return s}));
  const resumed=current.filter(p=>p.resume_count);
  if(resumed.length)$('notice').textContent+=' Resumed '+resumed.map(p=>'seed '+p.seed+' ('+p.resume_count+' restarts, '+p.discarded+' discarded prefix decisions)').join(', ')+'. Continuation can differ from uninterrupted training.';

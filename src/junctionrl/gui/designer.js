@@ -3,7 +3,7 @@ window.Designer=(()=>{
   const pages=['Scenario','Controller','Study','Proposal'];
   const sessions=new Map();
   const clone=structuredClone;
-  let session,run,active=false,review=false,epoch=0,timer;
+  let session,run,active=false,review=false,epoch=0,timer,validationRequest;
   const current=()=>session.entries.find(e=>e.draft.id===session.id);
   const key=s=>'junctionrl:studio:1:'+s.source;
   function sourceConfig(){
@@ -11,8 +11,9 @@ window.Designer=(()=>{
     config.algorithm.inputs??='raw';
     return config;
   }
-  const post=async(url,data)=>{
-    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const post=async(url,data,{optional=false,signal}={})=>{
+    const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data),signal});
+    if(optional&&r.status===404)return null;
     const body=await r.json();
     if(!r.ok)throw Error(body.error||'Local request failed.');
     return body;
@@ -28,12 +29,13 @@ window.Designer=(()=>{
         // Transient text like "11, " must never discard a valid recovery point.
         try{
           Study.checkDraft(e.draft);
-          e.recovery={draft:clone(e.draft),origin:e.origin};
+          if(e.checked?.fingerprint===fingerprint(e.draft)&&!e.checked.result.errors.length)
+            e.recovery={draft:clone(e.draft),origin:e.origin};
         }catch{}
         const snapshot=e.recovery||e.undo;
         if(!snapshot)continue;
         entries.push({draft:snapshot.draft,origin:snapshot.origin,dirty:true,
-          partial:e.draft.revision!==snapshot.draft.revision,token:e.token,savedAt:e.savedAt});
+          partial:e.draft.revision!==snapshot.draft.revision,token:e.token,savedAt:e.savedAt,recording:e.recording});
       }
       sessionStorage.setItem(key(s),JSON.stringify({id:s.id,page:s.page,entries}));
     }catch{s.notice='Browser recovery unavailable. Save your draft locally.'}
@@ -56,16 +58,17 @@ window.Designer=(()=>{
     const requested=location.hash.split('/')[1];
     let recovery=null;
     try{recovery=JSON.parse(sessionStorage.getItem(key(s)))}catch{}
-    s.ready=Promise.all([fetch('/capabilities').then(r=>r.json()),fetch('/drafts/'+run.source).then(r=>r.json())])
-      .then(([caps,library])=>{
-        s.caps=caps;
+    s.ready=Promise.all([fetch('/capabilities').then(r=>r.json()),fetch('/drafts/'+run.source).then(r=>r.json()),
+      fetch('/presets').then(r=>r.ok?r.json():{}).catch(()=>({}))])
+      .then(([caps,library,presets])=>{
+        s.caps=caps; s.presets=presets;
         let bad=library.skipped;
         for(const item of [...(recovery?.entries||[]),...library.items]){
           try{
             const d=Study.checkDraft(item.draft);
             if(d.source!==sourceRun.source||s.entries.some(e=>e.draft.id===d.id))continue;
             if(item.partial)s.notice='Recovered the last complete settings. An unfinished field was skipped.';
-            s.entries.push({draft:d,dirty:!!item.dirty,origin:item.origin,token:item.token,savedAt:item.savedAt,
+            s.entries.push({draft:d,dirty:!!item.dirty,origin:item.origin,token:item.token,savedAt:item.savedAt,recording:item.recording,
               recovery:{draft:clone(d),origin:item.origin}});
           }catch{bad++}
         }
@@ -77,7 +80,7 @@ window.Designer=(()=>{
       }).catch(()=>{s.error='Could not read the designer catalogue or draft library. Reload the local studio.'});
   }
   function add(d,origin=null){
-    session.entries.unshift({draft:d,dirty:true,origin});
+    session.entries.unshift({draft:d,dirty:true,origin,recovery:{draft:clone(d),origin}});
     session.id=d.id;
     session.page=0;
     remember();
@@ -93,7 +96,10 @@ window.Designer=(()=>{
     go(2);
     $('#draftName')?.select();
   }
-  function leave(){active=false;epoch++;clearTimeout(timer)}
+  function leave(){
+    active=false;epoch++;clearTimeout(timer);
+    validationRequest?.abort();
+  }
   async function render(container,k){
     const n=++epoch;
     active=true;review=k===3;
@@ -115,7 +121,7 @@ window.Designer=(()=>{
   function draw(){
     const e=current(),d=e.draft;
     remember();
-    history.replaceState(null,'','#'+(review?'review':'designer')+'/'+d.id);
+    history.replaceState(history.state,'','#'+(review?'review':'designer')+'/'+d.id);
     $('#view').innerHTML=`<div id="studio">
     <div class="d-toolbar">
       <div class="d-title">
@@ -125,6 +131,7 @@ window.Designer=(()=>{
       <div class="d-actions">
         <button id="undoDraft">Undo</button><button id="duplicate">Duplicate</button>
         <button id="saveDraft" class="primary">Save draft</button>
+        ${Object.keys(session.presets||{}).length?'<button id="openPresets">New from preset…</button>':''}
         <details class="d-tools"><summary>More ▾</summary><div>
           <button id="importDraft">Import draft</button><button id="exportDraft">Export draft</button><button id="resetDraft">Reset to source</button>
         </div></details>
@@ -136,6 +143,9 @@ window.Designer=(()=>{
       <div id="d-panel"></div></div>
       <aside id="d-aside" class="box"></aside>
     </div></div>`;
+    const sectionTabs=document.querySelector('.d-pages');
+    if(sectionTabs)document.querySelector('.d-layout').before(sectionTabs);
+    bindPreset();
     if(session.notice){notify(session.notice);session.notice=''}
     savedLabel();
     $('#library').onchange=ev=>{
@@ -158,6 +168,7 @@ window.Designer=(()=>{
       remember();draw();
     };
     $('#resetDraft').onclick=()=>{
+      if(!window.confirm('Replace this draft with the source settings? Undo is available.'))return;
       mutate(()=>{Object.assign(d,{config:sourceConfig(),comparison:{path:'environment.decision_s',values:[]},workers:1});e.origin=null},'reset');
       draw();notify('Restored source settings. Undo is available.');
     };
@@ -193,7 +204,10 @@ window.Designer=(()=>{
         }
       },Object.keys(changes).join('|'));
     };
-    const api={draft:d,config:d.config,run,caps:session.caps,update,change:(k,v)=>update({[k]:v})};
+    const api={draft:d,config:d.config,run,caps:session.caps,update,change:(k,v)=>update({[k]:v}),
+      getRecording:()=>e.recording,
+      keepRecording:settings=>{e.recording=clone(settings);remember()}};
+    if(d.config.training.recording)e.recording=clone(d.config.training.recording);
     const panel=$('#d-panel');
     if(!review)[renderScenario,renderController,Planner.fields,proposalPage][session.page](panel,api);
     if(!review&&session.page===1&&d.config.algorithm.device&&d.config.algorithm.device!=='cpu'){
@@ -219,7 +233,12 @@ window.Designer=(()=>{
     if(e.origin)e.origin={...e.origin,modified:true};
     remember();savedLabel();notify('');
     if($('#proposalPreview')&&field==='name')proposalPage($('#d-panel'),{draft:e.draft});
-    schedule(130);
+    if(field==='name'){
+      const label=$('#reviewDraftLabel');
+      if(label)label.textContent='Revision '+e.draft.revision+' · '+e.draft.name;
+      return;
+    }
+    schedule(230);
   }
   async function save(){
     const owner=session,e=current(),d=clone(e.draft);
@@ -237,12 +256,12 @@ window.Designer=(()=>{
     }catch(err){if(active&&current()===e)notify(err.message)}
     finally{e.saving=false;if(active&&current()===e)savedLabel()}
   }
-  async function validate(d){
+  async function validate(d,signal){
     const result={errors:[],warnings:[],variants:[],summary:null};
     try{
       Study.checkDraft(d);
       const variants=Study.variants(d);
-      const rows=await post('/validate',{configs:variants.map(v=>v.config)});
+      const rows=await post('/validate',{configs:variants.map(v=>v.config)},{signal});
       rows.forEach((r,i)=>{
         for(const key of ['errors','warnings']){
           for(const issue of r[key]){
@@ -260,8 +279,47 @@ window.Designer=(()=>{
           if(result.variants.slice(0,i).some(prev=>Study.diff(prev.config,v.config).length===0))
             throw Object.assign(Error('Two variants resolve to the same settings. Choose another alternative.'),{path:'comparison.values'});
         }
-        result.summary=Study.summary(result.variants);
-        if(result.summary.recordingBytes>100000000000)
+        if(result.variants.some(v=>v.config.algorithm.device!=='cpu')){
+          result.localReason='Choose CPU in Controller to prepare local execution.';
+        }else{
+          try{
+            const plan=await post('/study/preview',{schemaVersion:1,target:'local',
+              configs:result.variants.map(v=>v.config),metrics:['mean_queue_vehicles'],workers:d.workers},{optional:true,signal});
+            if(plan){
+              if(plan.workload?.workers!==d.workers||!Array.isArray(plan.exposure)||
+                 plan.exposure.length!==result.variants.length||
+                 result.variants.some((v,i)=>Study.diff(v.config,plan.definition?.variants?.[i]?.config).length))
+                throw Error('The shared preview disagrees with the resolved configuration.');
+              result.exposure=plan.exposure;
+              result.observationControls=plan.observationControls;
+              result.rewardControls=plan.rewardControls;
+              result.referenceControls=plan.referenceControls;
+              result.storage=plan.storage;
+              result.effectiveWorkers=plan.workload.effectiveLearnerWorkers??1;
+              const reasons=Array.isArray(plan.reasons)?plan.reasons:[];
+              if(plan.locallyRunnable!==true)result.localReason=reasons.join(' ')||'Local execution is unavailable.';
+              if(plan.storage?.ready===false)result.localReason=plan.storage.reason||'Local storage check failed.';
+              for(const [i,variant] of plan.exposure.entries()){
+                for(const warning of variant.warnings||[]){
+                  const message=(i?result.variants[i].label+' · ':'')+warning;
+                  if(!result.warnings.some(issue=>issue.message===message))result.warnings.push({message,path:'training.episodes'});
+                }
+              }
+              for(const warning of plan.warnings||[]){
+                if(!warning.path||!warning.message)continue;
+                const index=warning.variant-1;
+                const message=(index>0?result.variants[index]?.label+' · ':'')+warning.message;
+                if(!result.warnings.some(issue=>issue.message===message))result.warnings.push({message,path:warning.path});
+              }
+            }else{
+              result.warnings.push({path:'training.episodes',message:'Shared exposure preview is unavailable. The budget shows requested exposure. Launch checks effective exposure and local capacity separately.'});
+            }
+          }catch(error){
+            result.localReason=error.message;
+          }
+        }
+        result.summary=Study.summary(result.variants,result.exposure);
+        if(result.summary.explicitRecordingBytes>100000000000)
           result.errors.push({path:'training.recording.byte_limit',message:'Combined recording allowances exceed the 100 GB recording limit.'});
       }
     }catch(err){
@@ -271,6 +329,33 @@ window.Designer=(()=>{
     }
     return result;
   }
+  function bindPreset(){
+    const trigger=$('#openPresets');
+    if(!trigger)return;
+    trigger.onclick=()=>{
+      const choices=Object.entries(session.presets).filter(([,p])=>p.config?.environment?.kind==='junction');
+      if(!choices.length){notify('No compatible presets are available.');return}
+      const dialog=document.createElement('dialog');
+      dialog.className='d-presets';
+      dialog.innerHTML=`<h2>Start from a preset</h2><p>Creates a separate editable draft. Your current draft stays available.</p>
+        ${choices.map(([key,p],i)=>`<section><h3>${esc(key==='demo'?'Quick demonstration':key==='research'?'Research example':key)}</h3>
+          <p>${esc(p.description)}</p>
+          <ul>${(p.assumptions||[]).map(a=>'<li>'+esc(a)+'</li>').join('')}</ul>
+          <button type="button" data-preset="${i}">Create editable draft</button></section>`).join('')}
+        <form method="dialog"><button>Close</button></form>`;
+      dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+      dialog.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
+        const [key,p]=choices[Number(button.dataset.preset)];
+        const draft=newDraft(key==='demo'?'Demonstration':'Research example');
+        draft.config=clone(p.config);
+        dialog.close();
+        add(draft);go(2);
+      });
+      $('#studio').append(dialog);
+      dialog.showModal();
+    };
+  }
+  const fingerprint=d=>JSON.stringify([d.config,d.comparison,d.workers]);
   function section(path){
     if(/^(training|comparison|validation|evaluation|workers)/.test(path))return 2;
     if(/^(algorithm|environment\.(reward|interval_reward))/.test(path))return 1;
@@ -290,15 +375,43 @@ window.Designer=(()=>{
   function schedule(ms){
     const n=++epoch;
     clearTimeout(timer);
+    validationRequest?.abort();
+    const controller=new AbortController();
+    validationRequest=controller;
     const aside=$('#d-aside');
     if(!aside)return;
-    aside.innerHTML='<p class="sub" role="status">Checking the draft…</p>';
-    if(review)$('#d-panel').innerHTML='<div class="box">Resolving the study…</div>';
+    const entry=current();
+    const pendingText='Checking settings…';
+    if(!aside.firstElementChild)aside.innerHTML='<div class="head"><h2>Study budget</h2></div><div class="d-state" role="status">'+pendingText+'</div>'+Planner.workload(entry.lastSummary);
+    else{
+      const status=aside.querySelector('.d-state');
+      if(status){
+        status.classList.add('d-pending');
+        status.textContent='Checking settings… Budget is stale.';
+      }
+      for(const button of aside.querySelectorAll('#runLocal,#deployPlan,#batchReview,#resolved,#summary'))button.disabled=true;
+    }
+    if(review&&$('#exportDefinition'))$('#exportDefinition').disabled=true;
+    if(review&&!$('#d-panel').firstElementChild)$('#d-panel').innerHTML='<div class="box">Checking the study…</div>';
     timer=setTimeout(async()=>{
-      const d=current().draft;
-      const result=await validate(clone(d));
-      if(!active||epoch!==n)return;
-      if(review)$('#d-panel').innerHTML=Planner.review(d,run,result);
+      const d=entry.draft;
+      const snapshot=clone(d),stamp=fingerprint(snapshot);
+      const result=entry.checked?.fingerprint===stamp?entry.checked.result:await validate(snapshot,controller.signal);
+      if(!active||epoch!==n||entry!==current())return;
+      const focused=document.activeElement;
+      const focusId=focused?.id;
+      const oldAsideScroll=aside.scrollTop;
+      const panel=$('#d-panel');
+      const disclosures=new Set([...panel.querySelectorAll('details[open]')].map(el=>el.querySelector('summary')?.textContent));
+      if(!result.errors.length){
+        if(!result.localReason)entry.checked={fingerprint:stamp,result};
+        entry.lastSummary=result.summary;
+        remember();
+      }
+      if(review){
+        panel.innerHTML=Planner.review(d,run,result);
+        for(const el of panel.querySelectorAll('details'))el.open=disclosures.has(el.querySelector('summary')?.textContent);
+      }
       if($('#miniBudget')){
         const mini=$('#miniBudget');
         mini.textContent=result.errors.length?'Check settings ↓':Planner.num(result.summary.runs)+' learner runs · '+Planner.num(result.summary.seconds)+' training s ↓';
@@ -325,9 +438,11 @@ window.Designer=(()=>{
       });
       const disabled=result.errors.length?'disabled':'';
       const origin=current().origin;
-      aside.innerHTML=`<div class="head"><h2>Study budget</h2>${help('The totals assume complete scheduled episodes. Simulated seconds do not predict elapsed runtime. Local jobs run serially after confirmation.')}</div>
+      aside.innerHTML=`<div class="head"><h2>Study budget</h2>${help('Simulated time is exposure. Wall time and total disk use need separate measurements. Local scheduling uses the worker count shown in review.')}</div>
         <div aria-live="polite">${Planner.status(result)}</div>
-        ${Planner.workload(result.summary)}
+        ${result.errors.length&&entry.lastSummary?'<p class="sub d-pad">Last valid workload · stale</p>':''}
+        ${Planner.workload(result.summary||entry.lastSummary)}
+        ${result.localReason?`<p class="d-callout">Local launch unavailable · ${esc(result.localReason)}</p>`:''}
         ${origin?`<div class="foot"><b>Proposal · ${esc(origin.author)}</b><p class="sub">${esc(origin.reason)}</p><small>${origin.modified?'Edited since acceptance':'Accepted into draft'}</small></div>`:''}
         <div class="d-buttons">${review?`${window.Jobs?'<button class="primary" id="runLocal" disabled>Run locally…</button>':''}${window.Deploy?'<button id="deployPlan" disabled>Export deployment plan</button>':''}<button id="resolved" ${disabled}>Export resolved plan</button><button id="summary" ${disabled}>Download review</button><button id="backDesigner">Edit draft</button>`:
         '<button class="primary" id="reviewDraft">Review & jobs →</button>'}</div>`;
@@ -345,6 +460,8 @@ window.Designer=(()=>{
         $('#resolved').onclick=()=>exportReview(false);
         $('#summary').onclick=()=>exportReview(true);
       }else $('#reviewDraft').onclick=()=>{go(3);window.scrollTo(0,0)};
+      aside.scrollTop=oldAsideScroll;
+      if(focusId&&focused&&!focused.isConnected)document.getElementById(focusId)?.focus({preventScroll:true});
     },ms);
   }
   function bindPortable(d,result,renderEpoch){
@@ -362,8 +479,8 @@ window.Designer=(()=>{
         badge.textContent='ID '+doc.definitionId.slice(0,12);
         badge.title=doc.definitionId;
         if($('#runLocal')){
-          $('#runLocal').disabled=false;
-          $('#runLocal').onclick=()=>{if(ready())Jobs.prepare(doc,result,d.name,ready)};
+          $('#runLocal').disabled=!!result.localReason;
+          $('#runLocal').onclick=()=>{if(ready())Jobs.prepare(doc,result,d.name||'Untitled study',ready,d.workers)};
         }
         if($('#deployPlan')){
           window.Batch?.reviewButton($('#deployPlan'),doc,ready);
@@ -421,7 +538,7 @@ window.Designer=(()=>{
       if(!active||!review||e!==current()||d.revision!==e.draft.revision)return;
     }
     if(asText)download('review',Planner.report(d,result,session.caps,run)+identityLine+(e.origin?'\nProposal · '+e.origin.author+' · '+e.origin.reason:''),true);
-    else download('plan',{schema:1,...metadata,variants:result.variants,workload:result.summary,warnings:result.warnings});
+    else download('plan',{schema:1,...metadata,variants:result.variants,workload:result.summary,exposure:result.exposure,warnings:result.warnings});
   }
   function download(name,data,plain=false){
     const url=URL.createObjectURL(new Blob([plain?data:JSON.stringify(data,null,name==='draft'||name==='definition'?0:2)],{type:plain?'text/plain':'application/json'}));

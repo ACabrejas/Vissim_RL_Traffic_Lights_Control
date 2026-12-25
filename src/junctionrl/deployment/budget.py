@@ -69,6 +69,7 @@ def _ledger(workspace):
                                "amount INTEGER, assumptions TEXT, token TEXT)")
                     db.execute("CREATE TABLE commitments (attempt TEXT PRIMARY KEY, investigation TEXT, "
                                "digest TEXT UNIQUE, currency TEXT, amount INTEGER, approval TEXT, revision INTEGER)")
+                db.execute("CREATE TABLE IF NOT EXISTS unstaged (digest TEXT PRIMARY KEY)")
                 yield db
         finally:
             db.close()
@@ -178,6 +179,8 @@ def _view(db, review, digest):
                   committed=_format(committed), remaining=_format(remaining),
                   allowed=reason is None, reason=reason)
     result["approval"] = _digest([digest, token, result]) if reason is None else None
+    if db.execute("SELECT 1 FROM unstaged WHERE digest=?", (digest,)).fetchone():
+        result["can_reconcile_locally"] = True
     return result
 
 
@@ -197,7 +200,7 @@ def reserved(workspace, review_sha256):
         return db.execute("SELECT 1 FROM commitments WHERE digest=?", (review_sha256,)).fetchone() is not None
 
 
-def reserve(workspace, review, review_sha256, approval):
+def reserve(workspace, review, review_sha256, approval, *, unstaged=False):
     """Commit once before staging. Revalidate approval and allowance atomically."""
     with _ledger(workspace) as db:
         current = _view(db, review, review_sha256)
@@ -208,12 +211,33 @@ def reserve(workspace, review, review_sha256, approval):
         db.execute("INSERT INTO commitments VALUES (?,?,?,?,?,?,?)",
                    (review["attempt"], _scope(review), review_sha256, current["currency"],
                     _money(current["estimated"]), approval, current["revision"]))
+        if unstaged:
+            db.execute("INSERT INTO unstaged VALUES (?)", (review_sha256,))
 
 
-def recheck(workspace, review_sha256, approval):
+def _release_unstaged(workspace, review, digest):
+    """Called only with the journal lease and proof that staging never began."""
+    if _digest(review) != digest:
+        raise ValueError("Batch review has changed.")
+    with _ledger(workspace) as db:
+        released = db.execute(
+            "DELETE FROM commitments WHERE digest=? AND attempt=? AND investigation=? "
+            "AND digest IN (SELECT digest FROM unstaged)",
+            (digest, review["attempt"], _scope(review)),
+        ).rowcount
+        if released:
+            db.execute("DELETE FROM unstaged WHERE digest=?", (digest,))
+            # A previously approved digest must stay stale after recovery.
+            db.execute("UPDATE quotes SET token=? WHERE digest=?", (uuid4().hex, digest))
+        return bool(released)
+
+
+def recheck(workspace, review_sha256, approval, *, start_staging=False):
     """Re-read the switch and detect settings changes between staging and submission."""
     with _ledger(workspace) as db:
         settings = _settings(db)
         row = db.execute("SELECT approval, revision FROM commitments WHERE digest=?", (review_sha256,)).fetchone()
         if not settings["enabled"] or row != (approval, settings["revision"]):
             raise ValueError("Cloud spending is off or approval has changed since reservation.")
+        if start_staging:
+            db.execute("DELETE FROM unstaged WHERE digest=?", (review_sha256,))

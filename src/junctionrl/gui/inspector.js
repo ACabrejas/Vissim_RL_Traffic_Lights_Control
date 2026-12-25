@@ -66,8 +66,49 @@ function renderInspector(container, run, runIndex) {
     if (d.action === c.target) return 'The learner requested the active stage. The timing rules allow it to stay green.';
     return `The minimum green has been served. Changing stages requires ${fmt(t.amber_s)} s of amber and ${fmt(t.all_red_s)} s of all red before the new green.`;
   }
-  function vector(values) {
-    return Array.isArray(values) ? values.map(n=>`<span title="${esc(n)}">${fmt(n)}</span>`).join('') : 'Unavailable';
+  function inputTable(d) {
+    const raw = d.observation;
+    const inputs = d.inputs;
+    if (!Array.isArray(raw) || !raw.length) return '<p>Observation unavailable.</p>';
+    const junction = run.config?.environment?.kind === 'junction' && raw.length > 5;
+    const lanes = junction ? raw.length - 5 : 0;
+    const tail = ['Current stage ID','Green age (s)','Clearance remaining (s)','Target stage ID','Horizon remaining (fraction)'];
+    const labels = raw.map((_, i) => junction
+      ? i < lanes ? 'Lane '+(i+1)+' queue (veh)' : tail[i-lanes]
+      : 'Input '+(i+1));
+    const stages = run.stage_names?.length;
+    const mapped = junction && run.input_name === 'traffic_v1' && stages > 0 &&
+      inputs?.length === raw.length + 2 * (stages - 1);
+    let at = 0;
+    const rows = raw.map((value, i) => {
+      const stage = i === lanes || i === lanes + 3;
+      const width = mapped && stage ? stages : 1;
+      const offset = i - lanes;
+      const transform = mapped
+        ? offset < 0 ? 'q / (5 + q)' : stage ? 'One-hot by stage ID'
+          : offset === 1 ? 'Seconds / 45' : offset === 2
+          ? 'Seconds / max(1, amber + all red)' : 'Unchanged'
+        : run.input_name === 'raw' ? 'Passed through' : '—';
+      const encoded = mapped || run.input_name === 'raw' ? inputs?.slice(at, at + width) : null;
+      at += width;
+      return '<tr><th scope="row">'+labels[i]+'</th><td>'+fmt(value)+'</td><td>'+transform+'</td><td>'+
+        (encoded?.length ? encoded.map(fmt).join(', ') : '—')+'</td></tr>';
+    }).join('');
+    return '<p><strong>'+fmt(raw.length)+' raw values</strong> at '+fmt(d.time_s)+' s · <strong>'+
+      (Array.isArray(inputs) ? fmt(inputs.length)+' policy inputs' : 'Policy inputs unavailable')+
+      '</strong>. '+(mapped ? 'These values reconstruct the fixed traffic_v1 transform from the observation.' :
+        'Values are shown in the saved observation order.')+'</p>'+
+      '<div class="ji-input-scroll" tabindex="0" role="region" aria-label="Observation and policy inputs"><table class="ji-input-table">'+
+      '<thead><tr><th>Feature</th><th>Observed</th><th>Transform</th><th>Policy input</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }
+  function requestService(d, segments) {
+    const code = run.stages?.[d.action];
+    if (!code || run.stages.filter(state=>state===code).length!==1)
+      return 'Requested stage service cannot be identified from the recorded signal codes.';
+    const sameGreen = segments.filter(p => p.kind === 'green' && p.code === code);
+    const greenSeconds = sum(sameGreen.map(p => p.seconds));
+    return 'Requested stage green · '+fmt(greenSeconds)+' of '+fmt(d.duration_s)+' s.'+
+      (sameGreen.length ? ' First seen at '+fmt(sameGreen[0].start)+' s.' : '');
   }
   function selectEpisode(initial=false) {
     steps = rows.filter(d=>d.episode===episode).sort((a,b)=>a.step-b.step);
@@ -109,7 +150,7 @@ function renderInspector(container, run, runIndex) {
       display();evidence.querySelector('[data-arm="'+idx+'"]')?.focus({preventScroll:true});
     });
     const keys=['overview','inputs','signal','metrics'];
-    const names=['Decision','Agent inputs','Signal rules','Measurements'];
+    const names=['Decision','Policy inputs','Signal rules','Measurements'];
     const strip=document.createElement('div');
     strip.className='ji-layers';
     strip.innerHTML=keys.map((key,i)=>'<button data-layer="'+key+'" aria-pressed="'+(layer===key)+'">'+names[i]+'</button>').join('');
@@ -162,6 +203,7 @@ function renderInspector(container, run, runIndex) {
           <div class="ji-track">${segments.map((p,i)=>`<button data-ji="p${i}" aria-pressed="${i===interval}" class="ji-${p.kind}" style="flex:${Number(p.seconds)}" title="${esc(p.code)}">${p.label} · ${fmt(p.seconds)} s</button>`).join('')}</div>
           <div class="ji-axis">${segments.map(p=>`<span style="flex:${Number(p.seconds)}">${fmt(p.start)} s</span>`).join('')}<span>${fmt(d.time_s+d.duration_s)} s</span></div>
           <div class="ji-note"><strong>${blocked(d)?'Request constrained':'Timing rule'}</strong> · ${explain(d,c)}</div>
+          <p class="ji-service">${requestService(d,segments)}</p>
           <details data-key="signal" ${open('signal')}><summary>Signal codes and feasible stages</summary>
             <p>Immediately feasible stages · ${c?.feasible_stages?.map(fmt).join(', ') || 'Unavailable'}</p>
             ${segments.map(p=>`<div class="ji-head"><span>${fmt(p.start)} s · ${p.label}</span><code>${esc(p.code)}</code></div>`).join('')}
@@ -171,19 +213,18 @@ function renderInspector(container, run, runIndex) {
           <div class="ji-head"><h3>Recorded queues ${help('Halted vehicles in recorded lane order. Before and after are decision snapshots. Approach totals use the catalogue lane order if the recording has the expected lane count. The interval total sums the queue at every simulated second.')}</h3>
             <span>Vehicles</span></div>
           <div class="ji-row ji-key"><span>Before · ${previous.length?fmt(sum(previous)):'—'}</span><span>After · ${queues.length?fmt(sum(queues)):'—'}</span></div>
-          <div class="ji-bars">${queues.map((v,i)=>`<div title="Lane ${i+1} · ${fmt(previous[i])} → ${fmt(v)} vehicles"><b>${fmt(v)}</b><div><i style="height:${100*previous[i]/peak}%"></i><i style="height:${100*v/peak}%"></i></div><span>${i+1}</span></div>`).join('')||'No queue measurements available.'}</div>
+          <div class="ji-bars" tabindex="0" role="region" aria-label="Before and after queues by lane">${queues.map((v,i)=>`<div title="Lane ${i+1} · ${fmt(previous[i])} → ${fmt(v)} vehicles"><b>${fmt(v)}</b><div><i style="height:${100*previous[i]/peak}%"></i><i style="height:${100*v/peak}%"></i></div><span>${i+1}</span></div>`).join('')||'No queue measurements available.'}</div>
           ${queueDetail(previous,queues)}
           <div class="ji-head ji-reward"><h3>Reward check ${help('The recorded reward is compared with the package calculation from stored measurements. Neural network features are not used.')}</h3><code>${esc(run.reward || 'Unknown')}</code></div>
           <div class="ji-row ji-scores"><div><small>Recorded</small><b>${fmt(d.reward)}</b></div><div><small>Recalculated</small><b>${fmt(d.recalculated)}</b></div><strong>${verified?'✓ Match':Number.isFinite(d.recalculated)?'Mismatch':'Unavailable'}</strong></div>
           ${run.reward==='queue_sum' && Number.isFinite(d.recalculated) ? `<p>Queue accumulated over ${fmt(d.duration_s)} s · <strong>${fmt(m.queue_seconds)} vehicle-seconds</strong>. The reward is its negative.</p>` : ''}
+          ${run.reward==='queue_pln' && !run.config?.environment?.interval_reward
+            ? '<p>Configured formula · negative ending queue divided by decision duration. This recording reader cannot verify the recorded score against that formula.</p>' : ''}
         </section>
       </div>
       <section class="ji-box">
         <details data-key="inputs" ${open('inputs')}><summary>Traffic observation and network inputs · ${esc(run.input_name || 'Unknown')}</summary>
-          <h4>Recorded observation at ${fmt(d.time_s)} s</h4><div class="ji-vector">${vector(d.observation)}</div>
-          <h4>${run.input_name==='raw'?'Raw observation passed through':'Reconstructed network inputs'}</h4>
-          ${run.input_name==='traffic_v1'?'<p>Queues use q / (5 + q). The current and target stages use separate one-hot vectors. Green age and clearance are scaled by their timing limits.</p>':''}
-          <div class="ji-vector">${vector(d.inputs)}</div>
+          ${inputTable(d)}
         </details>
         <details data-key="metrics" ${open('metrics')}><summary>All recorded measurements</summary>
           <dl>${Object.entries(m).map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(JSON.stringify(v))}</dd></div>`).join('')}</dl>
@@ -203,7 +244,8 @@ function renderInspector(container, run, runIndex) {
         traffic_seed:d.traffic_seed, episode, decision:d.step, time_s:d.time_s,
         requested_stage:d.action, constraints:d.constraints, executed:d.executed,
         measurements:d.measurements, reward_name:run.reward, recorded:d.reward,
-        recalculated:d.recalculated
+        recalculated:d.recalculated, observation:d.observation, policy_input_encoding:run.input_name,
+        reconstructed_policy_inputs:d.inputs
       };
       try {
         await navigator.clipboard.writeText(JSON.stringify(context,null,2));

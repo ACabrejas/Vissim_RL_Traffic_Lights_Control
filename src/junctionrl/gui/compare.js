@@ -17,6 +17,10 @@ const Comparison = (() => {
   const number=(v,digits=2)=>Number.isFinite(v)?v.toLocaleString('en-US',{maximumFractionDigits:digits,minimumFractionDigits:digits}):'—';
   const display=v=>v===undefined?'Not set':Array.isArray(v)?v.join(', '):typeof v==='object'?JSON.stringify(v):String(v);
   const metricValue=(row,key)=>Number.isFinite(row?.[key])&&row[key]>=0?row[key]:null;
+  function serviceGap(row, initial, final) {
+    const a=row?.[initial],b=row?.[final];
+    return validSeed(a)&&validSeed(b)&&a>=b?a-b:null;
+  }
   const flat=(obj,prefix='',out=new Map())=>{
     if(obj&&typeof obj==='object'&&!Array.isArray(obj)&&Object.keys(obj).length){
       for(const key of Object.keys(obj).sort())flat(obj[key],prefix?prefix+'.'+key:key,out);
@@ -97,8 +101,8 @@ const Comparison = (() => {
     if(differs(runs.map(r=>r.learner?.episodes)))cautions.push('Completed training episode counts differ.');
     if(differs(runs.map(r=>r.config?.training?.traffic_seeds)))cautions.push('Training traffic differs across runs.');
     if(differs(runs.map(r=>r.config?.validation?.traffic_seeds)))cautions.push('Validation traffic differs across runs.');
-    if(groups.some(g=>g.run.learner?.episodes<1500))
-      cautions.push('Short training histories. Use these results for inspection only.');
+    if(groups.some(g=>g.run.learner?.episodes<g.run.config?.training?.episodes))
+      cautions.push('At least one learner has incomplete committed training against its planned exposure.');
     // Same seed numbers alone are insufficient if the scheduled movements differ in count.
     const badSchedule=seeds.filter(seed=>{
       const rows=groups.map(g=>g.rows.get(seed));
@@ -150,10 +154,11 @@ const Comparison = (() => {
     return model.groups.map(g=>{
       const rows=selected.map(k=>g.rows.get(k));
       const actual=rows.map(r=>metricValue(r,metric));
-      const controls=rows.map(r=>{
+      const references=rows.map(r=>{
         const b=r&&base.value(g,r);
-        return b&&r.scheduled===b.scheduled?metricValue(b,metric):null;
+        return b&&r.scheduled===b.scheduled?b:null;
       });
+      const controls=references.map(b=>metricValue(b,metric));
       const count=rows.filter((_,i)=>actual[i]!==null&&controls[i]!==null).length;
       const complete=count===selected.length&&count>0&&model.paired;
       const raw=model.paired||seed!==null;
@@ -164,7 +169,13 @@ const Comparison = (() => {
         pairs:model.paired?count:0, expected:selected.length,
         arrived:raw?mean(rows.map(r=>metricValue(r,'arrived'))):null,
         inserted:raw?mean(rows.map(r=>metricValue(r,'inserted'))):null,
-        scheduled:raw?mean(rows.map(r=>metricValue(r,'scheduled'))):null
+        scheduled:raw?mean(rows.map(r=>metricValue(r,'scheduled'))):null,
+        notInserted:raw?mean(rows.map(r=>serviceGap(r,'scheduled','inserted'))):null,
+        unfinished:raw?mean(rows.map(r=>serviceGap(r,'inserted','arrived'))):null,
+        teleports:raw?mean(rows.map(r=>metricValue(r,'teleports'))):null,
+        collisions:raw?mean(rows.map(r=>metricValue(r,'colliding_vehicles'))):null,
+        referenceService:model.paired?['arrived','inserted','scheduled'].map(key=>
+          mean(references.map(r=>metricValue(r,key)))):[]
       };
     });
   }
@@ -262,7 +273,8 @@ const Comparison = (() => {
     if(model.configurations.some(a=>a.seeds.length===1))messages.push('One learner seed in at least one configuration. Training variability is unknown.');
     const rows=[['run','source_id','algorithm','learner_seed','checkpoint','phase','traffic_seed','scenario','demand',
       'horizon_s','decision_s','metric','unit','learner','reference','reference_value','learner_minus_reference',
-      'arrived','inserted','scheduled','status','cautions','source_file','selection_config','reference_source_id','reference_learner_seed','fixed_value','queue_value','finding_scope','routes_sha256','route_check']];
+      'arrived','inserted','scheduled','status','cautions','source_file','selection_config','reference_source_id','reference_learner_seed','fixed_value','queue_value','finding_scope','routes_sha256','route_check',
+      'not_inserted','inserted_without_arrival','teleports','colliding_vehicles','reference_scheduled','reference_inserted','reference_arrived']];
     for(const k of seed===null?model.seeds:[seed]){
       for(const row of aggregate(model,metric,ref,k)){
         const r=row.group.run,env=r.config?.environment||{};
@@ -270,12 +282,14 @@ const Comparison = (() => {
         const scoped=flags.filter(f=>f.index===groupIndex).map(f=>scope+' · '+f.kind+' · '+f.text);
         const draw=row.group.rows.get(k);
         const verified=key=>draw&&draw.scheduled===draw.baselines?.[key]?.scheduled?metricValue(draw.baselines[key],metric):null;
+        const control=model.paired&&draw?base.value(row.group,draw):null;
         const status=model.blocks.length?model.blocks.join(' | '):row.pairs?'Paired':'Missing outcome or matching reference';
         rows.push([r.name,r.source,r.learner?.algorithm,r.learner?.seed,r.learner?.checkpoint,'evaluation',k,
           env.scenario,display(env.demand),env.duration_s,env.decision_s??3,metric,metrics[metric].unit,row.actual,
           base.name,row.baseline,row.delta,row.arrived,row.inserted,row.scheduled,status,[...messages,...scoped].join(' | '),'evaluation.json',row.group.configId,
           model.groups[Number(ref)]?.run.source,model.groups[Number(ref)]?.run.learner.seed,verified('fixed'),verified('queue'),scoped.length?scope:'',
-          draw?.routes_sha256,!model.paired?'Pairing unavailable':model.unverified.includes(k)?'Unverified':'Matched']);
+          draw?.routes_sha256,!model.paired?'Pairing unavailable':model.unverified.includes(k)?'Unverified':'Matched',
+          row.notInserted,row.unfinished,row.teleports,row.collisions,control?.scheduled,control?.inserted,control?.arrived]);
       }
     }
     return rows.map(row=>row.map(quote).join(',')).join('\r\n')+'\r\n';
@@ -453,7 +467,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     const signed=v=>(v>0?'+':v<0?'−':'')+number(Math.abs(v),digits);
     const width=v=>maximum?Math.abs(v/maximum)*50:0;
     const bar=(v,i)=>v===null?'—':`<span class="cmp-track" aria-hidden="true"><i style="left:${v<0?50-width(v):50}%;width:${width(v)}%;background:${palette[i%palette.length]}"></i></span><b>${signed(v)}</b>`;
-    const admission=row=>[row.arrived,row.inserted,row.scheduled].map(n=>number(n,seed===null?1:0)).join(' / ');
+    const counts=values=>values.map(n=>number(n,seed===null?1:0)).join(' / ');
     const invalid=rows.some(r=>r.pairs!==r.expected);
     const notes=paired?(invalid?'<p class="cmp-block">A learner value, matching reference or scheduled count is unavailable. Its difference is withheld. Missing values are shown as —.</p>':''):'';
     const detail=paired&&seed===null&&seeds.length>1&&seeds.length<=50?
@@ -463,23 +477,28 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       seeds.map(n=>'<tr><th><button class="cmp-link" data-draw-id="'+n+'">'+n+' ↗</button></th>'+
         groups.map(g=>'<td>'+number(g.rows.get(n)?.[metric],digits)+'</td>').join('')+'</tr>').join('')+
       '</tbody></table></div></details>':'';
-    const arrow=lower?'Lower':'Higher';
+    const preference=lower?'Lower values only support a benefit when service and exposure are comparable':'Higher values indicate more traffic service';
     const meta=seed===null?'Mean of paired draws':'Traffic seed '+seed;
-    el('.cmp-results').innerHTML=`<div class="cmp-meta"><strong>${name} · ${unit}</strong><span>${meta} · ${arrow} is better</span></div>
+    el('.cmp-results').innerHTML=`<div class="cmp-meta"><strong>${name} · ${unit}</strong><span>${meta} · ${preference}</span></div>
       <div class="cmp-scroll">
         <table class="cmp-table cmp-outcomes"><thead><tr>
           <th>Config · learner seed</th><th>Learner</th>
           ${paired?`<th>${esc(base.name)}</th><th>Δ from reference ${help('Each difference is learner minus reference on the same traffic draw. The all-draw view averages differences before rounding. The centre of the track is zero. Each chart scales to the largest absolute difference.')}</th><th>Pairs</th>`:''}
-          <th>Arrived / admitted / due ${help('Vehicles that reached their destination, entered the network and were scheduled, respectively. Check these alongside delay and queue measures. A low time loss can reflect missing admissions.')}</th>
+          <th>Learner completed / admitted / scheduled ${help('A low time loss can reflect fewer admissions. Check how many vehicles entered and arrived under each controller.')}</th>
+          ${paired?'<th>Reference completed / admitted / scheduled</th>':''}
+          <th>Learner never admitted / admitted without arrival</th><th>Learner teleports / colliding vehicles</th>
         </tr></thead><tbody>${rows.map((r,i)=>`<tr>
           <th scope="row">${runLink(r.group,i)}</th>
           <td data-title="Learner">${number(r.actual,digits)}</td>
           ${paired?`<td data-title="Reference">${number(r.baseline,digits)}</td>
             <td class="cmp-effect" data-title="Difference"><div>${bar(r.delta,i)}</div></td>
             <td data-title="Pairs">${r.pairs} / ${r.expected}</td>`:''}
-          <td data-title="Arrived / admitted / due">${admission(r)}</td></tr>`).join('')}</tbody></table>
+          <td data-title="Learner completed / admitted / scheduled">${counts([r.arrived,r.inserted,r.scheduled])}</td>
+          ${paired?'<td data-title="Reference completed / admitted / scheduled">'+counts(r.referenceService)+'</td>':''}
+          <td data-title="Learner never admitted / admitted without arrival">${counts([r.notInserted,r.unfinished])}</td>
+          <td data-title="Teleports / colliding vehicles">${counts([r.teleports,r.collisions])}</td></tr>`).join('')}</tbody></table>
       </div>${notes}${advisory}
-      <p class="sub cmp-caption">${paired?'Δ = learner − reference. '+(lower?'Negative':'Positive')+' values favour the learner. ':''}CSV contains one row per selected traffic draw and learner.</p>${ranges}${detail}`;
+      <p class="sub cmp-caption">${paired?'Δ = learner − reference. Interpret alongside service counts. ':''}CSV contains one row per selected traffic draw and learner.</p>${ranges}${detail}`;
     container.querySelectorAll('[data-draw-id]').forEach(button=>button.onclick=()=>{
       const select=el('[data-cmp-draw]');
       select.value=button.dataset.drawId;select.dispatchEvent(new Event('change',{bubbles:true}));select.focus();

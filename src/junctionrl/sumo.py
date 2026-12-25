@@ -23,6 +23,7 @@ from .observations import Observation, Sample
 from .pedestrian_network import build_packaged_network
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
 from .fleet import finalize_routes
+from .traffic_accounting import due_vehicles, trip_accounting, trip_populations
 from .rewards import queue_sum
 from .sumo_tools import sumo_binary as _sumo_binary
 from .scenarios import (
@@ -193,6 +194,7 @@ class SingleCross:
         self._directory = TemporaryDirectory(prefix="junctionrl-")
         directory = Path(self._directory.name)
         routes = directory / "demand.rou.xml"
+        self._routes = routes
         self._tripinfo = directory / "trips.xml"
         self._halting_count = LAST_STEP_VEHICLE_HALTING_NUMBER
         try:
@@ -210,6 +212,7 @@ class SingleCross:
                     "--time-to-teleport", "-1",
                     "--tripinfo-output", str(self._tripinfo),
                     "--tripinfo-output.write-unfinished", "true",
+                    "--tripinfo-output.write-undeparted", "true",
                     *(PEDESTRIAN_OPTIONS if self._pedestrian_service else ()),
                 ]
                 self._connection = _start_connection(command)
@@ -340,7 +343,8 @@ class SingleCross:
         if self.time != self.duration or not self._tripinfo.is_file():
             raise RuntimeError("Metrics are available after the final step inside the episode context.")
         trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
-        result = _traffic_metrics(trips, sum(self._scheduled_by_axis), self._queue_seconds, self.duration)
+        result = _traffic_metrics(trips, sum(self._scheduled_by_axis), self._queue_seconds, self.duration,
+                                  due=due_vehicles(self._routes, self.duration))
         result["routes_sha256"] = self._routes_sha256
         if self._pedestrian_service:
             result["pedestrians"] = self._pedestrian_service.metrics(self._tripinfo)
@@ -351,7 +355,7 @@ class SingleCross:
                 max_occupied_red_s_by_axis=dict(zip(AXES, self._max_occupied_red, strict=True)),
                 by_axis={
                     axis: _traffic_metrics(
-                        [trip for trip in trips if trip.attrib["departLane"] in self._lanes_by_axis[index]],
+                        [trip for trip in trips if trip.attrib.get("departLane") in self._lanes_by_axis[index]],
                         self._scheduled_by_axis[index],
                         self._axis_queue_seconds[index], self.duration,
                     )
@@ -361,8 +365,8 @@ class SingleCross:
         return result
 
 
-def _traffic_metrics(trips, scheduled, queue_seconds, duration) -> dict[str, float | int | None]:
-    arrived = [trip for trip in trips if float(trip.attrib["arrival"]) >= 0]
+def _traffic_metrics(trips, scheduled, queue_seconds, duration, *, due=None) -> dict:
+    trips, arrived, pending = trip_populations(trips)
     loss = sum(float(trip.attrib["timeLoss"]) for trip in arrived)
     waiting = sum(float(trip.attrib["waitingTime"]) for trip in arrived)
     return {
@@ -374,4 +378,5 @@ def _traffic_metrics(trips, scheduled, queue_seconds, duration) -> dict[str, flo
         "mean_queue_vehicles": queue_seconds / duration,
         "vehicle_time_loss_s": sum(float(trip.attrib["timeLoss"]) for trip in trips),
         "vehicle_wait_s": sum(float(trip.attrib["waitingTime"]) for trip in trips),
+        **trip_accounting(scheduled, trips, arrived, pending, due=due, cutoff=duration),
     }

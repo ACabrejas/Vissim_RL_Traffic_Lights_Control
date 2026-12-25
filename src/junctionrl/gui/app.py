@@ -57,6 +57,14 @@ def initialize(server, roots, workspace, *, batch_preview=False, batch_live=Fals
     server.guard = RLock()
     server.pending = {}
     configure_runs(server, roots)
+    from .runner import resume_queue
+
+    try:
+        resume_queue(server.jobs_root)
+    except (OSError, ValueError) as error:
+        import sys
+
+        print(f"Local queue could not restart. {error}", file=sys.stderr)
 
 
 def results(server, job_id):
@@ -225,6 +233,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ("/budget/read", "/budget/save"):
                 session = self.headers.get_all("X-JunctionRL-Settings-Session", [])
                 return self.reply(_settings(self.server, self.path, data, session))
+            if self.path == "/study/preview":
+                from .. import study
+
+                return self.reply(study.preview(self.server.jobs_root.parent, data))
             if self.path == "/study/inspect":
                 from .. import study
 
@@ -254,16 +266,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ("/prepare", "/submit", "/deploy"):
                 configs, texts, digest = validated(data["definition"])
                 if self.path == "/prepare":
-                    return self.reply(prepare(self.server, configs, texts, digest))
+                    return self.reply(prepare(self.server, configs, texts, digest, workers=data.get("workers", 1)))
                 if self.path == "/deploy":
                     from .deploy import export_plan
                     return self.reply(export_plan(data, configs, texts))
                 from . import runner
+                from junctionrl.experiments.worker_limits import check_worker_limit
+
                 key = data["jobId"]
+                workers = data.get("workers", 1)
+                check_worker_limit(workers)
                 with self.server.guard:
-                    if self.server.pending.get(key) != digest:
+                    if self.server.pending.get(key) != (digest, workers):
                         raise ValueError("Confirmation expired or settings changed. Review the study again.")
-                    return self.reply(runner.submit(self.server.jobs_root, key, configs, texts, digest))
+                    return self.reply(runner.submit(self.server.jobs_root, key, configs, texts, digest, workers=workers))
             if self.path in ("/cancel", "/recover", "/results"):
                 from . import runner
                 if self.path == "/results":
@@ -325,6 +341,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply({"error":"Job unavailable"},404)
             elif path == "/studies":
                 return self.reply(study_index(self.server.library))
+            elif path == "/presets":
+                from ..experiments.presets import resolved_presets
+
+                return self.reply(resolved_presets())
             elif path == "/guide":
                 guide = BASE / "guide.html"
                 if not guide.is_file():

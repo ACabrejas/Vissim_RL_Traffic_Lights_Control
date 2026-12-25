@@ -22,7 +22,7 @@ def draw(policies, destination: Path):
             ax.plot(xs, ys, label=name, linestyle="none" if paired else ("-", "--", "-.", ":")[index // 10 % 4],
                     marker="os^Dvx+"[index % 7] if paired or len(xs) < 35 else None, lw=1.1, ms=4)
         if paired:
-            ax.axhline(0, ls="--", color="#435667", lw=1, label="Equal performance")
+            ax.axhline(0, ls="--", color="#435667", lw=1, label="No difference")
         ax.grid(axis="y", alpha=.2)
         ax.set(title=title, xlabel=xlabel, ylabel=ylabel)
         ax.legend(loc="upper left", bbox_to_anchor=(1, 1), frameon=False)
@@ -33,7 +33,8 @@ def draw(policies, destination: Path):
     first = policies[0]
     caption = f"{first['scenario']} · {first['algorithm']} · {first['reward']}"
     for metric, axis in (("return", "Return"), ("mean_queue_vehicles", "Mean queue (vehicles)"),
-                         ("vehicle_time_loss_s", "Vehicle time loss (s)"), ("arrived", "Completed trips"),
+                         ("vehicle_time_loss_s", "In-network time loss (vehicle-seconds)"),
+                         ("inserted", "Vehicles entered"), ("arrived", "Recorded arrivals"),
                          ("switches", "Stage changes")):
         plot("training-" + metric, caption, "Training episode", axis,
              [(f"Seed {p['seed']}", p["training"]["episode"], p["training"][metric])
@@ -45,15 +46,18 @@ def draw(policies, destination: Path):
              [(f"Seed {p['seed']}", p["diagnostics"]["decisions"], p["diagnostics"][field])
               for p in policies if field in p["diagnostics"]])
     for reference in first["references"]:
-        metric = "vehicle_time_loss_s"
-        pairs = []
-        for p in policies:
-            ev = p["evaluation"]
-            base = p["references"][reference]
-            if metric in ev and metric in base:
-                diff = [a-b if a is not None and b is not None else None
-                        for a, b in zip(ev[metric], base[metric], strict=True)]
-                pairs.append((f"Seed {p['seed']}", range(1, len(diff)+1), diff))
-        plot("paired-" + reference, caption + " vs " + reference, "Traffic draw (evaluation order)",
-             "Time loss difference (vehicle-seconds)", pairs, True)
+        for metric, suffix, axis in (
+            ("vehicle_time_loss_s", "", "In-network time loss difference (vehicle-seconds)"),
+            ("inserted", "-entered", "Difference in vehicles entered"),
+            ("arrived", "-arrived", "Difference in recorded arrivals"),
+        ):
+            pairs = []
+            for p in policies:
+                ev, base = p["evaluation"], p["references"][reference]
+                if metric in ev and metric in base:
+                    diff = [a-b if a is not None and b is not None else None
+                            for a, b in zip(ev[metric], base[metric], strict=True)]
+                    pairs.append((f"Seed {p['seed']}", range(1, len(diff)+1), diff))
+            plot("paired-" + reference + suffix, caption + " vs " + reference,
+                 "Traffic draw (evaluation order)", axis, pairs, True)
     return produced

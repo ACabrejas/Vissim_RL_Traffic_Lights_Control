@@ -1,6 +1,7 @@
 """Configuration for repeatable SUMO training and evaluation."""
 
 import json
+from dataclasses import asdict
 import math
 from pathlib import Path
 
@@ -28,6 +29,34 @@ def native_rewards(kind):
     return ("network", "local") if kind == "corridor" else ("queue_sum", "queue_squared")
 
 
+def reference_controls(config):
+    """Describe selectable reference settings independently of the learner."""
+    from ..stages import JUNCTION_FIXED_GREEN_S
+
+    env = config["environment"]
+    if env["kind"] != "junction":
+        return {"fixedGreenSeconds": None, "requestSeconds": None}
+    timing = junction_timing(env)
+    return dict(fixedGreenSeconds=env.get("fixed_green_s", min(JUNCTION_FIXED_GREEN_S,
+                                                              timing.maximum_green_s or JUNCTION_FIXED_GREEN_S)),
+                requestSeconds=env.get("decision_s", 3),
+                signalTiming=asdict(timing),
+                queueFallsBackToFixed=True,
+                note="The fixed reference requests changes at decision boundaries. Clearance and signal constraints still apply.")
+
+
+def junction_timing(environment):
+    """Resolve the protected-junction signal timing while retaining legacy defaults."""
+    from ..stages import JUNCTION_STAGE_TIMING, StageTiming
+
+    settings = environment.get("signal_timing")
+    if settings is None:
+        return JUNCTION_STAGE_TIMING
+    defaults = asdict(JUNCTION_STAGE_TIMING)
+    _mapping(settings, "environment.signal_timing", allowed=set(defaults))
+    return StageTiming(**dict(defaults, **settings))
+
+
 DEFAULTS = {name: dict(spec.defaults) for name, spec in REGISTRY.items()}
 
 
@@ -48,11 +77,14 @@ def _recording(value):
     profile = value.get("profile", "research")
     if profile not in ("minimal", "research", "diagnostic"):
         raise ValueError("Choose minimal, research or diagnostic for training.recording.profile")
-    limit = _positive(value.get("byte_limit", 1_000_000_000), "training.recording.byte_limit")
-    if not 65_536 <= limit <= 100_000_000_000:
-        raise ValueError("byte_limit must be between 65,536 and 100,000,000,000")
     frequency = _positive(value.get("every_episodes", 1), "training.recording.every_episodes")
-    return dict(profile=profile, every_episodes=frequency, byte_limit=limit)
+    settings = dict(profile=profile, every_episodes=frequency)
+    if value.get("byte_limit") is not None:
+        limit = _positive(value["byte_limit"], "training.recording.byte_limit")
+        if not 65_536 <= limit <= 100_000_000_000:
+            raise ValueError("byte_limit must be between 65,536 and 100,000,000,000")
+        settings["byte_limit"] = limit
+    return settings
 
 
 def _mapping(value, name, *, allowed, required=()):
@@ -113,7 +145,8 @@ def normalize_environment(value):
         value, "environment",
         allowed={
             "kind", "scenario", "duration_s", "demand", "reward", "spacing_m",
-            "decision_s", "interval_reward", "focus_junction", "stage_indices", "composition", "pedestrians", "reward_parameters",
+            "decision_s", "interval_reward", "focus_junction", "stage_indices", "composition", "pedestrians",
+            "reward_parameters", "fixed_green_s", "signal_timing", "observation_profile", "reward_combination",
         },
         required={"kind", "scenario", "duration_s"},
     )
@@ -129,25 +162,62 @@ def normalize_environment(value):
         raise ValueError("spacing_m and focus_junction require the corridor environment")
     if kind != "junction" and "stage_indices" in value:
         raise ValueError("stage_indices requires the junction environment")
+    if kind != "junction" and "observation_profile" in value:
+        raise ValueError("environment.observation_profile requires the junction environment")
     rewards = native_rewards(kind)
+    combination = None
     reward = value.get("reward", rewards[0])
     parameters = value.get("reward_parameters", {})
-    if not isinstance(parameters, dict) or (parameters and reward in rewards):
-        raise ValueError("reward_parameters requires a parameterised catalogue reward")
-    if reward not in rewards:
-        from ..online_rewards import validate_online_reward
-        validate_online_reward(reward, value.get("pedestrians", 0), parameters)
+    if "reward_combination" in value:
+        from .reward_combination import normalize_combination
+
+        if kind != "junction":
+            raise ValueError("environment.reward_combination requires the junction environment")
+        if value.get("reward", "weighted") != "weighted" or {"reward_parameters", "interval_reward"} & value.keys():
+            raise ValueError("environment.reward_combination requires reward: weighted or omitted reward, "
+                             "with parameters declared per term and no interval_reward")
+        combination = normalize_combination(value["reward_combination"], value.get("pedestrians", 0))
+        reward = "weighted"
+    else:
+        if not isinstance(parameters, dict) or (parameters and reward in rewards):
+            raise ValueError("reward_parameters requires a parameterised catalogue reward")
+        if reward not in rewards:
+            from ..online_rewards import validate_online_reward
+            validate_online_reward(reward, value.get("pedestrians", 0), parameters)
     demand = value.get("demand", "arterial" if kind == "corridor" else "balanced")
-    demand_profile(demand)
+    profile = demand_profile(demand)
     environment = {
         "kind": kind, "scenario": scenario,
         "duration_s": _positive(value["duration_s"], "environment.duration_s"),
         "demand": demand, "reward": reward,
     }
-    if kind != "junction" and {"decision_s", "interval_reward"} & value.keys():
-        raise ValueError("decision_s and interval_reward require the junction environment")
+    if "observation_profile" in value:
+        from .observation_profile import normalize_profile
+
+        environment["observation_profile"] = normalize_profile(value["observation_profile"])
+    if combination is not None:
+        from ..reward_catalog import REWARD_CATALOG
+
+        if any("demand" in REWARD_CATALOG[t["name"]].positive_fields for t in combination["terms"]):
+            rates = [series for arm, series in profile.hourly_rates_by_approach.items()
+                     if arm != "N" or scenario not in {"tee", "urban_t"}]
+            if any(sum(window) == 0 for window in zip(*rates, strict=True)):
+                raise ValueError("environment.reward_combination needs positive demand in every bin for these terms")
+        environment["reward_combination"] = combination
+    if kind != "junction" and {"decision_s", "interval_reward", "fixed_green_s", "signal_timing"} & value.keys():
+        raise ValueError("decision_s, interval_reward, fixed_green_s and signal_timing require the junction environment")
     if "decision_s" in value:
         environment["decision_s"] = _positive(value["decision_s"], "environment.decision_s")
+    if "signal_timing" in value:
+        if not isinstance(value["signal_timing"], dict):
+            raise ValueError("environment.signal_timing must be a mapping")
+        environment["signal_timing"] = asdict(junction_timing(value))
+    if "fixed_green_s" in value:
+        green = _positive(value["fixed_green_s"], "environment.fixed_green_s")
+        timing = junction_timing(environment)
+        if green < timing.minimum_green_s or (timing.maximum_green_s is not None and green > timing.maximum_green_s):
+            raise ValueError("environment.fixed_green_s must be within the configured stage green durations")
+        environment["fixed_green_s"] = green
     if "interval_reward" in value:
         if reward != "queue_sum" or parameters:
             raise ValueError("interval_reward replaces the default junction reward")
@@ -243,7 +313,7 @@ def normalize(config):
     if "recording" in training:
         normalized["training"]["recording"] = _recording(training["recording"])
         settings = normalized["training"]
-        if settings["recording"]["byte_limit"] * len(settings["policy_seeds"]) > 100_000_000_000:
+        if settings["recording"].get("byte_limit", 0) * len(settings["policy_seeds"]) > 100_000_000_000:
             raise ValueError("Set per-policy recording byte limits totalling at most 100 GB")
     if "interval_reward" in environment:
         interval = environment.get("decision_s", 3)
@@ -254,9 +324,17 @@ def normalize(config):
         if not math.isclose(parameters.setdefault("gamma", gamma), gamma, rel_tol=1e-7):
             raise ValueError("gamma must agree with interval_reward.discount_s and decision_s")
     algorithm = normalized["algorithm"]
+    if "observation_profile" in environment:
+        if algorithm["inputs"] != "raw":
+            raise ValueError("environment.observation_profile requires algorithm.inputs: raw")
+        policy_settings = algorithm["parameters"].get("policy_kwargs") or {}
+        if not isinstance(policy_settings, dict) or {"features_extractor_class", "features_extractor_kwargs"} & policy_settings.keys():
+            raise ValueError("environment.observation_profile requires the standard raw observation extractor")
     if REGISTRY[algorithm["name"]].masked and environment.get("pedestrians"):
         raise ValueError("Request masks currently require vehicle-only timing. Set pedestrians to zero.")
     if algorithm["name"] in ("c51", "rainbow"):
+        if "reward_combination" in environment:
+            raise ValueError("environment.reward_combination is unavailable with C51 and Rainbow return supports")
         params = algorithm["parameters"]
         lo, hi = params["v_min"], params["v_max"]
         if (any(type(v) not in (int, float) or not math.isfinite(v) for v in (lo, hi))

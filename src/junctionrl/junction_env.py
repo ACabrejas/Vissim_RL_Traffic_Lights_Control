@@ -1,5 +1,6 @@
 """Gymnasium environment for SUMO junctions with protected movements."""
 
+from collections import Counter
 from contextlib import ExitStack
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -14,8 +15,9 @@ from .observations import stage_observation
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
 from .fleet import finalize_routes
 from .rewards import queue_sum
-from .stages import StageClock, StageTiming, stage_mask
+from .stages import JUNCTION_FIXED_GREEN_S, JUNCTION_STAGE_TIMING, StageClock, StageTiming, stage_mask
 from .sumo import MAX_SEED, _start_connection, _sumo_binary, _traffic_metrics
+from .traffic_accounting import due_vehicles, trip_populations
 
 
 class JunctionEnv(gym.Env):
@@ -26,8 +28,8 @@ class JunctionEnv(gym.Env):
 
     def __init__(self, scenario="protected_cross", *, duration=900,
                  demand: DemandProfile = PROFILES["balanced"], reward_fn=queue_sum,
-                 timing=StageTiming(all_red_s=3, maximum_green_s=45), stage_indices=None,
-                 composition='cars', pedestrians: int = 0, decision_s: int = 3):
+                 timing=JUNCTION_STAGE_TIMING, stage_indices=None,
+                 composition='cars', pedestrians: int = 0, decision_s: int = 3, fixed_green_s=None):
         if type(decision_s) is not int or decision_s < 1:
             raise ValueError("decision_s must be a positive integer")
         self.decision_s = decision_s
@@ -38,6 +40,11 @@ class JunctionEnv(gym.Env):
             raise ValueError("Use a DemandProfile from junctionrl.demand")
         if not isinstance(timing, StageTiming) or not callable(reward_fn):
             raise TypeError("Provide StageTiming and a callable reward_fn.")
+        if (fixed_green_s is not None and (type(fixed_green_s) is not int or fixed_green_s < timing.minimum_green_s
+                or (timing.maximum_green_s is not None and fixed_green_s > timing.maximum_green_s))):
+            raise ValueError("fixed_green_s must be within the configured stage green durations")
+        self.fixed_green_s = (min(JUNCTION_FIXED_GREEN_S, timing.maximum_green_s or JUNCTION_FIXED_GREEN_S)
+                              if fixed_green_s is None else fixed_green_s)
         self.scenario, self.duration, self.demand = scenario, duration, demand
         self.composition = composition
         self.on_second = None
@@ -50,6 +57,7 @@ class JunctionEnv(gym.Env):
                                     for i in selected) or len(set(selected)) != len(selected)):
             raise ValueError("Choose at least two distinct valid stage indices.")
         self.greens = tuple(net.greens[i] for i in selected)
+        self._stage_indices = selected
         vehicle_links = (net.pedestrians[0].walk_state.count("r") if net.pedestrians else len(self.greens[0]))
         if any("G" not in column for column in zip(*(green[:vehicle_links] for green in self.greens),
                                                    strict=True)):
@@ -80,6 +88,11 @@ class JunctionEnv(gym.Env):
         if type(traffic_seed) is not int or not 0 <= traffic_seed <= MAX_SEED:
             raise ValueError(f"sumo_seed must be between 0 and {MAX_SEED}")
         self.time = self._queue_seconds = self._teleports = self._collisions = 0
+        self._signal_states = Counter()
+        self._signal_phases = Counter()
+        self._signal_decisions = self._forced_changes = 0
+        self._single_feasible_decisions = 0
+        self._signal_trace = None
         self.clock = StageClock(len(self.greens), self.timing, self._cycle[0])
         self.queues = (0,) * len(self.network.lanes)
         self._halt = LAST_STEP_VEHICLE_HALTING_NUMBER
@@ -91,6 +104,7 @@ class JunctionEnv(gym.Env):
         with ExitStack() as stack:
             directory = Path(stack.enter_context(TemporaryDirectory(prefix="rl-junction-")))
             net, routes = directory / "junction.net.xml", directory / "routes.rou.xml"
+            self._routes = routes
             self._tripinfo = directory / "trips.xml"
             net.write_bytes(self.network.xml)
             self._scheduled = write_routes(routes, self.scenario, self.demand, traffic_seed, self.duration)
@@ -99,6 +113,7 @@ class JunctionEnv(gym.Env):
                 _sumo_binary(), "--net-file", str(net), "--route-files", str(routes),
                 "--no-step-log", "true", "--seed", str(traffic_seed), "--time-to-teleport", "-1",
                 "--tripinfo-output", str(self._tripinfo), "--tripinfo-output.write-unfinished", "true",
+                "--tripinfo-output.write-undeparted", "true",
                 *self._sumo_options,
                 *(PEDESTRIAN_OPTIONS if self._pedestrian_service else ()),
             ])
@@ -131,7 +146,7 @@ class JunctionEnv(gym.Env):
             raise gym.error.ResetNeeded("Call reset() first.")
         clock = self.clock
         if name == "fixed":
-            threshold = min(24, self.timing.maximum_green_s or 24)
+            threshold = self.fixed_green_s
             if clock.stage != clock.target_stage or clock.green_age_s + self.decision_s <= threshold:
                 return clock.target_stage
             if clock.stage not in self._cycle:
@@ -153,18 +168,52 @@ class JunctionEnv(gym.Env):
         self._state = state
 
     def _vehicle_second(self, action):
-        interval = self.clock.step(action)
+        clock = self.clock
+        forced = (clock.clearance_left_s == 0 and clock.green_age_s == self.timing.maximum_green_s
+                  and action == clock.target_stage)
+        interval = clock.step(action)
         state = self.greens[interval.stage]
         if interval.indication == "amber":
             state = state.replace("G", "y")
         elif interval.indication == "all_red":
             state = "r" * len(state)
         self._set_vehicle_state(state)
+        return interval, forced
+
+    def _record_signal_second(self, phase, stage, state):
+        """Record the applied SUMO state without querying the simulator."""
+        trace = self._signal_trace
+        if trace:
+            last = trace[-1]
+            if last["state"] == state and last["phase"] == phase and last["stage"] == stage:
+                last["duration_s"] += 1
+                return
+        trace.append(dict(duration_s=1, state=state, phase=phase, stage=stage))
+
+    def _signal_service(self):
+        greens = [0] * len(self.greens[0])
+        for signal, seconds in self._signal_states.items():
+            for index, indication in enumerate(signal):
+                if indication in "Gg":
+                    greens[index] += seconds
+        return dict(
+            schema_version=1, tls_id=self.network.tls, observed_seconds=sum(self._signal_states.values()),
+            decisions=self._signal_decisions, feasibility_scope="vehicle_clock",
+            single_immediately_feasible_decisions=self._single_feasible_decisions,
+            forced_changes=self._forced_changes, seconds_by_phase=dict(self._signal_phases),
+            stage_indices=list(self._stage_indices), green_seconds_by_link=greens,
+        )
 
     def _second(self, action):
         service = self._pedestrian_service
         if service is None or not service.advance(self._conn):
-            self._vehicle_second(action)
+            interval, forced = self._vehicle_second(action)
+            if self._signal_trace is not None:
+                self._decision_forced_changes += int(forced)
+                self._record_signal_second(interval.indication, interval.stage, self._state)
+        elif self._signal_trace is not None:
+            self._record_signal_second(f"pedestrian_{service._phase}", None,
+                                       service._last_states[self.network.tls])
         self._conn.simulationStep()
         if service:
             service.sample(self._conn)
@@ -185,27 +234,51 @@ class JunctionEnv(gym.Env):
             raise ValueError("Expected a valid stage index.")
         seconds = min(self.decision_s, self.duration - self.time)
         try:
-            reward = sum(self._second(int(action)) for _ in range(seconds))
+            request = int(action)
+            feasible = self.clock.constraints()["feasible_stages"]
+            trace = self._signal_trace = []
+            self._decision_forced_changes = 0
+            reward = sum(self._second(request) for _ in range(seconds))
+            for interval in trace:
+                self._signal_states[interval["state"]] += interval["duration_s"]
+                self._signal_phases[interval["phase"]] += interval["duration_s"]
+            self._signal_decisions += 1
+            self._forced_changes += self._decision_forced_changes
+            self._single_feasible_decisions += int(len(feasible) == 1)
             done = self.time == self.duration
-            info = {"sim_time_s": self.time, "step_duration_s": seconds}
+            info = {"sim_time_s": self.time, "step_duration_s": seconds, "signal_execution": dict(
+                requested_stage=request, immediately_feasible_stages=feasible, feasibility_scope="vehicle_clock",
+                committed_stage=self.clock.target_stage, intervals=trace,
+                forced_changes=self._decision_forced_changes,
+            )}
             if done:
                 # Close SUMO to flush tripinfo before the temporary files are released.
                 self._disconnect()
-                trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
-                info["traffic_metrics"] = dict(
-                    _traffic_metrics(trips, self._scheduled, self._queue_seconds, self.duration),
-                    routes_sha256=self._routes_sha256,
-                    teleports=self._teleports, colliding_vehicles=self._collisions,
-                )
-                if self.on_trips:
-                    self.on_trips(trips)
-                if self._pedestrian_service:
-                    info["traffic_metrics"]["pedestrians"] = self._pedestrian_service.metrics(self._tripinfo)
+                metrics = self._episode_metrics()
+                if metrics is not None:
+                    info["traffic_metrics"] = metrics
                 self.close()
             return self._observe(), reward, done, False, info
         except BaseException:
             self.close()
             raise
+        finally:
+            self._signal_trace = None
+
+    def _episode_metrics(self):
+        trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
+        metrics = dict(
+            _traffic_metrics(trips, self._scheduled, self._queue_seconds, self.duration,
+                             due=due_vehicles(self._routes, self.duration)),
+            routes_sha256=self._routes_sha256,
+            teleports=self._teleports, colliding_vehicles=self._collisions,
+            signal_service=self._signal_service(),
+        )
+        if self.on_trips:
+            self.on_trips(trip_populations(trips)[0])
+        if self._pedestrian_service:
+            metrics["pedestrians"] = self._pedestrian_service.metrics(self._tripinfo)
+        return metrics
 
     def _disconnect(self):
         connection, self._conn = self._conn, None

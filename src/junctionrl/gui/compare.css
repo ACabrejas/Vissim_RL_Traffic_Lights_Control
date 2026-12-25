@@ -110,3 +110,8 @@
  .cmp-axes{grid-template-columns:minmax(0,1fr)}
  .cmp-trade summary span{display:block;margin:4px 0 0}
 }
+
+/* The detailed learner results table stays keyboard-scrollable at narrow widths. */
+.result-service-scroll{overflow:auto;margin:12px 0}
+.result-service-scroll table{min-width:880px;font-variant-numeric:tabular-nums}
+.result-service-scroll th{white-space:normal}

@@ -55,6 +55,8 @@ def _unpack(source, folder, attempt):
                 expected = (attempt + "\n").encode()
                 matched = item.size == len(expected) and tar.extractfile(item).read() == expected
             elif name.startswith("results/") and _selected(relative := name[len("results/"):]):
+                if shutil.disk_usage(folder).free < item.size:
+                    raise ValueError("Insufficient space on the evidence destination volume.")
                 output = folder / relative
                 output.parent.mkdir(parents=True, exist_ok=True)
                 with output.open("xb") as target:

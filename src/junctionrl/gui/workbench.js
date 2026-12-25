@@ -1,6 +1,7 @@
 'use strict';
 window.Workbench=(()=>{
   const icons={
+    dashboard:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
     jobs:'M5 4h14v16H5zM9 8l6 4-6 4z',
     settings:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3',
     notebook:'M6 3h14v18H6zM3 7h5M3 12h5M3 17h5M11 8h6M11 12h5',
@@ -22,7 +23,11 @@ window.Workbench=(()=>{
     menu:'M3 5h18M3 12h18M3 19h18'
   };
   const icon=(key,w=18)=>`<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[key]}"/></svg>`;
-  const nav={library:'Experiments',compare:'Compare',studies:'Saved studies',notebook:'Notebook',jobs:'Local jobs',data:'Recordings',report:'Reports',settings:'Settings',inspect:'Run overview',decisions:'Decisions',design:'Designer',plan:'Review & jobs'};
+  const nav={dashboard:'Dashboard',design:'Experiment Designer',jobs:'Execution',report:'Results',data:'Inspector',
+    settings:'Settings',library:'Experiments',compare:'Compare',studies:'Saved studies',notebook:'Notebook',
+    inspect:'Run overview',decisions:'Decisions',plan:'Review & jobs'};
+  const primary=['dashboard','design','jobs','report','data','settings'];
+  const selectedView={plan:'design',compare:'report',inspect:'report',decisions:'data'};
   const tabsByName=['inspect','decisions','design','plan'];
   const tabHash=['overview','decisions','designer','review'];
   const read=(k,defaultValue)=>{try{return JSON.parse(localStorage.getItem('jr:'+k))??defaultValue}catch{return defaultValue}};
@@ -32,7 +37,7 @@ window.Workbench=(()=>{
   const pretty=v=>typeof v==='string'?title(v):typeof v==='object'&&v?'Custom':'—';
   const tag=(v,t='')=>`<span class="wb-tag ${t}">${esc(v)}</span>`;
   const short=r=>r.source.slice(0,16);
-  let items=[],chosen=[],current=0,section='',request=0,toastTimer,reader=0;
+  let items=[],chosen=[],current=0,section='',request=0,toastTimer,reader=0,packageVersion='';
   let filter={text:'',status:'',reward:'',demand:'',scenario:'',sort:'default',pinned:false,page:0};
   const stars=new Set(read('stars',[]));
   const usable=r=>r?.config?.environment&&r.learner?.algorithm;
@@ -46,6 +51,19 @@ window.Workbench=(()=>{
     if(!response.ok)throw Error('Could not read the saved data. Verify the folder and package format.');
     return response.json();
   };
+  const railWidth=()=>Math.max(192,Math.min(270,Number(read('rail-width',220))||220));
+  function applyLayout(compact=read('compact',false),width=railWidth()){
+    document.body.classList.toggle('wb-compact',compact);
+    document.body.style.setProperty('--rail-preference',width+'px');
+  }
+  function layout(compact,width){
+    if(typeof compact==='boolean'&&Number.isInteger(width)&&width>=192&&width<=270){
+      persist('compact',compact);
+      persist('rail-width',width);
+      applyLayout(compact,width);
+    }
+    return {compact:read('compact',false),width:railWidth()};
+  }
   function toast(message){
     const el=$('#toast');el.textContent=message;el.hidden=false;
     clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.hidden=true,3400);
@@ -73,16 +91,17 @@ window.Workbench=(()=>{
   function shell(key){
     section=key;document.body.classList.remove('menu-open');
     const item=items[current];
-    const button=k=>`<button data-nav="${k}" ${key===k?'aria-current="page"':''}>${icon(k)}${nav[k]}${k==='compare'?'<span class="wb-count">'+chosen.length+'</span>':''}</button>`;
+    const button=k=>`<button data-nav="${k}" ${key===k?'aria-current="page"':selectedView[key]===k?'class="wb-parent"':''}>${icon(k)}${nav[k]}${k==='compare'?'<span class="wb-count">'+chosen.length+'</span>':''}</button>`;
     $('#rail').innerHTML=`<div class="wb-logo"><img src="mark.svg" width="31" alt="">JunctionRL</div>
-      <nav aria-label="Workbench"><h3>Workspace</h3>${Object.keys(nav).filter(k=>!tabsByName.includes(k)&&(k!=='notebook'||window.Research)).map(button).join('')}
-      <div class="wb-focus"><h3>Active run</h3><b>${esc(alg(item))}</b><span>${esc(pretty(env(item).scenario))} · Seed ${esc(item?.learner.seed??'—')}</span></div>
-      ${tabsByName.map(button).join('')}</nav>
-      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small>Research workbench · 0.3.0</small></div>`;
+      <nav aria-label="Workbench"><h3>Workflow</h3>${primary.map(button).join('')}
+      <h3>Workspace</h3>${['library','compare','studies',...(window.Research?['notebook']:[])].map(button).join('')}
+      <div class="wb-focus"><h3>${item?.template?'Starter study':'Active run'}</h3><b>${esc(pretty(env(item).scenario))}</b><span>${esc(alg(item))} · Seed ${esc(item?.learner?.seed??'—')}</span></div>
+      ${['inspect','decisions','plan'].map(button).join('')}</nav>
+      <div class="wb-rail-foot"><button data-manual>${icon('info')}Field guide</button><small id="wb-version">${esc(packageVersion)}</small></div>`;
     $('#crumb').innerHTML=`<div><button id="menu" aria-label="Toggle navigation" aria-controls="rail" aria-expanded="false">${icon('menu')}</button>
       <button id="home">Workspace</button><span class="wb-slash">/</span><b>${nav[key]}</b></div>
       <div><span class="wb-local"><i></i> Local · Source runs read only</span><button data-manual aria-label="Help and shortcuts" data-tip="Field guide and shortcuts (?)">${icon('info',20)}</button></div>`;
-    $('#home').onclick=()=>navigate('library');
+    $('#home').onclick=()=>navigate('dashboard');
     $('#menu').onclick=()=>{
       const opened=document.body.classList.toggle('menu-open');
       $('#menu').setAttribute('aria-expanded',String(opened));
@@ -151,6 +170,7 @@ window.Workbench=(()=>{
     }
     if(key==='settings'){resetView('settings');return window.WorkspaceSettings.show()}
     if(key==='notebook'&&window.Research){resetView('notebook');return Research.show()}
+    if(key==='dashboard'||(!key&&!query.has('run')))return dashboard();
     if(page==='jobs'){resetView('jobs');return window.Jobs.show(query.get('monitor'))}
     if(page==='library')return library();
     if(page==='studies')return studies();
@@ -178,6 +198,12 @@ window.Workbench=(()=>{
           toast(info.error||'Cannot reopen job results.');
         }
       }
+      workbenchCapabilities().then(capabilities=>{
+        if(typeof capabilities.version==='string'){
+          packageVersion='JunctionRL '+capabilities.version;
+          if($('#wb-version'))$('#wb-version').textContent=packageVersion;
+        }
+      }).catch(()=>{});
       names=await api('/runs');
       let next=0;
       const pool=async()=>{
@@ -201,7 +227,7 @@ window.Workbench=(()=>{
         if(valid.length)current=valid[0].index;
         chosen=valid.length<=6?valid.map(r=>r.index):[];
       }
-      document.body.classList.toggle('wb-compact',read('compact',false));
+      applyLayout();
       $('.wb-skip').onclick=e=>{e.preventDefault();view.focus();view.scrollIntoView({block:'start'})}; window.addEventListener('popstate',dispatch);
       document.addEventListener('keydown',e=>{
         if(e.key==='Tab'&&!$('#manual').open&&document.body.classList.contains('menu-open')){
@@ -231,14 +257,17 @@ window.Workbench=(()=>{
     }catch(e){failed(e)}
   }
   let capabilities;
+  function workbenchCapabilities(){
+    capabilities??=api('/capabilities').catch(error=>{capabilities=null;throw error});
+    return capabilities;
+  }
   async function prepareRun(i,r){
-    capabilities??=api('/capabilities');
-    const caps=await capabilities;
+    const caps=await workbenchCapabilities();
     const layout=caps.scenarios[r.config?.environment?.scenario];
     r.approaches=layout?.approaches||[];
     r.approachLanes=layout?.approach_lanes||[];
     if(r.source!==items[i].source)throw Error('This run changed since the library opened. Refresh to reload it.');
-    if(!r.recording?.paged)return;
+    if(!r.recording?.paged||r.recording.inspectionReason)return;
     const requested=location.hash==='#decisions'?fromQuery().get('episode'):null;
     const page=await api('/episode/'+i+'/'+(requested&&r.availableEpisodes?.includes(+requested)?Number(requested):0));
     if(page.source!==r.source)throw Error('Recording source changed. Reload the library.');
@@ -267,7 +296,7 @@ window.Workbench=(()=>{
       function chooseEpisode(number){
         const url=routeUrl('decisions',i);
         url.searchParams.set('episode',number);
-        history.replaceState(null,'',url);pageInspector(r,number);
+        history.replaceState(history.state,'',url);pageInspector(r,number);
       };
       if(page.decisions.length)renderInspector($('#wb-episode'),{...r,...page,approaches:r.approaches,selectedEpisode:episode},i);
       else $('#wb-episode').textContent=page.errors.join(' ')||'This episode has no readable decisions.';
@@ -323,13 +352,13 @@ window.Workbench=(()=>{
     resetView('library');
     if(items.length===1&&items[0].template){
       top('Experiments','Create a study or reopen results from a local job.');
-      view.innerHTML='<section class="box"><h2>Start with a protected crossing</h2><p>Try six short training episodes with PPO, or choose a different controller in Designer. Nothing runs until you confirm.</p><button class="primary" id="begin">Design study →</button> <button id="reconnect">Local jobs</button></section>';
+      view.innerHTML='<section class="box"><h2>Start with a protected crossing</h2><p>Try six short training episodes with PPO, or choose a different controller in Designer. Nothing runs until you confirm.</p><button class="primary" id="begin">Design study →</button> <button id="reconnect">Execution</button></section>';
       $('#begin').onclick=()=>navigate('design',0);
       $('#reconnect').onclick=()=>navigate('jobs');return;
     }
     const scoped=items.filter(r=>!r.template&&(!jobRows||jobRows.has(r.index)));
     const n=scoped.length,ready=scoped.filter(complete).length,recorded=scoped.filter(r=>r.recording?.available).length;
-    top('Experiment library',items.every(r=>r.trainingCount<1500)?'Short runs for software checks · Use these results for inspection only.':'Browse saved training runs and compare held-out results.',
+    top('Experiment library','Browse saved runs. Check independent learners, matched demand and held-out coverage before comparing.',
       `<button id="density" aria-pressed="${document.body.classList.contains('wb-compact')}">${icon('menu',16)}Compact</button>
       <button class="primary" id="wb-compare">Compare runs ${icon('arrow')}</button>`);
     if(jobRows){
@@ -550,11 +579,62 @@ window.Workbench=(()=>{
       });
     }catch{if(ticket===request)view.textContent='Cannot read the saved study index. Source runs are unchanged.'}
   }
+
+  function dashboard(){
+    resetView('dashboard');
+    const recent=items.filter(complete).sort((a,b)=>(Date.parse(b.started_at)||0)-(Date.parse(a.started_at)||0));
+    top('Dashboard','Review local activity and open saved experiment evidence.',
+      '<button id="wb-new-design" class="primary">Open Designer '+icon('arrow')+'</button>');
+    $('#wb-new-design').onclick=()=>navigate('design');
+    view.innerHTML=`<div class="wb-dashboard">
+      <section class="box wb-dash-card" aria-labelledby="dash-execution">
+        <header><h2 id="dash-execution">Local execution</h2><button id="wb-queue">Open queue</button></header>
+        <div id="wb-job-overview" role="status">Reading workspace jobs…</div>
+      </section>
+      <section class="box wb-dash-card" aria-labelledby="dash-results">
+        <header><h2 id="dash-results">Recent results</h2><button id="wb-results">All results</button></header>
+        ${recent.length?`<ul class="wb-dash-list">${recent.slice(0,4).map(r=>`<li>
+          <button data-recent="${r.index}"><span><b>${esc(r.name)}</b><small>${esc(alg(r))} · Learner ${esc(r.learner.seed)} · ${r.final.length} held-out draws</small></span>${icon('arrow')}</button>
+        </li>`).join('')}</ul>`:'<p class="wb-dash-note">No held-out results are open in this library. Use Execution to reopen a saved job.</p>'}
+      </section>
+      <section class="box wb-dash-card" aria-labelledby="dash-storage">
+        <header><h2 id="dash-storage">Local resources</h2><button id="wb-resource-settings">Settings</button></header>
+        <p class="wb-dash-note">Launch review checks free space on the output and temporary volumes. Each study carries its approved worker count.</p>
+        <p class="wb-dash-note">Recording limits apply to the dataset. Local capacity also covers models, logs and temporary files.</p>
+      </section>
+    </div>`;
+    $('#wb-queue').onclick=()=>navigate('jobs');
+    $('#wb-results').onclick=()=>navigate('report');
+    $('#wb-resource-settings').onclick=()=>navigate('settings');
+    view.querySelectorAll('[data-recent]').forEach(button=>button.onclick=()=>navigate('inspect',+button.dataset.recent));
+    const meter=$('#wb-job-overview');
+    api('/jobs').then(rows=>{
+      if(!meter.isConnected)return;
+      const running=rows.filter(j=>['running','cancelling'].includes(j.state));
+      const queued=rows.filter(j=>j.state==='queued');
+      const needsReview=rows.filter(j=>['failed','interrupted','unreadable'].includes(j.state));
+      const seen=new Set();
+      const visible=[...running,...queued,...needsReview,...rows].filter(j=>{
+        if(seen.has(j.id))return false;
+        seen.add(j.id);
+        return true;
+      }).slice(0,4);
+      meter.innerHTML=`<dl class="wb-dash-counts"><div><dt>Active</dt><dd>${running.length}</dd></div>
+        <div><dt>Queued</dt><dd>${queued.length}</dd></div><div><dt>Needs review</dt><dd>${needsReview.length}</dd></div></dl>
+        ${visible.length?`<ul class="wb-dash-list">${visible.map(j=>`<li><button data-monitor="${esc(j.id)}">
+          <span><b>Job ${esc(j.id.slice(0,12))}</b><small>${esc(pretty(j.stage))}${Number.isInteger(j.workers)?' · '+j.workers+' approved workers':''}</small></span>
+          ${tag(pretty(j.state),['failed','interrupted','unreadable'].includes(j.state)?'warning':'')}</button></li>`).join('')}</ul>`:'<p class="wb-dash-note">No local jobs in this workspace.</p>'}`;
+      meter.querySelectorAll('[data-monitor]').forEach(button=>button.onclick=()=>jobs(button.dataset.monitor));
+    }).catch(()=>{if(meter.isConnected)meter.textContent='Local activity is unavailable. Check the workspace in Execution.'});
+  }
+
   function resources(key){
     resetView(key);
     const data=key==='data';
-    top(nav[key],data?'Recorded training experience by learner. Open an episode to check its stored measurements.':'Open the original report for the current checkpoint and held-out traffic.');
-    view.innerHTML=`<div class="wb-files">${items.map(r=>{
+    top(nav[key],data?'Open a recorded episode to trace requested and executed signals.':'Open plots and reports for saved checkpoints and held-out traffic.',
+      data?'':'<button id="wb-results-compare">Compare runs '+icon('arrow')+'</button>');
+    if($('#wb-results-compare'))$('#wb-results-compare').onclick=()=>navigate('compare');
+    view.innerHTML=`<div class="wb-files">${items.filter(r=>!r.template).map(r=>{
       const x=r.recording||{},enabled=data?x.available:r.report;
       const context=esc(alg(r))+' · Seed '+esc(r.learner.seed??'—');
       const description=data?`${esc(x.profile||'No profile')} · ${x.episodeCount||0} saved episodes · ${format((x.bytes||0)/1024)} KiB`:
@@ -562,9 +642,13 @@ window.Workbench=(()=>{
       return `<article class="box"><div class="wb-file-title">${icon(data?'decisions':'report',20)}<b>${context}</b></div>
         <p class="sub">${esc(r.name)} · ${esc(pretty(env(r).scenario))}</p><p>${description}</p>
         <div>${enabled?(data?'<button data-review="'+r.index+'">Inspect decisions →</button>':'<a class="action" rel="noopener" target="_blank" href="/report/'+r.index+'">'+(r.learnerCount>1?'Shared report':'Source report')+' ↗</a>'):tag('Unavailable','warning')}
-        ${data&&x.paged?tag('Episode paging'):''}</div>
+        ${data&&x.paged?tag('Episode paging'):''}${!data&&usable(r)?'<button data-overview="'+r.index+'">Open plots</button>':''}</div>
+        ${data&&x.inspectionReason?'<p class="sub">'+esc(x.inspectionReason)+'</p>':''}
         ${r.errors.length?'<details><summary>Evidence notes</summary><p>'+r.errors.map(esc).join('<br>')+'</p></details>':''}</article>`;
     }).join('')}</div>`;
+    if(!view.firstElementChild.childElementCount)view.innerHTML='<section class="box wb-empty"><h2>'+ (data?'No saved recordings':'No results in the library')+'</h2><p>Reopen a completed job from Execution or open a saved run folder.</p><button id="wb-open-execution">Open Execution</button></section>';
+    if($('#wb-open-execution'))$('#wb-open-execution').onclick=()=>navigate('jobs');
+    view.querySelectorAll('[data-overview]').forEach(b=>b.onclick=()=>navigate('inspect',+b.dataset.overview));
     view.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>navigate('decisions',+b.dataset.review));
   }
   function manual(){
@@ -575,10 +659,10 @@ window.Workbench=(()=>{
       ['inspect','Trace a checkpoint','Training records the evolving policy. Validation measures saved snapshots on reserved traffic. Final evaluation uses its own held-out draws. Selecting an earlier snapshot does not change the checkpoint used in the final panel.'],
       ['decisions','Explain a signal','Play or scrub saved intervals, then enlarge and pan the stage diagrams. Minimum green and clearance can delay a request. Queue bars show before and after snapshots for the entire decision. Approach totals follow the installed catalogue lane order when dimensions agree. The recording contains no vehicle trajectories.'],
       ['settings','Cloud spending','Allow cloud spending is off by default. Turning it on and saving a limit never approves a job. Turning it off blocks new spending, including credit-funded attempts. Use the live session to check or cancel existing jobs.'],
-      ['notebook','Investigate a question','Choose Cite interval in Decisions to collect training evidence. Add another interval to cite a later signal. Save a note and select a saved study for review. Propose only uses a fixed comparison helper. An external AI client operates through the study interface. Run and report requires separate confirmation for one local job. Reopen Local jobs to check progress or recover an interrupted attempt.'],
+      ['notebook','Investigate a question','Choose Cite interval in Decisions to collect training evidence. Add another interval to cite a later signal. Save a note and select a saved study for review. Propose only uses a fixed comparison helper. An external AI client operates through the study interface. Run and report requires separate confirmation for one local job. Reopen Execution to check progress or recover an interrupted attempt.'],
       ['studies','Reopen saved work','The list includes locally saved drafts matching the current run collection. Open a draft to edit or review it. Newer unsaved work stays in the current tab. Drafts remain separate from the experiment data.'],
       ['design','Prepare a study','Fork the active run, set the scenario and controller, then compare one factor in Study. Keep traffic splits disjoint. Use Save draft for persistent local work. More contains import, export and reset. For transfer, use Review &amp; jobs → Export definition. Check definition file can open it as a separate draft. A proposal can edit a draft but cannot start execution.'],
-      ['plan','Check planned workloads','Simulated seconds describe traffic exposure. Real elapsed time and total disk usage are unknown until measured. Checkpoint validation and automatic final validation are counted separately. Review & jobs shows the planned workload. Choose Run locally and confirm to start. Reopen Local jobs for progress and recovery.']
+      ['plan','Check planned workloads','Simulated seconds describe traffic exposure. Real elapsed time and total disk usage are unknown until measured. Checkpoint validation and automatic final validation are counted separately. Review & jobs shows the planned workload. Choose Run locally and confirm to start. Reopen Execution for progress and recovery.']
     ];
     const glossary=[
       ['Time loss · veh·s','Total vehicle time lost relative to unobstructed travel. Compare equivalent demand, horizons and admissions. Lower is better.'],
@@ -595,5 +679,5 @@ window.Workbench=(()=>{
       <h3>Metric glossary</h3>${glossary.map(([name,body])=>'<details><summary>'+name+'</summary><p>'+body+'</p></details>').join('')}`;
     $('#dismiss').onclick=()=>dialog.close();dialog.showModal();dialog.scrollTop=0;
   }
-  return {start,beginRun,onTab,bindComparisonURL,jobs,settings:()=>navigate('settings'),evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
+  return {start,beginRun,onTab,bindComparisonURL,jobs,layout,settings:()=>navigate('settings'),evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
 })();

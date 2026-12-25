@@ -74,13 +74,24 @@ def _digest(header, payload):
     return sha256(header.encode() + b"\n" + payload).hexdigest()
 
 
+class RecordingLimitError(ValueError):
+    """The expected writer usage exceeds the configured byte limit."""
+
+    def __init__(self, *, cap_bytes, required_bytes, additional_bytes):
+        super().__init__("Dataset byte limit reached before writing the episode")
+        self.cap_bytes = cap_bytes
+        self.required_bytes = required_bytes
+        self.additional_bytes = additional_bytes
+
+
 class DatasetWriter:
     """Commit one complete episode per transaction. Repeating identical work is safe."""
 
-    def __init__(self, directory, metadata, *, byte_limit=1_000_000_000):
-        if type(byte_limit) is not int or not 65536 <= byte_limit <= MAX_BYTES:
+    def __init__(self, directory, metadata, *, byte_limit=1_000_000_000, check_volume=False):
+        if byte_limit is not None and (type(byte_limit) is not int or not 65536 <= byte_limit <= MAX_BYTES):
             raise ValueError("Choose a byte_limit from 65,536 to 100,000,000,000")
         self.limit = byte_limit
+        self.check_volume = check_volume
         self.path = Path(directory)
         self.path.mkdir(parents=True, exist_ok=True)
         manifest = {"version": VERSION, "metadata": metadata}
@@ -91,11 +102,23 @@ class DatasetWriter:
                 if _json(read_json(location)) != _json(manifest):
                     raise ValueError("Dataset metadata changed. Choose an empty directory.")
             else:
-                if len(_json(manifest)) * 2 > self.limit - 32768:
+                if self.limit is not None and len(_json(manifest)) * 2 > self.limit - 32768:
                     raise ValueError("Metadata exceeds dataset byte limit")
                 write_json(location, manifest)
-            self.used = sum(f.stat().st_size for f in self.path.iterdir() if f.is_file())
-            self._stamp = self.path.stat().st_mtime_ns
+            self._check_usage()
+
+    def _check_usage(self):
+        # Episode shards are immutable. Directory timestamps alone cannot reveal
+        # a move into or out of staging on a filesystem with a coarse clock.
+        stamp = self.path.stat().st_mtime_ns
+        with os.scandir(self.path) as entries:
+            files = {entry.name: entry for entry in entries if entry.is_file()}
+            names = files.keys()
+            if (stamp != getattr(self, "_stamp", None) or names != self._names
+                    or ".episode.partial" in names):
+                self.used = sum(entry.stat().st_size for entry in files.values())
+                self._names = set(names)
+                self._stamp = stamp
 
     def write_episode(self, episode_id, rows, *, seed, family=None, parent=None, branch=None):
         if not isinstance(episode_id, str) or not episode_id or type(seed) is not int:
@@ -114,17 +137,26 @@ class DatasetWriter:
                 if target.read_bytes() != block:
                     raise ValueError(f"Conflicting or damaged episode {episode_id}")
                 return False
-            if self._stamp != self.path.stat().st_mtime_ns:
-                self.used = sum(f.stat().st_size for f in self.path.iterdir() if f.is_file())
-            if self.used + len(block) + 32768 > self.limit:
-                raise ValueError("Dataset byte limit reached before writing the episode")
+            self._check_usage()
             staging = self.path / ".episode.partial"
+            replaced_bytes = staging.stat().st_size if staging.name in self._names else 0
+            additional_bytes = max(0, len(block) - replaced_bytes) + 32768
+            required_bytes = self.used + additional_bytes
+            if self.limit is not None and required_bytes > self.limit:
+                raise RecordingLimitError(cap_bytes=self.limit, required_bytes=required_bytes,
+                                          additional_bytes=additional_bytes)
+            if self.check_volume:
+                from .experiments.local_storage import check_headroom
+
+                check_headroom(self.path, write_bytes=len(block))
             with staging.open("wb") as handle:
                 handle.write(block)
                 handle.flush()
                 os.fsync(handle.fileno())
             staging.replace(target)
-            self.used += len(block)
+            self.used += len(block) - replaced_bytes
+            self._names.discard(staging.name)
+            self._names.add(target.name)
             self._stamp = self.path.stat().st_mtime_ns
         return True
 

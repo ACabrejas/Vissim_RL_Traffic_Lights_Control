@@ -15,10 +15,9 @@ import tarfile
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from . import budget, build_plan, journals
+from . import budget, build_plan, evidence, journals
 from ..experiments.algorithms import REGISTRY
 from ..experiments.receipts import _REQUIRED
-from ..experiments.storage import validate_measurements
 
 _ACTIVE = {"QUEUED", "SCHEDULED", "RUNNING"}
 _TERMINAL = {"FAILED", "CANCELLED", "SUCCEEDED"}
@@ -53,13 +52,14 @@ def _gcloud():
     return path
 
 
-def _check_training(config, prefix, documents, payloads, evaluated=None):
+def _check_training(config, prefix, documents, payloads, *, require_scores=False):
     """Require retained checkpoints and every recording due through the final episode."""
     training = config["training"]
     algorithm = config["algorithm"]["name"]
     required = {prefix + "manifest.json", prefix + "validation.json"}
-    if evaluated is not None:
+    if require_scores:
         required.add(prefix + "checkpoint-validation.json")
+    histories = {}
     for seed in training["policy_seeds"]:
         policy = f"{prefix}policies/{seed}"
         pointer = documents.get(f"{policy}/latest.json")
@@ -67,15 +67,16 @@ def _check_training(config, prefix, documents, payloads, evaluated=None):
             raise ValueError(f"Missing checkpoint pointer for {policy}")
         final = pointer.get("checkpoint")
         history = pointer.get("history", [final])
-        if (not isinstance(history, list) or not history or history[-1] != final
-                or (evaluated is not None and evaluated[str(seed)] != final)):
+        if not isinstance(history, list) or not history or history[-1] != final:
             raise ValueError(f"Inconsistent checkpoint pointer for {policy}")
+        histories[seed] = []
         completed = 0
         for name in history:
             match = isinstance(name, str) and re.fullmatch(r"episode-([0-9]+)-[a-zA-Z0-9]+", name)
             if not match or int(match[1]) <= completed:
                 raise ValueError(f"Invalid checkpoint history for {policy}")
             completed = int(match[1])
+            histories[seed].append((name, completed))
             checkpoint = f"{policy}/checkpoints/{name}"
             required.update({f"{checkpoint}/model.zip", f"{checkpoint}/state.json"})
             if REGISTRY[algorithm].off_policy:
@@ -93,6 +94,7 @@ def _check_training(config, prefix, documents, payloads, evaluated=None):
                     raise ValueError(f"Missing recording payload for {policy} episode {number}")
     if not required <= payloads:
         raise ValueError(f"Missing training payload at {prefix or 'results'}")
+    return histories
 
 
 def _check_task(task, row, documents, payloads):
@@ -128,25 +130,20 @@ def _check_results(inputs, documents, hashes, payloads=None):
                 or any(not isinstance(row, dict) or row.get("status") != "complete"
                        or row.get("id") != task["id"] for row, task in zip(rows, tasks))):
             raise ValueError("Incomplete sweep summary")
+        evaluated = {task["train_task"] for task in tasks if task["kind"] == "evaluate"}
         for task, row in zip(tasks, rows):
-            _check_task(task, row, documents, payloads or set())
+            histories = _check_task(task, row, documents, payloads or set())
+            if task["kind"] == "train":
+                prefix = f"task-{task['id']}/run/"
+                reported = task["id"] in evaluated
+                if reported:
+                    evidence.check_report_checksums(prefix, documents, hashes)
+                evidence.check_training_evidence(task["config"], prefix, documents, histories, reported=reported)
     else:
-        receipt = documents.get("report-checksums.json")
-        if not isinstance(receipt, dict) or receipt.get("schema_version") != 1:
-            raise ValueError("Missing report checksums")
-        expected = receipt.get("sha256")
-        if (not isinstance(expected, dict) or not _REQUIRED.issubset(expected)
-                or any(name not in hashes or hashes[name] != value for name, value in expected.items())):
-            raise ValueError("Missing or inconsistent report files")
+        evidence.check_report_checksums("", documents, hashes)
         config = json.loads(inputs["plan.json"])["resolved"]
-        try:
-            if documents["manifest.json"]["config"] != config:
-                raise ValueError("Manifest differs from the reviewed training configuration")
-            if not validate_measurements(config, "evaluation", documents["evaluation.json"]):
-                raise ValueError("Missing evaluation demand digests")
-            _check_training(config, "", documents, payloads or set(), documents["evaluation.json"]["checkpoints"])
-        except (KeyError, TypeError, AttributeError) as exc:
-            raise ValueError("Invalid training manifest or evaluation") from exc
+        histories = _check_training(config, "", documents, payloads or set(), require_scores=True)
+        evidence.check_training_evidence(config, "", documents, histories, reported=True)
 
 
 class _LimitedTarStream:
@@ -186,13 +183,46 @@ def _bounded_archive(path):
             pass
 
 
-def _check_archive(path, inputs, attempt):
-    """Read back the staged inputs and exit code. Never extract or load models."""
+_RESULT_METADATA = re.compile(
+    r"(?:task-[^/]+/run/)?(?:manifest|validation|checkpoint-validation|evaluation|report|report-checksums)\.json"
+    r"|(?:task-[^/]+/run/)?policies/\d+/(?:latest|checkpoints/episode-[0-9]+-[a-zA-Z0-9]+/state)\.json"
+    r"|task-[^/]+/result\.json|(?:sweep|summary)\.json"
+)
+_REPORT_PATH = re.compile(r"(?:task-[^/]+/run/)?([^/]+)")
+
+
+def _unique_json_object(items):
+    value = dict(items)
+    if len(value) != len(items):
+        raise ValueError("Duplicate field in Batch evidence")
+    return value
+
+
+class _ArchiveReader:
+    """Hash the exact stored bytes consumed by the gzip reader."""
+
+    def __init__(self, source):
+        self.source = source
+        self.digest = sha256()
+        self.remaining = MAX_DOWNLOAD_BYTES
+
+    def read(self, size):
+        data = self.source.read(min(size, self.remaining + 1))
+        if len(data) > self.remaining:
+            raise ValueError("Archive exceeds transfer limit")
+        self.remaining -= len(data)
+        self.digest.update(data)
+        return data
+
+
+def verify_archive(source, inputs, attempt):
+    """Verify and hash an open binary Batch archive from its current position."""
     expected = {**inputs, "exit-code.txt": "0\n", "attempt-id.txt": attempt + "\n"}
     documents, hashes = {}, {}
     found = set()
     payloads = set()
-    with _bounded_archive(path) as archive:
+    reader = _ArchiveReader(source)
+    with _bounded_archive(reader) as archive:
         metadata_bytes = payload_bytes = 0
         for count, item in enumerate(archive, start=1):
             if count > MAX_ARCHIVE_MEMBERS:
@@ -210,37 +240,40 @@ def _check_archive(path, inputs, attempt):
             if name in found:
                 raise ValueError("Duplicate archive member")
             found.add(name)
-            if item.size and name.startswith("results/"):
-                payloads.add(name.removeprefix("results/"))
+            key = name.removeprefix("results/") if name.startswith("results/") else None
+            if item.size and key is not None:
+                payloads.add(key)
             if name in expected:
                 data = expected[name].encode("utf-8")
                 if item.size != len(data) or archive.extractfile(item).read() != data:
                     raise ValueError(f"Archive differs from reviewed job at {name}")
-            elif name in {"results/sweep.json", "results/summary.json", "results/report-checksums.json",
-                          "results/manifest.json", "results/evaluation.json"} or re.fullmatch(
-                r"results/(task-[^/]+/result|(?:task-[^/]+/run/)?policies/\d+/latest)\.json", name
-            ):
+            elif key is not None and _RESULT_METADATA.fullmatch(key):
                 metadata_bytes += item.size
                 if metadata_bytes > _MAX_METADATA_BYTES:
                     raise ValueError("Oversized result metadata")
                 data = archive.extractfile(item).read()
-                key = name.removeprefix("results/")
-                documents[key] = json.loads(data)
+                try:
+                    documents[key] = json.loads(data, object_pairs_hook=_unique_json_object)
+                except (UnicodeError, RecursionError) as exc:
+                    raise ValueError(f"Malformed Batch metadata at {key}") from exc
                 hashes[key] = sha256(data).hexdigest()
-            elif name.startswith("results/") and name.count("/") == 1 and item.size:
-                digest = sha256()
-                stream_data = archive.extractfile(item)
-                for chunk in iter(lambda: stream_data.read(1024 * 1024), b""):
-                    digest.update(chunk)
-                hashes[name.split("/")[1]] = digest.hexdigest()
+            elif key is not None and item.size:
+                match = _REPORT_PATH.fullmatch(key)
+                if match and evidence.report_filename(match[1]):
+                    digest = sha256()
+                    stream_data = archive.extractfile(item)
+                    for chunk in iter(lambda: stream_data.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                    hashes[key] = digest.hexdigest()
     if not expected.keys() <= found:
         raise ValueError("Incomplete Batch results")
     _check_results(inputs, documents, hashes, payloads)
-    digest = sha256()
+    return reader.digest.hexdigest()
+
+
+def _check_archive(path, inputs, attempt):
     with path.open("rb") as source:
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+        return verify_archive(source, inputs, attempt)
 
 
 def _exclusive(action):
@@ -265,6 +298,21 @@ def _exclusive(action):
     return guarded
 
 
+_LEGACY_REVIEW = "Prepare a new Batch review with storage safeguards before submitting."
+
+
+def has_storage_guard(review):
+    """Recognize the guarded recipe format without changing pinned review bytes."""
+    resources = json.loads(review["files"]["plan.json"]).get("resources")
+    return isinstance(resources, dict) and "minimum_free_bytes" in resources
+
+
+def supersedable_review(receipt):
+    """A legacy review with no active or successful work can get a new recipe."""
+    return (receipt["state"] in {"PREPARED", "FAILED", "CANCELLED"}
+            and not has_storage_guard(receipt["review"]))
+
+
 def _check_exposure(workspace, review):
     """A restored workspace can contain pre-ledger attempts on other targets."""
     definition = review.get("definition_id")
@@ -277,6 +325,13 @@ def _check_exposure(workspace, review):
             if (entry["review"]["definition_id"] == definition and entry["state"] != "PREPARED"
                     and not budget.reserved(workspace, entry["review_sha256"])):
                 raise ValueError("Missing Batch commitment.")
+        latest = history[-1]
+        remote = latest["review"]
+        scope = ("definition_id", "variant", "project", "region", "bucket")
+        if (remote["job_id"] != review["job_id"] and not has_storage_guard(remote)
+                and not supersedable_review(latest)
+                and all(remote.get(key) == review.get(key) for key in scope)):
+            raise ValueError("Existing Batch work must be reconciled before a new review can run.")
 
 
 def allowance(workspace, receipt, prior=()):
@@ -284,6 +339,9 @@ def allowance(workspace, receipt, prior=()):
     view = budget.view(workspace, receipt["review"], receipt["review_sha256"])
     if receipt["state"] != "PREPARED":
         view.update(allowed=False, approval=None)
+        view.pop("can_reconcile_locally", None)
+    elif not has_storage_guard(receipt["review"]):
+        view.update(allowed=False, approval=None, reason=_LEGACY_REVIEW)
     elif view["allowed"]:
         import sqlite3
         try:
@@ -358,7 +416,7 @@ class BatchOperator:
         return allowance(self.workspace, history[-1], history[:-1])
 
     def prepare(self, config, *, project, region, bucket, image, service_account,
-                workers=1, definition_id=None, variant=None):
+                workers=1, definition_id=None, variant=None, resources=None):
         """Prepare the first attempt and return the exact inputs for operator review."""
         _validate(project, r"[a-z][a-z0-9-]{4,28}[a-z0-9]", "project ID")
         _validate(region, r"[a-z]+-[a-z]+[0-9]+", "region")
@@ -369,7 +427,12 @@ class BatchOperator:
             _validate(definition_id, r"[a-zA-Z0-9_.:-]{1,128}", "definition ID")
             if type(variant) is not int or variant < 1 or "tasks" in config:
                 raise ValueError("Select a one-based variant of an explicit study")
-        files = build_plan(config, target="batch", workers=workers)
+        options = {} if resources is None else resources
+        if not isinstance(options, dict) or options.keys() - {
+            "estimated_wall_seconds", "estimated_output_bytes", "minimum_free_bytes",
+        }:
+            raise ValueError("Invalid resource estimates or reserve.")
+        files = build_plan(config, target="batch", workers=workers, **options)
         job = json.loads(files.pop("job.json"))
         spec = job["taskGroups"][0]["taskSpec"]
         spec["volumes"][0]["gcs"]["remotePath"] = bucket
@@ -396,6 +459,21 @@ class BatchOperator:
         return receipt
 
     @_exclusive
+    def reconcile(self, attempt):
+        """Release an interrupted reservation only if staging never started."""
+        receipt = self.current()
+        if (not receipt or receipt["state"] != "PREPARED"
+                or receipt["review"]["attempt"] != attempt):
+            raise ValueError("Only the current unstaged Batch attempt can be reconciled locally.")
+        digest = receipt["review_sha256"]
+        # Require both proofs. A ledger restored independently of a STAGING
+        # journal may carry a marker from before an upload actually began.
+        released = budget._release_unstaged(self.workspace, receipt["review"], digest)
+        if not released and budget.reserved(self.workspace, digest):
+            raise ValueError("Staging cannot be ruled out. Keep the reservation and inspect the job history.")
+        return receipt
+
+    @_exclusive
     def retry(self, attempt):
         """Prepare a successor after failure, cancellation or interrupted staging."""
         # Scan siblings before taking the SQLite write lock on our own journal.
@@ -407,6 +485,8 @@ class BatchOperator:
             if (not last or last != current or last["review"]["attempt"] != attempt
                     or last["state"] not in {"FAILED", "CANCELLED", "STAGING"}):
                 raise ValueError("Retry requires a failed, cancelled or interrupted upload attempt")
+            if not has_storage_guard(last["review"]):
+                raise ValueError(_LEGACY_REVIEW)
             if not budget.reserved(self.workspace, last["review_sha256"]):
                 raise ValueError("Prior attempt cost is unknown.")
             allowance = budget.view(self.workspace, last["review"], last["review_sha256"])
@@ -444,6 +524,8 @@ class BatchOperator:
         digest = receipt["review_sha256"]
         if _digest(json.dumps(review, sort_keys=True)) != digest:
             raise ValueError("Review has changed")
+        if not has_storage_guard(review):
+            raise ValueError(_LEGACY_REVIEW)
         allowance = self.budget()
         if not allowance["allowed"] or allowance["approval"] != approved_sha256:
             raise ValueError("Approval must match the pending review and current cloud budget.")
@@ -456,11 +538,11 @@ class BatchOperator:
             if self.run is None:
                 _gcloud()
             # Commit exposure before the first possible transfer, including uncertain outcomes.
-            budget.reserve(self.workspace, review, digest, approved_sha256)
+            budget.reserve(self.workspace, review, digest, approved_sha256, unstaged=True)
             self._update(receipt, state="STAGING", approved_sha256=approved_sha256,
                          approved_budget=allowance)
             try:
-                budget.recheck(self.workspace, digest, approved_sha256)
+                budget.recheck(self.workspace, digest, approved_sha256, start_staging=True)
                 self._call(review, "storage", "cp", "--if-generation-match=0",
                            *(str(root / name) for name in review["files"]),
                            f"gs://{review['bucket']}/runs/{review['attempt']}/")

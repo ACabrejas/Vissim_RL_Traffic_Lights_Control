@@ -12,9 +12,41 @@ from .gui import adapter, execution, runner
 
 def discover():
     """Return the installed catalogue, CPU template and editable request."""
+    from dataclasses import asdict
+    from .experiments.observation_profile import FIELD_UNITS, MAX_HISTORY
+    from .stages import JUNCTION_FIXED_GREEN_S, JUNCTION_STAGE_TIMING
     from .study_catalog import discover as catalog
 
     result = catalog()
+    result["observationProfile"] = {
+        "configField": "environment.observation_profile", "version": 1, "kind": "junction",
+        "encoding": "raw", "requiredFields": ["remaining_time"], "fieldUnits": FIELD_UNITS.copy(),
+        "maximumHistory": MAX_HISTORY,
+    }
+    result["rewardCombination"] = {
+        "configField": "environment.reward_combination", "version": 1, "kind": "junction",
+        "termCount": {"minimum": 2, "maximum": 8}, "weights": "positive finite coefficients",
+        "example": {"version": 1, "terms": [{"name": "queue_integral", "weight": 1},
+                                          {"name": "switch_penalty", "weight": 0.5}]},
+    }
+    result["trafficEvidence"] = {
+        "coverage": "Scheduled, inserted and arrived counts accompany each held-out traffic draw.",
+        "networkLoss": "Time loss covers inserted vehicles. Interpret it alongside admission and completion.",
+        "departureDelay": "Time before insertion is reported separately when available.",
+        "accruedSystemTime": "Time from scheduled departure to arrival or the common cutoff. "
+                             "Requires reconciliation of the due vehicle IDs.",
+    }
+    result["junctionControls"] = {
+        "environment.signal_timing": {
+            "defaults": asdict(JUNCTION_STAGE_TIMING),
+            "unit": "seconds",
+            "description": "Optional stage timing overrides. A null maximum disables forced advance.",
+        },
+        "environment.fixed_green_s": {
+            "default": JUNCTION_FIXED_GREEN_S, "unit": "seconds",
+            "description": "Optional fixed reference threshold within the configured green range.",
+        },
+    }
     result["exampleRequest"] = dict(schemaVersion=1, target="local",
                                     configs=[deepcopy(result["template"])], metrics=["mean_queue_vehicles"])
     return result
@@ -96,11 +128,12 @@ def _rollout(config, method):
     return estimate
 
 
-def preview(workspace, request):
-    """Resolve an ordered CPU study without writing files or starting a job."""
+def _preview_plan(workspace, request):
+    from .experiments.worker_limits import check_worker_limit
+
     required = {"schemaVersion", "target", "configs", "metrics"}
-    if not isinstance(request, dict) or not required <= set(request) <= required | {"question"}:
-        raise ValueError("Provide schemaVersion, target, configs, metrics and optionally question.")
+    if not isinstance(request, dict) or not required <= set(request) <= required | {"question", "workers", "sourceStudyId"}:
+        raise ValueError("Unknown local study request fields or missing required fields.")
     if type(request["schemaVersion"]) is not int or request["schemaVersion"] != 1 or request["target"] != "local":
         raise ValueError("Choose schemaVersion 1 and target local. Use study batch for experimental Batch.")
     question = request.get("question", "")
@@ -112,9 +145,12 @@ def preview(workspace, request):
         raise ValueError("Choose a nonempty list of distinct held-out metric names from study discover.")
     if not isinstance(request["configs"], list) or not 1 <= len(request["configs"]) <= 6:
         raise ValueError("Provide one to six ordered configurations.")
+    workers = request.get("workers", 1)
+    check_worker_limit(workers)
     catalog = discover()
     variants, warnings, reasons, changes, rollouts = [], [], [], [], []
     learners = episodes = seconds = recording = 0
+    uncapped_recording = False
     for i, raw in enumerate(request["configs"], 1):
         try:
             config, issues = _variant(raw, metrics)
@@ -132,7 +168,13 @@ def preview(workspace, request):
         learners += count
         episodes += count * training["episodes"]
         seconds += count * training["episodes"] * config["environment"]["duration_s"]
-        recording += count * training.get("recording", {}).get("byte_limit", 0)
+        settings = training.get("recording")
+        if settings is not None:
+            cap = settings.get("byte_limit")
+            if cap is None:
+                uncapped_recording = True
+            else:
+                recording += count * cap
         method = catalog["algorithms"][config["algorithm"]["name"]]
         rollouts.append(dict(variant=i, **_rollout(config, method)))
         env = config["environment"]
@@ -148,17 +190,51 @@ def preview(workspace, request):
     digest = sha256(execution.canonical(dict(identity, configs=configs)).encode()).hexdigest()
     definition = dict(identity, definitionId=digest, variants=variants, seedMode="explicit", execution="planning-only")
     workload = dict(variants=len(variants), learners=learners, episodes=episodes, seconds=seconds,
-                    recordingBytes=recording, workers=1, wallSeconds=None, totalBytes=None,
+                    recordingBytes=None if uncapped_recording else recording,
+                    workers=workers, wallSeconds=None, totalBytes=None,
                     rolloutEstimates=rollouts,
                     assumptions="Requested training only. Extra rollout estimates assume uninterrupted fixed "
                                 "junction intervals. Null means unknown. Recording caps exclude models, "
                                 "reports and logs. Wall time and total storage need local measurements.")
+    if workers > 1:
+        workload["effectiveLearnerWorkers"] = min(workers, len(configs[0]["training"]["policy_seeds"]))
     plan = dict(schemaVersion=1, target="local", destination=str(_root(workspace)),
                 backend=catalog["targets"]["local"]["backend"], question=question, metrics=list(metrics),
                 definition=definition, yamlDigests=[runner._digest(t) for t in _yaml(configs)],
                 workload=workload, changes=changes, warnings=warnings,
                 locallyRunnable=not reasons, reasons=list(dict.fromkeys(reasons)))
+    if "sourceStudyId" in request:
+        source = request["sourceStudyId"]
+        if not isinstance(source, str) or not re.fullmatch("[0-9a-f]{64}", source):
+            raise ValueError("Supply the full original study ID for a reviewed copy.")
+        origin = _folder(workspace, source[:32])
+        if _review(origin, runner._record(origin))["studyId"] != source:
+            raise ValueError("The original study ID does not match its local record.")
+        plan["sourceStudyId"] = source
     return dict(plan, studyId=_digest(plan))
+
+
+def _with_exposure(plan):
+    from .experiments.config import reference_controls
+    from .experiments.exposure import exposure
+    from .experiments.local_storage import check_run_headroom, reserve_bytes
+
+    storage = {"ready": True}
+    try:
+        storage["reserveBytesPerVolume"] = reserve_bytes()
+        check_run_headroom(plan["destination"])
+    except (ValueError, OSError) as error:
+        storage = {"ready": False, "reason": str(error)}
+    configs = [v["config"] for v in plan["definition"]["variants"]]
+    return dict(plan, storage=storage, exposure=[exposure(c) for c in configs],
+                observationControls=[execution.observation_review(c) for c in configs],
+                rewardControls=[execution.reward_review(c) for c in configs],
+                referenceControls=[reference_controls(c) for c in configs])
+
+
+def preview(workspace, request):
+    """Resolve an ordered CPU study without writing files or starting a job."""
+    return _with_exposure(_preview_plan(workspace, request))
 
 
 def _folder(workspace, job_id):
@@ -193,7 +269,24 @@ def _load(workspace, job_id):
 
 def plan(workspace, job_id):
     """Read the original approval-bound preview, including configurations."""
-    return _load(workspace, job_id)[2]
+    return _with_exposure(_load(workspace, job_id)[2])
+
+
+def copy_without_cap(workspace, job_id):
+    """Draft a linked study with volume protection and no inherited recording cap."""
+    _, _, previous = _load(workspace, job_id)
+    configs = [deepcopy(v["config"]) for v in previous["definition"]["variants"]]
+    removed = False
+    for config in configs:
+        recording = config["training"].get("recording")
+        if recording is not None and "byte_limit" in recording:
+            del recording["byte_limit"]
+            removed = True
+    if not removed:
+        raise ValueError("The original study has no explicit recording cap to remove.")
+    return dict(schemaVersion=1, target="local", configs=configs, question=previous["question"],
+                metrics=previous["metrics"], workers=previous["workload"]["workers"],
+                sourceStudyId=previous["studyId"])
 
 
 def _status(row):
@@ -202,7 +295,7 @@ def _status(row):
 
 def run(workspace, request, approved_study_id):
     """Submit once after host approval of the exact local study ID."""
-    reviewed = preview(workspace, request)
+    reviewed = _preview_plan(workspace, request)
     if reviewed["studyId"] != approved_study_id:
         raise ValueError("Approval differs from the resolved study. Preview again and obtain fresh approval.")
     job_id = approved_study_id[:32]
@@ -242,13 +335,17 @@ def _check_recovery(folder, row):
     if reviewed["destination"] != str(folder.parent):
         raise ValueError("Recovery requires the approved workspace.")
     request = dict(schemaVersion=1, target="local", question=reviewed["question"], metrics=reviewed["metrics"],
+                   workers=reviewed["workload"]["workers"],
                    configs=[v["config"] for v in reviewed["definition"]["variants"]])
-    if preview(folder.parent.parent, request)["studyId"] != reviewed["studyId"]:
+    if "sourceStudyId" in reviewed:
+        request["sourceStudyId"] = reviewed["sourceStudyId"]
+    if _preview_plan(folder.parent.parent, request)["studyId"] != reviewed["studyId"]:
         raise ValueError("Restore the approved backend, dependencies and configuration before recovery.")
     for i, digest in enumerate(row["yamlDigests"], 1):
         source = adapter._local(folder / f"variant-{i}.yaml", folder)
         if sha256(source.read_bytes()).hexdigest() != digest:
             raise ValueError(f"Variant {i} YAML changed after approval. Restore the reviewed file.")
+    return reviewed["workload"]["workers"]
 
 
 def recover(workspace, job_id, attempt_id, approved_study_id):

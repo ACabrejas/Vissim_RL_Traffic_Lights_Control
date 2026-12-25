@@ -1,5 +1,5 @@
 /* Workbench shell and common control states */
-.wb{--rail:210px;--green:#006f64;--ink:#142e40;--muted:#53697a;--bg:#f4f7fa;background:var(--bg);font-family:"Segoe UI",system-ui,sans-serif}
+.wb{--rail:var(--rail-preference,220px);--green:#006f64;--ink:#142e40;--muted:#53697a;--bg:#f4f7fa;background:var(--bg);font-family:"Segoe UI",system-ui,sans-serif}
 .wb button:disabled{cursor:default;opacity:.55}
 .wb button:not(:disabled),.wb a,.wb select{transition:background .12s,color .12s,border-color .12s}
 .wb .wb-skip{position:fixed;z-index:15;top:-80px;left:12px;background:white;padding:12px}
@@ -191,3 +191,24 @@
 .provenance{margin-top:18px}.provenance summary{cursor:pointer;color:var(--teal);font-weight:650}
 .provenance dl{display:grid;grid-template-columns:minmax(90px,25%) minmax(0,1fr);gap:10px}.provenance dd{margin:0;overflow-wrap:anywhere}
 .provenance dt{color:#49627a;overflow-wrap:anywhere}#inspect[hidden]{display:none}
+
+/* Dashboard and workflow navigation */
+#rail button.wb-parent{background:#203f53;color:#eef9fb}
+#rail button svg{flex:none}
+.wb-dashboard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;gap:18px}
+.wb-dash-card{min-width:0;padding:20px}
+.wb-dash-card header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+.wb-dash-card h2{font-size:17px}
+.wb-dash-card button{font-size:13px}
+.wb-dash-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:14px 0}
+.wb-dash-counts div{padding:10px;background:#f1f6f8;border-radius:8px}
+.wb-dash-counts dt,.wb-dash-list small{font-size:12px;color:var(--muted)}
+.wb-dash-counts dd{margin:0;font-size:22px;font-variant-numeric:tabular-nums;font-weight:650}
+.wb-dash-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+.wb-dash-list button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;text-align:left;padding:9px 12px;border-color:transparent;background:#f7f9fb}
+.wb-dash-list button:hover{border-color:#88b8b6;background:#eef6f6}
+.wb-dash-list button small{display:block}
+.wb-dash-list button span:first-child,.wb-dash-note{min-width:0;overflow-wrap:anywhere}
+.wb-dash-note{margin:13px 0 0;color:var(--muted)}
+.wb-empty{padding:22px}.wb-empty p{margin:7px 0 14px}
+@media(max-width:760px){.wb-dashboard{grid-template-columns:minmax(0,1fr)}}

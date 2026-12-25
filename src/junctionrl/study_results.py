@@ -2,14 +2,18 @@
 
 from hashlib import sha256
 from itertools import combinations
-from math import isfinite
+import json
+from math import isclose, isfinite
 from pathlib import Path
 import re
 from statistics import mean
 
-from .experiments.config import load_config
+from .experiments.config import load_config, reference_controls
 from .experiments.receipts import verify_report
-from .experiments.storage import manifest, read_json, validate_measurements
+from .experiments.storage import (
+    latest_checkpoint, manifest, policy_directory, read_json, retained_checkpoints, validate_measurements,
+)
+from .experiments.evidence import accounting, validate_checkpoint_rows, validate_final_scores
 
 
 METRICS = {
@@ -70,7 +74,7 @@ def _reviewed(folder, job, index):
         raise ValueError("Variant receipt or YAML differs from approved job")
     _origin(folder, job, record)
     config = load_config(yaml)
-    names = verify_report(root)["verified"]
+    names = verify_report(root, check_checkpoint_rows=False)["verified"]
     if "validation.json" not in names or "checkpoint-validation.json" not in names:
         raise ValueError("Missing validation receipts")
     if manifest(root)["config"] != config:
@@ -83,13 +87,12 @@ def _reviewed(folder, job, index):
 def _evaluation(root, config):
     evaluation = read_json(root / "evaluation.json")
     validation = read_json(root / "validation.json")
-    scores = read_json(root / "checkpoint-validation.json")
     if (not validate_measurements(config, "validation", validation)
-            or validation["checkpoints"] != evaluation["checkpoints"]
-            or scores["checkpoints"] != evaluation["checkpoints"]):
+            or validation["checkpoints"] != evaluation["checkpoints"]):
         raise ValueError("Unverified validation traffic or checkpoints")
     if not validate_measurements(config, "evaluation", evaluation):
         raise ValueError("Missing route fingerprints")
+    _traffic_accounting(validation["pairs"])
     report = read_json(root / "report.json")
     seeds = config["training"]["policy_seeds"]
     policies = report["policies"]
@@ -101,13 +104,107 @@ def _evaluation(root, config):
             or any(not p["checkpoint"] or p["checkpoint"] != checkpoints[str(p["policy_seed"])]
                    or p["completed_episodes"] < config["training"]["episodes"] for p in policies)):
         raise ValueError("Report and evaluated checkpoints disagree")
+    from .experiments.reporting import validate_contrasts
+
+    validate_contrasts(evaluation, report)
     exposure = [dict(policySeed=p["policy_seed"], checkpoint=p["checkpoint"],
                      episodes=p["completed_episodes"], decisions=p["decisions"]) for p in policies]
-    return evaluation["pairs"], exposure
+    checkpoint_validation = _checkpoint_validation(root, config, validation, report, exposure)
+    return evaluation["pairs"], exposure, checkpoint_validation
+
+
+def _checkpoint_validation(root, config, validation, report, exposure):
+    directories = [policy_directory(root, item["policySeed"]) for item in exposure]
+    has_history = any(path.exists() for path in directories)
+    versioned = report.get("evidence_version") == 1
+    unavailable = dict(status="unavailable", reason="Retained checkpoint files were not included.")
+    try:
+        scores = read_json(root / "checkpoint-validation.json")
+        if scores["checkpoints"] != validation["checkpoints"]:
+            raise ValueError("Checkpoint scores use a different final checkpoint.")
+        if not has_history and not versioned:
+            return unavailable
+        retained, committed_decisions = {}, {}
+        for directory, learner in zip(directories, exposure, strict=True) if has_history else ():
+            if directory.resolve() != directory:
+                raise ValueError("Redirected learner checkpoint directory")
+            final, state = latest_checkpoint(directory)
+            if (final is None or final.name != learner["checkpoint"]
+                    or state["completed_episodes"] != learner["episodes"]
+                    or state["decisions"] != learner["decisions"]):
+                raise ValueError("Final checkpoint differs from reported learner exposure")
+            seed = learner["policySeed"]
+            retained[seed], committed_decisions[seed] = {}, {}
+            for path, episodes, decisions in retained_checkpoints(final):
+                retained[seed][path.name] = episodes
+                committed_decisions[seed][path.name] = decisions
+        validate_checkpoint_rows({"config": config}, scores, retained if has_history else None,
+                                 decisions=committed_decisions if has_history else None)
+        validate_final_scores(config, validation, scores["checkpoints"], scores["pairs"])
+        if versioned and (type(report.get("checkpoint_validation_rows")) is not int
+                          or report["checkpoint_validation_rows"] != len(scores["pairs"])):
+            raise ValueError("Report validation count disagrees with raw measurements")
+    except (OSError, KeyError, TypeError, ValueError, AttributeError) as error:
+        reason = str(error) if isinstance(error, ValueError) else "Unreadable checkpoint lineage or validation rows."
+        return dict(status="invalid", reason=reason)
+    return dict(status="verified", rows=len(scores["pairs"])) if has_history else unavailable
 
 
 def _summary(values):
     return dict(mean=mean(values), learnerMeans=values, min=min(values), max=max(values))
+
+
+def _traffic_accounting(pairs):
+    """Read per-draw service evidence even when no count metric was requested."""
+    result = []
+    for pair in pairs:
+        draw = pair["traffic_seed"]
+        entry = dict(trafficSeed=draw)
+        for group in ("policies", "baselines"):
+            entries = {}
+            for name, data in pair[group].items():
+                try:
+                    row = {name: data.get(name) for name in ("scheduled", "inserted", "arrived")}
+                    row.update(accounting(data))
+                except ValueError as error:
+                    raise ValueError(f"Invalid admission evidence for {group} {name}, traffic {draw}. {error}") from error
+                for key in ("inserted_departure_delay_vehicle_seconds", "pending_departure_delay_vehicle_seconds",
+                            "accrued_system_time_vehicle_seconds", "accrued_system_time_per_scheduled_vehicle_seconds"):
+                    value = data.get(key)
+                    if value is not None and (type(value) not in (int, float) or not isfinite(value) or value < 0):
+                        raise ValueError(f"Invalid {key} for {group} {name}, traffic {draw}.")
+                    row[key] = value
+                total = row["accrued_system_time_vehicle_seconds"]
+                per_vehicle = row["accrued_system_time_per_scheduled_vehicle_seconds"]
+                if per_vehicle is not None and (
+                    total is None or not row["scheduled"] or not isclose(per_vehicle, total / row["scheduled"])
+                ):
+                    raise ValueError(f"Inconsistent accrued system time for {group} {name}, traffic {draw}.")
+                removals = data.get("recorded_removals_without_arrival")
+                if removals is not None and (
+                    type(removals) is not int or row["inserted_without_arrival"] is None
+                    or not 0 <= removals <= row["inserted_without_arrival"]
+                ):
+                    raise ValueError(f"Invalid recorded removals for {group} {name}, traffic {draw}.")
+                row["recorded_removals_without_arrival"] = removals
+                for key in ("vehicle_time_loss_s", "teleports", "colliding_vehicles"):
+                    value = data.get(key)
+                    if type(value) not in (int, float) or not isfinite(value) or value < 0:
+                        value = None
+                    row[key] = value
+                if "signal_service" in data:
+                    service = data["signal_service"]
+                    if not isinstance(service, dict):
+                        raise ValueError(f"Invalid signal service for {group} {name}, traffic {draw}.")
+                    try:
+                        json.dumps(service, allow_nan=False)
+                    except ValueError as error:
+                        raise ValueError(f"Invalid signal service for {group} {name}, traffic {draw}.") from error
+                    row["signal_service"] = service
+                entries[name] = row
+            entry[group] = entries
+        result.append(entry)
+    return result
 
 
 def _measure(variant, config, pairs, metrics):
@@ -115,6 +212,7 @@ def _measure(variant, config, pairs, metrics):
     traffic = config["evaluation"]["traffic_seeds"]
     variant.update(algorithm=config["algorithm"]["name"], environment=config["environment"],
                    policySeeds=seeds, trafficSeeds=traffic, metrics={},
+                   trafficAccounting=_traffic_accounting(pairs),
                    coverage=dict(expected=len(seeds) * len(traffic), verified=0))
     missing = {}
     rows = {seed: [] for seed in seeds}
@@ -139,8 +237,10 @@ def _measure(variant, config, pairs, metrics):
     routes = [(p["baselines"]["fixed"]["routes_sha256"], p["baselines"]["fixed"]["scheduled"])
               for p in pairs]
     training = config["training"]
+    env = config["environment"]
+    reference = reference_controls(config)
     return (seeds, traffic, training["episodes"], training["traffic_seeds"], config["validation"],
-            [config["environment"].get(k) for k in physical], routes)
+            [env.get(k) for k in physical], reference.get("signalTiming"), reference["fixedGreenSeconds"], routes)
 
 
 def results(job_dir: Path, job: dict, metrics: list[str]) -> dict:
@@ -158,10 +258,13 @@ def results(job_dir: Path, job: dict, metrics: list[str]) -> dict:
         variants.append(variant)
         try:
             root, attempt, config, citations = _reviewed(folder, job, index)
-            pairs, exposure = _evaluation(root, config)
-            variant.update(attemptId=attempt, citations=citations, training=exposure)
+            pairs, exposure, checkpoint_validation = _evaluation(root, config)
+            variant.update(attemptId=attempt, citations=citations, training=exposure,
+                           checkpointValidation=checkpoint_validation)
             match[index] = _measure(variant, config, pairs, metrics)
             variant["verified"] = True
+            if checkpoint_validation["status"] == "invalid":
+                variant["exclusion"] = checkpoint_validation["reason"]
         except OSError as error:
             variant["exclusion"] = f"Missing or unreadable evidence: {Path(error.filename or 'report').name}"
         except ValueError as error:
@@ -169,19 +272,32 @@ def results(job_dir: Path, job: dict, metrics: list[str]) -> dict:
         except (KeyError, IndexError, AttributeError, TypeError, OverflowError):
             variant["exclusion"] = "Malformed variant evidence"
 
-    complete = job["state"] == "completed" and job["exitCode"] == 0 and all(v["verified"] for v in variants)
+    held_out_complete = job["state"] == "completed" and job["exitCode"] == 0 and all(v["verified"] for v in variants)
+    invalid_validation = {v["variant"] for v in variants
+                          if v.get("checkpointValidation", {}).get("status") == "invalid"}
+    complete = held_out_complete and not invalid_validation
     limitations = [
         "Each learner mean weights held-out draws equally. The study mean weights learners equally.",
         "Min and max span the observed learner means. They do not estimate confidence limits.",
         "Check actual training episodes and decisions per learner before attributing differences to a treatment.",
         "Differences are right minus left for the same ordered seeds and matched traffic.",
+        "Review admission and completion alongside queue and in-network loss. Lower loss alone does not establish better service.",
     ]
+    for variant in variants:
+        validation = variant.get("checkpointValidation")
+        if validation and validation["status"] != "verified":
+            limitations.append(f"Variant {variant['variant']} checkpoint validation {validation['status']}. "
+                               f"{validation['reason']}")
     comparisons = []
-    if not complete:
+    if not held_out_complete:
         limitations.append("Incomplete study. All comparisons withheld.")
     else:
         for a, b in combinations(variants, 2):
             left, right = a["variant"], b["variant"]
+            if left in invalid_validation or right in invalid_validation:
+                limitations.append(f"Variants {left} and {right} lack valid checkpoint evidence. "
+                                   "Paired comparison withheld.")
+                continue
             if match[left] != match[right]:
                 limitations.append(f"Variants {left} and {right} differ in design, seeds or scheduled traffic. "
                                    "Paired comparison withheld.")

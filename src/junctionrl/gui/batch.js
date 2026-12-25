@@ -93,7 +93,7 @@ window.Batch = (() => {
     dialog.className = 'job-modal';
     dialog.setAttribute('aria-labelledby','batchTitle');
     dialog.innerHTML = `<header>
-      <div class="job-row"><small>GOOGLE CLOUD BATCH · ${live ? 'LIVE' : simulated ? 'SIMULATION' : 'OFFLINE'}</small><button id="batchClose">Close</button></div>
+      <div class="job-row"><small>GOOGLE CLOUD BATCH · EXPERIMENTAL · ${live ? 'LIVE' : simulated ? 'SIMULATION' : 'OFFLINE'}</small><button id="batchClose">Close</button></div>
       <h2 id="batchTitle"></h2>
       <p>${live ? 'Live mode. Submission can incur charges. Closing the Workbench does not stop a job.' :
         simulated ? 'Test mode uses a simulated transport. No cloud charges.' :
@@ -259,14 +259,21 @@ window.Batch = (() => {
 
     function detail(receipt, attempts = []) {
       const {review:r, review_sha256:digest, state, budget} = receipt;
-      const config = JSON.parse(r.files['plan.json']).resolved;
+      const plan = JSON.parse(r.files['plan.json']);
+      const config = plan.resolved;
+      const limits = plan.resources;
+      const guarded = Number.isSafeInteger(limits?.minimum_free_bytes) && limits.minimum_free_bytes >= 0;
+      const canReconcile = state === 'PREPARED' && budget?.can_reconcile_locally === true;
+      const measure = (value,unit) => typeof value === 'number' && Number.isFinite(value) && value >= 0
+        ? value.toLocaleString() + ' ' + unit : 'Unknown';
       const spec = r.job.taskGroups[0].taskSpec, policy = r.job.allocationPolicy;
       const active = ['RUNNING','QUEUED','SCHEDULED'].includes(state);
       const pending = ['SUBMISSION_UNKNOWN','CANCEL_REQUESTED','CANCELLATION_IN_PROGRESS',
         'CANCEL_FAILED','CANCEL_UNCERTAIN'].includes(state);
       const verified = state === 'SUCCEEDED' && receipt.local_verified === true;
       const guidance = {
-        PREPARED:interactive ? 'Review the exact inputs before confirming. No upload has started.' : 'Review saved locally. Nothing has been uploaded.',
+        PREPARED:canReconcile ? 'An interrupted reservation can be released locally. Reopen this receipt after reconciliation before seeking approval again.' :
+          interactive ? 'Review the exact inputs before confirming. No upload has started.' : 'Review saved locally. Nothing has been uploaded.',
         STAGING:'An upload may still be active. Check the writer and staged objects before starting over.',
         SUBMISSION_UNKNOWN:'Submission outcome unknown. Refresh this attempt to reconcile it. Do not resubmit.',
         CANCEL_UNCERTAIN:'Cancellation outcome unknown. Refresh before acting again.',
@@ -283,7 +290,16 @@ window.Batch = (() => {
           ${field('Task resources',spec.computeResource.cpuMilli/1000+' CPU · '+spec.computeResource.memoryMib+' MiB')}
           ${field('Task limit',spec.maxRunDuration)}</dl>
         <dl class="batchFull">${field('Service account',policy.serviceAccount.email)}
-          ${field('Image',spec.runnables[0].container.imageUri)}</dl>`;
+          ${field('Image',spec.runnables[0].container.imageUri)}</dl>
+        <details class="batchResources" open><summary>Runtime and storage review</summary>
+          ${guarded ? `<dl class="batchGrid">
+            ${field('Estimated elapsed time',measure(limits.estimated_wall_seconds,'s'))}
+            ${field('Estimated output',measure(limits.estimated_output_bytes,'B'))}
+            ${field('Minimum free space',measure(limits.minimum_free_bytes,'B'))}
+            ${field('Job storage ceiling',measure(limits.max_job_storage_bytes,'B'))}</dl>
+            ${(limits.warnings??[]).map(w => '<p>'+esc(w)+'</p>').join('')}` :
+            '<p>This legacy receipt has no reviewed runtime storage guard. Use a newly prepared review for future work.</p>'}
+        </details>`;
       const content = `
         <div class="job-row"><h3>Variant ${esc(r.variant)} · ${esc(config.algorithm.name.toUpperCase())}</h3>
           <b class="batchState">${esc(status(state))}</b></div>
@@ -317,7 +333,7 @@ window.Batch = (() => {
 
       function execute(action, extra = {}) {
         run('Checking attempt…', async () => {
-          if (action === 'submit' || (live && action === 'cancel')) {
+          if (['submit','reconcile','retry','retrieve','cancel'].includes(action)) {
             const latest = await post('current', {jobId:r.job_id});
             if (latest.state !== state || latest.review_sha256 !== digest ||
                 JSON.stringify(latest.review) !== JSON.stringify(r))
@@ -325,6 +341,10 @@ window.Batch = (() => {
             if (action === 'submit' && (!canSubmit(latest.budget) ||
                 latest.budget.approval !== budget.approval || latest.budget.revision !== budget.revision))
               throw Error('Spending settings, estimate or commitments changed. No submission sent.');
+            if (action === 'reconcile' && latest.budget?.can_reconcile_locally !== true)
+              throw Error('The receipt no longer permits local reconciliation.');
+            if (action === 'retry' && (latest.budget?.enabled !== true || !positive(latest.budget.remaining)))
+              throw Error('A new review requires enabled spending and remaining verified allowance.');
           }
           const result = await post(action, {jobId:r.job_id, attemptId:r.attempt, ...extra});
           if (!dialog.open) return;
@@ -418,6 +438,11 @@ window.Batch = (() => {
       if (state === 'PREPARED' && budgetKnown(budget)) {
         button('Estimate',budget.estimated ? 'Edit estimate…' : 'Add estimate…',editEstimate,!canSubmit(budget));
       }
+      if (canReconcile) {
+        button('Reconcile','Reconcile local reservation…', () => confirmAction('reconcile',
+          'Release this reservation only if the journal still confirms staging never started. This action uses the local journal and needs fresh approval before any submission. Attempt',
+          'Confirm local reconciliation'),false);
+      }
       if (!interactive) return;
       if (live && (!/^jr-[a-f0-9]{32}$/.test(r.attempt) || !/^[a-f0-9]{64}$/.test(digest) ||
           !/^[a-f0-9]{32}$/.test(r.job_id) || !r.project || !r.region || !r.bucket ||
@@ -425,7 +450,7 @@ window.Batch = (() => {
           !spec.runnables[0].container.imageUri || !spec.computeResource.cpuMilli ||
           !spec.computeResource.memoryMib || !spec.maxRunDuration))
         throw Error('Incomplete Batch review. Live actions disabled.');
-      if (state === 'PREPARED' && canSubmit(budget)) {
+      if (state === 'PREPARED' && guarded && !canReconcile && canSubmit(budget)) {
         if (live) button('Submit','Review live submission…', () => confirmLive('submit'));
         else button('Submit','Simulate submission', () => confirmAction('submit',
           'Confirm this simulated submission. No spending is authorized. Attempt', 'Confirm submission',
@@ -435,7 +460,7 @@ window.Batch = (() => {
       if (active && live) button('Cancel','Cancel attempt…', () => confirmLive('cancel'), false);
       else if (active) button('Cancel','Cancel attempt', () => confirmAction('cancel',
         'Request cancellation of this attempt?', 'Confirm cancellation'), false);
-      if (['FAILED','CANCELLED'].includes(state) && budget?.enabled === true) {
+      if (['FAILED','CANCELLED'].includes(state) && guarded && budget?.enabled === true && positive(budget.remaining)) {
         button('Retry','Prepare retry', () => confirmAction('retry',
           'Start a new review from scratch? A new attempt requires separate approval. Previous attempt',
           'Prepare new review'));

@@ -18,21 +18,27 @@ def _settings(config):
 
 def make_environment(config, *, profile=None):
     defaults = native_rewards(config["kind"])
-    catalogue = config["reward"] if config["reward"] not in defaults else None
-    env = _base_environment(dict(config, reward=defaults[0]) if catalogue else config)
-    if profile or catalogue:
-        env = measured_environment(env, profile, catalogue, parameters=config.get("reward_parameters"))
+    combination = config.get("reward_combination")
+    catalogue = config["reward"] if combination is None and config["reward"] not in defaults else None
+    env = _base_environment(dict(config, reward=defaults[0]) if catalogue or combination else config)
+    if profile or catalogue or combination:
+        env = measured_environment(env, profile, catalogue, parameters=config.get("reward_parameters"),
+                                   combination=combination)
     if "interval_reward" in config:
         from .interval import IntervalReward
         env = IntervalReward(env, **config["interval_reward"])
+    if "observation_profile" in config:
+        from .observation_profile import wrap_observation
+
+        env = wrap_observation(env, config["observation_profile"])
     return env
 
 
-def measured_environment(env, profile, reward=None, *, parameters=None):
+def measured_environment(env, profile, reward=None, *, parameters=None, combination=None):
     """Attach the selected SUMO measurement profile and optional catalogue reward."""
     from ..measurements import MeasuredEnv
 
-    return MeasuredEnv(env, reward, parameters=parameters,
+    return MeasuredEnv(env, reward, parameters=parameters, combination=combination,
                        diagnostic=profile == "diagnostic", signals_only=profile == "minimal")
 
 
@@ -48,6 +54,12 @@ def _base_environment(config):
         settings["reward_fn"] = {"queue_sum": queue_sum, "queue_squared": queue_squared}[config["reward"]]
         if kind == "junction":
             settings.update(stage_indices=config.get("stage_indices"), decision_s=config.get("decision_s", 3))
+            if "signal_timing" in config:
+                from .config import junction_timing
+
+                settings["timing"] = junction_timing(config)
+            if "fixed_green_s" in config:
+                settings["fixed_green_s"] = config["fixed_green_s"]
         else:
             settings["detailed"] = True
     return make_env(**settings)

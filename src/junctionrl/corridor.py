@@ -13,6 +13,7 @@ from .demand import APPROACHES, PROFILES, DemandProfile, iter_departures
 from .pedestrians import SUMO_OPTIONS as PEDESTRIAN_OPTIONS, PedestrianService, validate_rate
 from .plans import TIMING
 from .fleet import finalize_routes
+from .traffic_accounting import due_vehicles, trip_accounting, trip_populations
 from .sumo import MAX_SEED, _start_connection, _sumo_binary
 
 
@@ -126,6 +127,7 @@ class Corridor:
         directory = Path(self._directory.name)
         network = directory / "network.net.xml"
         routes = directory / "demand.rou.xml"
+        self._routes = routes
         self._tripinfo = directory / "trips.xml"
         self._halt = LAST_STEP_VEHICLE_HALTING_NUMBER
         try:
@@ -140,6 +142,7 @@ class Corridor:
                 "--time-to-teleport", "-1", "--collision.action", "warn",
                 "--tripinfo-output", str(self._tripinfo),
                 "--tripinfo-output.write-unfinished", "true",
+                "--tripinfo-output.write-undeparted", "true",
                 *(PEDESTRIAN_OPTIONS if self._pedestrian_service else ()),
             ])
             self.simulator_version = connection.getVersion()[1]
@@ -244,7 +247,7 @@ class Corridor:
         if not self._tripinfo.is_file():
             raise RuntimeError("Metrics are available after the final second inside the episode context.")
         trips = ET.parse(self._tripinfo).getroot().findall("tripinfo")
-        arrived = [trip for trip in trips if float(trip.attrib["arrival"]) >= 0]
+        trips, arrived, pending = trip_populations(trips)
         arrivals = dict.fromkeys(self._scheduled, 0)
         for trip in arrived:
             arrivals[trip.attrib["id"].split(".", 1)[0]] += 1
@@ -255,6 +258,10 @@ class Corridor:
             "routes_sha256": self._routes_sha256,
             "inserted": len(trips),
             "arrived": len(arrived),
+            **trip_accounting(
+                sum(self._scheduled.values()), trips, arrived, pending,
+                due=due_vehicles(self._routes, self.duration), cutoff=self.duration,
+            ),
             "scheduled_by_stream": dict(self._scheduled),
             "arrived_by_stream": arrivals,
             "mean_arrival_travel_time_s": (

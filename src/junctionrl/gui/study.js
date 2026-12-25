@@ -44,7 +44,7 @@ const Study = (() => {
   }
   function setting(path,value) {
     if (integerFields.has(path)) {
-      expect(Number.isSafeInteger(value),path,'Use a whole number for '+path+'.');
+      expect(Number.isSafeInteger(value)&&value>0,path,'Use a positive whole number for '+path+'.');
     } else if (nameFields.has(path)) {
       expect(typeof value === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(value),path,'Use a catalogue name for '+path+'.');
     } else if (seedFields.includes(path)) {
@@ -66,7 +66,8 @@ const Study = (() => {
     const c=d.config;
     fields(c,'config',['environment','algorithm','training','validation','evaluation']);
     fields(c.environment,'environment',['kind','scenario','duration_s'],
-      ['decision_s','reward','demand','composition','pedestrians','reward_parameters','interval_reward','stage_indices']);
+      ['decision_s','reward','demand','composition','pedestrians','reward_parameters','interval_reward','stage_indices','fixed_green_s','signal_timing',
+       'observation_profile','reward_combination']);
     expect(c.environment.kind==='junction','environment.kind','The designer currently supports junctions.');
     fields(c.algorithm,'algorithm',['name'],['parameters','device','inputs']);
     fields(c.training,'training',['policy_seeds','traffic_seeds','episodes','checkpoint_every_episodes'],
@@ -82,7 +83,8 @@ const Study = (() => {
     for (const path of [...seedFields,...integerFields,...nameFields]) {
       const value=read(c,path);
       if (path==='environment.demand' && isObject(value)) {
-        fields(value,path,['N','E','S','W']);
+        expect(Object.keys(value).length>0&&Object.keys(value).every(arm=>/^[A-Z]{1,5}$/.test(arm)),path,
+          'Use named approaches for custom demand.');
         expect(Object.values(value).every(list=>Array.isArray(list)&&list.every(Number.isFinite)),
           path,'Use a list of demand values for each arm.');
       } else if (value!==undefined) setting(path,value);
@@ -112,6 +114,8 @@ const Study = (() => {
     const parent=keys.reduce((obj,key)=>obj?.[key],config);
     expect(isObject(parent),path,'Enable '+keys.join('.')+' before editing this field.');
     parent[field]=copy(value);
+    if(path==='environment.decision_s'&&config.environment.interval_reward&&config.algorithm.parameters)
+      delete config.algorithm.parameters.gamma;
   }
   function variants(draft) {
     checkComparison(draft);
@@ -125,9 +129,10 @@ const Study = (() => {
   }
 
   // Targets use complete episodes. A rollout can delay a save or overshoot the target.
-  function summary(variants) {
+  function summary(variants,exposure) {
     const rows=[],jobs=[];
-    for (const {label,config} of variants) {
+    for (const [index,{label,config}] of variants.entries()) {
+      const effective=exposure?.[index];
       const {training:t,environment:e}=config;
       const duration=e.duration_s, interval=e.decision_s??3;
       for (const [path,n] of [['environment.duration_s',duration],['environment.decision_s',interval],
@@ -135,31 +140,39 @@ const Study = (() => {
         expect(Number.isSafeInteger(n)&&n>0,path,'Choose a positive whole number for '+path+'.');
       }
       const runs=t.policy_seeds.length;
-      const steps=Math.ceil(duration/interval);
-      const checkpoints=Math.ceil(t.episodes/t.checkpoint_every_episodes);
-      const episodes=runs*t.episodes;
-      const finalValidationEpisodes=runs*config.validation.traffic_seeds.length;
-      const validationEpisodes=checkpoints*finalValidationEpisodes;
-      const evaluationEpisodes=runs*config.evaluation.traffic_seeds.length;
+      const product=(n,count)=>n===null?null:n*count;
+      const steps=effective?effective.episode.decisions:Math.ceil(duration/interval);
+      const checkpoints=effective?effective.checkpoints.count_per_learner:Math.ceil(t.episodes/t.checkpoint_every_episodes);
+      const perLearnerEpisodes=effective?effective.training.completed_episodes_per_learner:t.episodes;
+      const perLearnerSeconds=effective?effective.training.simulated_s_per_learner:t.episodes*duration;
+      const perLearnerDecisions=effective?effective.training.decisions_per_learner:t.episodes*steps;
+      const finalValidationEpisodes=effective?effective.validation.final.episodes:runs*config.validation.traffic_seeds.length;
+      const validationEpisodes=effective?effective.validation.retained_checkpoints.episodes:checkpoints*finalValidationEpisodes;
+      const evaluationEpisodes=effective?effective.evaluation.learned.episodes:runs*config.evaluation.traffic_seeds.length;
       // Fixed and queue controllers are shared by the learners in a single variant.
-      const referenceEpisodes=2*config.evaluation.traffic_seeds.length;
-      const recordingBytes=t.recording?runs*(t.recording.byte_limit??1_000_000_000):0;
-      rows.push({label,steps,checkpoints,runs,episodes,seconds:episodes*duration,decisions:episodes*steps,
-        validationEpisodes,validationSeconds:validationEpisodes*duration,
+      const referenceEpisodes=effective?effective.evaluation.total.episodes-evaluationEpisodes:2*config.evaluation.traffic_seeds.length;
+      const recordingBytes=t.recording?runs*(t.recording.byte_limit??0):0;
+      const uncappedRecording=!!t.recording&&t.recording.byte_limit===undefined;
+      rows.push({label,steps,checkpoints,runs,episodes:product(perLearnerEpisodes,runs),
+        seconds:product(perLearnerSeconds,runs),decisions:product(perLearnerDecisions,runs),
+        validationEpisodes,validationSeconds:product(validationEpisodes,duration),
         finalValidationEpisodes,finalValidationSeconds:finalValidationEpisodes*duration,
         evaluationEpisodes,evaluationSeconds:evaluationEpisodes*duration,
-        referenceEpisodes,referenceSeconds:referenceEpisodes*duration,recordingBytes});
+        referenceEpisodes,referenceSeconds:referenceEpisodes*duration,recordingBytes,uncappedRecording});
       for (const seed of t.policy_seeds)
-        jobs.push({variant:label,seed,episodes:t.episodes,seconds:t.episodes*duration,decisions:t.episodes*steps});
+        jobs.push({variant:label,seed,episodes:perLearnerEpisodes,seconds:perLearnerSeconds,decisions:perLearnerDecisions});
     }
-    const totals={rows,jobs};
+    const totals={rows,jobs,sharedExposure:Array.isArray(exposure)};
     for (const key of ['runs','episodes','seconds','decisions','validationEpisodes','validationSeconds',
       'finalValidationEpisodes','finalValidationSeconds','evaluationEpisodes','evaluationSeconds',
       'referenceEpisodes','referenceSeconds','recordingBytes']) {
-      totals[key]=rows.reduce((n,r)=>n+r[key],0);
-      expect(Number.isSafeInteger(totals[key]) && totals[key]>=0,
+      totals[key]=rows.some(row=>row[key]===null)?null:rows.reduce((n,r)=>n+r[key],0);
+      expect(totals[key]===null||Number.isSafeInteger(totals[key])&&totals[key]>=0,
         key==='recordingBytes'?'training.recording.byte_limit':'training.episodes','Workload exceeds the planning range.');
     }
+    totals.explicitRecordingBytes=totals.recordingBytes;
+    totals.uncappedRecording=rows.some(row=>row.uncappedRecording);
+    if(totals.uncappedRecording)totals.recordingBytes=null;
     return totals;
   }
 

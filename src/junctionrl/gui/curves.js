@@ -8,8 +8,9 @@
     vehicle_time_loss_s:'Time loss (veh·s)',
     mean_queue_vehicles:'Mean queue (veh)',
     vehicle_wait_s:'Waiting time (veh·s)',
-    arrived:'Arrivals (veh)',
-    return:'Return (reward units)'
+    arrived:'Completed trips (veh)',
+    inserted:'Admitted vehicles (veh)',
+    return:'Undiscounted return (reward units)'
   };
   const finite=Number.isFinite;
   const number=n=>finite(n)?n.toLocaleString('en-US',{maximumFractionDigits:3}):'—';
@@ -78,11 +79,22 @@
       window.push(raw);
       if(window.length>(validation?1:smooth))window.shift();
       const point={episode,raw,value:window.reduce((a,b)=>a+b,0)/window.length,count:window.length,
-        draws:rows.length,seed:rows[0].traffic_seed,checkpoint:rows[0].checkpoint,broken};
+        draws:rows.length,seed:rows[0].traffic_seed,checkpoint:rows[0].checkpoint,broken,
+        service:serviceMeans(rows)};
       points.push(point);byEpisode.set(episode,point);
       broken=false;next=episode+1;
     }
     return {points,byEpisode,bad};
+  }
+  const serviceFields=['scheduled','inserted','arrived','not_inserted','inserted_without_arrival'];
+  function serviceMeans(rows){
+    const totals=[0,0,0,0,0];
+    for(const {scheduled,inserted,arrived} of rows){
+      if(![scheduled,inserted,arrived].every(Number.isSafeInteger)||
+         arrived<0||inserted<arrived||scheduled<inserted)return [];
+      [scheduled,inserted,arrived,scheduled-inserted,inserted-arrived].forEach((n,i)=>{totals[i]+=n});
+    }
+    return totals.map(total=>total/rows.length);
   }
   // Preserve local extrema and delimit gaps while bounding path size by chart width.
   function sample(points,columns){
@@ -152,7 +164,8 @@
     const s=String(v??'');
     return '"'+(/^[\s\x00-\x1f]*[=+@-]/.test(s)?"'":'')+s.replaceAll('"','""')+'"';
   }
-  const direction=k=>k==='return'||k==='arrived'?'Higher is better':'Lower is better';
+  const direction=k=>k==='return'||k==='arrived'||k==='inserted'
+    ?'Higher values':'Check traffic service';
   // Restrict this observation to repeated exposure in one training history.
   // A better return with greater time loss says nothing about the cause.
   function rewardChecks(run){
@@ -378,7 +391,15 @@
           return `<div class="cr-pin-row"><span>${swatch(i)} ${esc(names[i])}</span>${displayed().map(([key,l])=>'<span><small>'+metrics[key]+'</small>'+values(l,i)+'</span>').join('')}<span>${action}</span></div>`;
         }).join('')}</div>
         ${training?available().filter(i=>checks[i].has(pinned)).map(i=>'<p class="cmp-advice">'+esc(names[i])+' · '+esc(checks[i].get(pinned))+'</p>').join(''):''}
-        <p>${training?'Opens the recorded training episode.':'Validation uses frozen weights. No training recording is linked.'} ${selected()?'Values show raw observations followed by trailing means.':''}</p>`;
+        ${available().map(i=>{
+          const p=lines[i].byEpisode.get(pinned);
+          if(!p?.service.length)return '';
+          const [scheduled,admitted,completed,pending,unfinished]=p.service.map(number);
+          return '<p><strong>'+esc(names[i])+'</strong> · '+scheduled+' scheduled · '+admitted+' admitted · '+
+            completed+' completed · '+pending+' never admitted · '+unfinished+' admitted without arrival'+
+            (training?'':' (mean per validation draw)')+'.</p>';
+        }).join('')}
+        <p>${training?'Opens the recorded training episode.':'Validation uses frozen weights.'} ${selected()?'Values show raw observations followed by trailing means.':''}</p>`;
       panel.style.setProperty('--cr-metrics',linked?2:1);
       action('unpin').onclick=()=>{pinned=null;paintPin();clear();change();action('pin').focus({preventScroll:true})};
       for(const b of panel.querySelectorAll('[data-cr-episode]'))b.onclick=()=>card.dispatchEvent(new CustomEvent('curveepisode',{bubbles:true,detail:{index:+b.dataset.crEpisode,episode:pinned}}));
@@ -395,13 +416,13 @@
         (groups.some(g=>g.s.n<4)?'<p>At least four observations are needed to display the quartile box.</p>':'');
     }
     function csv(){
-      const rows=[['source','learner','policy_seed','phase','episode','traffic_seeds','validation_checkpoint','metric','unit_label','preference','raw','plotted','window_size','observations_used','range_start','range_end','selected_episode','visible_points','first_window_episode','warnings']];
+      const rows=[['source','learner','policy_seed','phase','episode','traffic_seeds','validation_checkpoint','metric','unit_label','preference','raw','plotted','window_size','observations_used','range_start','range_end','selected_episode','visible_points','first_window_episode','warnings',...serviceFields]];
       for(const i of available()){
         const r=runs[i];
         for(const [key,data] of displayed()){
           const points=clipped(data[i]);
           for(const p of points){
-            rows.push([r.source,names[i],r.learner?.seed,phase,p.episode,phase==='validation'?seeds(r).join(' '):p.seed,p.checkpoint,key,metrics[key],direction(key),p.raw,p.value,selected()?smooth:1,p.count,xs[view[0]],xs[view[1]],pinned,points.length,p.episode-p.count+1,notes.concat(phase==='training'?checks[i].get(p.episode)||'':'').join(' ').trim()]);
+            rows.push([r.source,names[i],r.learner?.seed,phase,p.episode,phase==='validation'?seeds(r).join(' '):p.seed,p.checkpoint,key,metrics[key],direction(key),p.raw,p.value,selected()?smooth:1,p.count,xs[view[0]],xs[view[1]],pinned,points.length,p.episode-p.count+1,notes.concat(phase==='training'?checks[i].get(p.episode)||'':'').join(' ').trim(),...serviceFields.map((_,j)=>p.service[j])]);
           }
         }
       }

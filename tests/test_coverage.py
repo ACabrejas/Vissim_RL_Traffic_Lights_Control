@@ -69,14 +69,18 @@ def test_command_routes(capsys):
         assert function in {n.name for n in ast.parse(path.read_bytes()).body if isinstance(n, ast.FunctionDef)}
     modules = {"junctionrl." + ".".join(p.relative_to(PACKAGE).with_suffix("").parts).removesuffix(".__main__")
                for p in PACKAGE.rglob("*.py") if "__main__" in p.read_text(encoding="utf8")}
-    # The detached GUI worker runs as a script and has no public command.
-    assert modules == ({"junctionrl.gui.runner"} | {entry.split(":")[0] for entry in declared.values()}
+    # These scripts are invoked by the process supervisors and scheduler recipes.
+    internal = {"junctionrl.gui.runner", "junctionrl.experiments.policy_worker",
+                "junctionrl.deployment._storage_guard"}
+    assert modules == (internal | {entry.split(":")[0] for entry in declared.values()}
                        | set(re.findall(r"python -m (junctionrl[.\w]+)", reference)))
     with pytest.raises(SystemExit) as exit_info:
         cli.main(["--help"])
     assert exit_info.value.code == 0
     commands = re.search(r"\{([\w,-]+)\}", capsys.readouterr().out)[1].split(",")
-    assert set(commands) == names(reference.split("| Under `junctionrl`", 1)[1].split("Additional modules")[0])
+    routes = reference.split("| Under `junctionrl`", 1)[1].split("Additional modules")[0]
+    command_cells = [row.split("|")[1] for row in routes.splitlines() if row.startswith("| `")]
+    assert set(commands) == names("\n".join(command_cells))
 
 
 def test_method_levels_and_options():

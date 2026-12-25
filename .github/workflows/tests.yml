@@ -1,27 +1,102 @@
 name: Tests
+run-name: ${{ github.event_name == 'pull_request' && 'Public PR check' || 'Release candidate checks' }} · ${{ github.sha }}
 
-on: [push, pull_request]
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
+  public-pr:
+    name: Public PR check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - run: python -m pip install ".[gui,deploy,test]"
+      - run: python -m pip check
+      - name: Run focused offline fixtures
+        run: |
+          python -m pytest -q \
+            tests/test_qa040_traffic.py tests/test_qa040_validation.py tests/test_qa040_recovery.py \
+            tests/test_research_plan.py tests/test_research_worker.py tests/test_gui_evidence.py \
+            tests/test_deployment.py tests/test_deployment_operator.py tests/test_deployment_slurm.py
+
+  distribution:
+    name: Build candidate distributions
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - run: python -m pip install build
+      - run: python -m build
+      - run: python examples/check_distribution.py
+      - name: Record the candidate revision and hashes
+        working-directory: dist
+        run: |
+          git rev-parse HEAD > SOURCE_REVISION
+          test "$(cat SOURCE_REVISION)" = "$GITHUB_SHA"
+          sha256sum junctionrl-*.whl junctionrl-*.tar.gz > SHA256SUMS
+          {
+            printf '### Candidate distributions\n\n- Git SHA `%s`\n\n```text\n' "$GITHUB_SHA"
+            cat SHA256SUMS
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-distributions
+          path: dist/
+          if-no-files-found: error
+          retention-days: 1
+
   simulator:
+    name: Full simulator suite (${{ matrix.os }})
+    needs: distribution
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
-      - name: Build and install the core wheel
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-distributions
+          path: dist
+      - name: Verify and install the core wheel
         shell: bash
         run: |
-          python -m pip install build
-          python -m build --wheel
+          (cd dist && test "$(cat SOURCE_REVISION)" = "$GITHUB_SHA" && sha256sum -c SHA256SUMS)
           wheels=(dist/junctionrl-*.whl)
           python -m pip install "${wheels[0]}"
       - name: Check the installed core wheel and CLI outside the checkout
@@ -70,9 +145,13 @@ jobs:
           rl-tsc inspect --run junctionrl-smoke/policies/15/experience
 
   guides:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
@@ -81,6 +160,7 @@ jobs:
 
   docker:
     name: Verify the Linux container
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -114,28 +194,38 @@ jobs:
           retention-days: 1
 
   package:
+    name: Verify candidate ${{ matrix.format }} (${{ matrix.os }}, Python 3.10)
+    needs: distribution
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
-        artifact: ['*.whl', '*.tar.gz']
+        include:
+          - os: ubuntu-latest
+            format: sdist
+            suffix: tar.gz
+          - os: windows-latest
+            format: wheel
+            suffix: whl
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.10'
-      - run: python -m pip install build pytest
-      - run: python -m build
-      - name: Install the built distribution
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-distributions
+          path: dist
+      - name: Verify and install the candidate distribution
         shell: bash
         run: |
-          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          (cd dist && test "$(cat SOURCE_REVISION)" = "$GITHUB_SHA" && sha256sum -c SHA256SUMS)
+          artifacts=(dist/junctionrl-*.${{ matrix.suffix }})
           python -m pip install "${artifacts[0]}"
-      - name: Verify source archive examples and wheel resources
-        run: python examples/check_distribution.py
       - run: python -m pip check
-      - run: python -m pytest -q
       - name: Check installed commands and both import names outside the checkout
         shell: bash
         working-directory: ${{ runner.temp }}
@@ -152,7 +242,7 @@ jobs:
       - name: Install the artifact's optional GUI and deployment planning dependencies
         shell: bash
         run: |
-          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          artifacts=(dist/junctionrl-*.${{ matrix.suffix }})
           python -m pip install "${artifacts[0]}[gui,deploy]"
           python -m pip check
       - name: Check installed GUI resources and export offline deployment bundles
@@ -174,7 +264,7 @@ jobs:
       - name: Install the artifact's simulator extra and run a short comparison
         shell: bash
         run: |
-          artifacts=(dist/junctionrl-${{ matrix.artifact }})
+          artifacts=(dist/junctionrl-*.${{ matrix.suffix }})
           python -m pip install "${artifacts[0]}[gymnasium]"
       - run: python -m pip check
       - run: junctionrl-compare --eval-seeds 1001 --eval-seconds 30

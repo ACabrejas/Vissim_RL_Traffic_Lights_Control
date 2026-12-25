@@ -47,28 +47,54 @@ window.Jobs=(()=>{
     d.showModal();
     return {dialog:d,body:d.querySelector('.job-body'),accept,error};
   }
-  async function prepare(doc,result,name,valid){
+  const showCount=value=>Number.isSafeInteger(value)&&value>=0 ? value.toLocaleString() : '—';
+  function reviewExposure(item,config,index,plan){
+    const training=item.training, learning=item.learning, saves=item.checkpoints;
+    const recording=config?.training?.recording;
+    const allowance=recording?(recording.byte_limit==null?'No explicit cap':
+      showCount(recording.byte_limit)+' B per learner'):'Off';
+    const rows=[
+      ['Requested episodes per learner',training?.requested_episodes_per_learner],
+      ['Projected completed episodes per learner',training?.completed_episodes_per_learner],
+      ['Configured batch size',learning?.configured_batch_size],
+      ['Effective batch size',learning?.effective_batch_size],
+      ['Rollout decisions',learning?.rollout_decisions],
+      ['Retained saves per learner',saves?.count_per_learner],
+      ['Checkpoint validation runs',item.validation?.retained_checkpoints?.episodes],
+      ['Final validation runs',item.validation?.final?.episodes],
+      ['Held-out evaluations incl. baselines',item.evaluation?.total?.episodes]
+    ];
+    const warnings=Array.isArray(item.warnings)?item.warnings:[];
+    return '<details'+(index===0?' open':'')+'><summary>Variant '+(index+1)+' · execution exposure and storage</summary>'+
+      '<div class="job-fields">'+rows.map(([name,value])=>field(name,showCount(value))).join('')+
+      field('Recording',allowance)+'</div>'+
+      (recording?'<p>Record every '+esc(showCount(recording.every_episodes))+' episodes. The recording cap excludes models, logs, reports and temporary storage.</p>':'')+
+      warnings.map(w=>'<p class="job-warning">'+esc(w)+'</p>').join('')+Planner.reviewedControls(plan,index)+'</details>';
+  }
+  async function prepare(doc,result,name,valid,workers=1){
     if(document.getElementById('jobConfirm'))return;
     let plan;
     const {dialog,body,accept,error}=modal('jobConfirm','Run this study locally?',
       '<p role="status">Checking the local environment and preparing YAML…</p>','Confirm and run',async()=>{
         if(!valid())throw Error('The draft changed. Return to review and check it again.');
         let job;
-        try{job=await request('/submit',{jobId:plan.jobId,definition:doc})}
-        catch(e){throw Error(e.message+' Check Jobs before submitting again.')}
+        try{job=await request('/submit',{jobId:plan.jobId,definition:doc,workers})}
+        catch(e){throw Error(e.message+' Check Execution before submitting again.')}
         selected=job.id||plan.jobId;
-        if(dialog.open)Workbench.jobs();
+        if(dialog.open)Workbench.jobs(selected);
       });
     try{
-      plan=await request('/prepare',{definition:doc});
+      plan=await request('/prepare',{definition:doc,workers});
       if(!dialog.open)return;
-      if(!valid()||plan.definitionId!==doc.definitionId||!Array.isArray(plan.yaml)||plan.yaml.length!==doc.variants.length)
+      if(!valid()||plan.definitionId!==doc.definitionId||plan.workers!==workers||
+         !Array.isArray(plan.yaml)||plan.yaml.length!==doc.variants.length)
         throw Error('The prepared settings differ from this review. Reopen the draft.');
-      const s=result.summary;
-      body.innerHTML=`<div class="job-row"><b>${esc(name)}</b><span class="job-badge">CPU · serial</span></div>
-        <div class="job-fields">${field('Variants',plan.yaml.length)}${field('Learner runs',Planner.num(s.runs))}
-        ${field('Episodes',Planner.num(s.episodes))}${field('Training time',Planner.num(s.seconds)+' sim s')}</div>
-        <p>Each variant trains, checks saved policies, evaluates held-out traffic and writes a report. Closing this tab leaves the job running. Check disk space before starting.</p>
+      const exposure=Array.isArray(plan.exposure)?plan.exposure:[];
+      body.innerHTML=`<div class="job-row"><b>${esc(name)}</b><span class="job-badge">Local CPU</span></div>
+        <div class="job-fields">${field('Variants',plan.yaml.length)}${field('Learner runs',doc.variants.reduce((n,v)=>n+v.config.training.policy_seeds.length,0))}
+        ${field('Approved worker limit',workers)}${field('Effective workers · first variant',plan.effectiveLearnerWorkers??'Unavailable')}</div>
+        <p>Approved jobs enter the local queue. Closing this tab leaves the job queued or running. The server checks output and temporary volume headroom. Total disk use and elapsed time are unknown.</p>
+        ${exposure.map((item,i)=>reviewExposure(item,doc.variants[i]?.config,i,plan)).join('')}
         <small>New output directory</small><code class="job-path">${esc(plan.output)}</code>
         <small>Definition · ${esc(short(doc.definitionId))} · JunctionRL ${esc(doc.packageVersion)}</small>
         ${result.warnings.map(w=>'<p class="job-warning">'+esc(w.message)+'</p>').join('')}
@@ -77,6 +103,28 @@ window.Jobs=(()=>{
       if(plan.ready===true&&plan.jobId)accept.disabled=false;
       else error(plan.reason||'Local execution is unavailable.');
     }catch(e){body.textContent='Unable to prepare this study.';error(e.message)}
+  }
+  function serviceEvidence(rows){
+    if(!Array.isArray(rows)||!rows.length)return '';
+    const fields=[['Scheduled','scheduled'],['Admitted','inserted'],['Arrived','arrived'],
+      ['Never admitted','not_inserted'],['Admitted, no arrival','inserted_without_arrival']];
+    const header=fields.map(([label])=>'<th scope="col">'+esc(label)+'</th>').join('');
+    const data=rows.flatMap(draw=>['policies','baselines'].flatMap(group=>
+      Object.entries(draw[group]??{}).map(([key,row])=>
+        '<tr><th scope="row">'+esc(group==='policies'?'Learner '+key:key+' reference')+
+          ' · seed '+esc(draw.trafficSeed)+'</th>'+fields.map(([,field])=>
+          '<td>'+esc(showCount(row[field]))+'</td>').join('')+'</tr>'))).join('');
+    return '<details><summary>Held-out traffic service by draw</summary>'+
+      '<p>Compare admitted and arrived vehicles alongside queue and delay. Delay can look lower when fewer vehicles entered.</p>'+
+      '<div class="job-table-scroll" tabindex="0" aria-label="Traffic service table">'+
+      '<table class="job-learning"><thead><tr><th scope="col">Controller · traffic draw</th>'+header+
+      '</tr></thead><tbody>'+data+'</tbody></table></div></details>';
+  }
+  function validationEvidence(variant){
+    const validation=variant.checkpointValidation;
+    if(!validation)return 'Checkpoint validation details unavailable';
+    if(validation.status==='verified')return 'Checkpoint validation verified · '+showCount(validation.rows)+' rows';
+    return 'Checkpoint validation '+validation.status+' · '+(validation.reason||'Details unavailable');
   }
   function renderStudy(body,job,{plan,results,error}){
     const variants=plan.definition.variants;
@@ -100,6 +148,10 @@ window.Jobs=(()=>{
         <small>${esc(workload.assumptions)}</small>
         ${plan.warnings.map(w=>`<p class="job-warning">V${esc(w.variant)} · ${esc(w.message)}</p>`).join('')}
         <p>Job · ${esc(job.id)}<br>Attempt · ${esc(job.attemptId)}</p>
+        ${variants.map((v,i)=>{
+          const controls=Planner.reviewedControls(plan,i);
+          return controls?`<details><summary>${esc(v.label)} · Scientific settings</summary>${controls}</details>`:'';
+        }).join('')}
         <details><summary>Full approved plan · JSON</summary>${json(plan)}</details>
       </details>
       ${error?'<p class="job-warning">'+esc(error)+'</p>':''}
@@ -108,14 +160,24 @@ window.Jobs=(()=>{
     if(!results)return;
     const section=body.querySelector('.study-results');
     const complete=results.complete===true&&results.variants.length===variants.length&&results.variants.every(v=>v.verified===true);
-    const pairs=complete?results.comparisons:[];
+    const comparable=new Set(results.variants.filter(v=>
+      v.verified===true&&v.checkpointValidation?.status!=='invalid').map(v=>v.variant));
+    const finished=job.state==='completed'&&results.variants.length===variants.length&&results.variants.every(v=>v.verified===true);
+    const validationLimited=results.variants.some(v=>v.checkpointValidation?.status==='invalid');
+    const pairs=finished&&(complete||validationLimited)?
+      results.comparisons.filter(p=>comparable.has(p.left)&&comparable.has(p.right)):[];
     section.innerHTML=`<div class="job-row">
         <select aria-label="Held-out metric">${plan.metrics.map(m=>`<option value="${esc(m)}">${esc(m)}</option>`).join('')}</select>
-        <span class="job-badge">${complete?'Verified':'Incomplete'}</span></div>
+        <span class="job-badge">${complete?'Verified':'Partial or limited'}</span></div>
       <div class="study-values" aria-live="polite"></div>
       <ul>${results.limitations.map(text=>'<li>'+esc(text)+'</li>').join('')}</ul>
       ${results.variants.filter(v=>v.verified).map(v=>`<details><summary>V${esc(v.variant)} · Evidence and learner means</summary>
         <p>Attempt · ${esc(v.attemptId)}</p>
+        <p>${esc(validationEvidence(v))}</p>
+        ${Array.isArray(v.training)?'<p>Training exposure by learner</p><ul>'+v.training.map(t=>
+          '<li>Seed '+esc(t.policySeed)+' · '+esc(showCount(t.episodes))+' episodes · '+esc(showCount(t.decisions))+
+          ' decisions · '+esc(t.checkpoint)+'</li>').join('')+'</ul>':''}
+        ${serviceEvidence(v.trafficAccounting)}
         ${v.citations.map(c=>`<code class="job-path">${esc(c.path)}<br><small>SHA-256 · ${esc(c.sha256)}</small></code>`).join('')}
         ${json({policySeeds:v.policySeeds,metrics:v.metrics})}</details>`).join('')}`;
     const select=section.querySelector('select');
@@ -136,16 +198,62 @@ window.Jobs=(()=>{
     select.onchange=display;
     display();
   }
+  function learnerProgress(job){
+    const info=job.progressInfo;
+    if(!info||info.attemptId!==job.attemptId||info.variant!==job.variant||
+       info.stage!==job.stage||!Array.isArray(info.learners)||!info.learners.length){
+      if(job.state==='queued')return '<p>The approved attempt is queued. Learner observations appear after training starts.</p>';
+      return '<p>'+esc(job.progress||'No learner progress is available for this variant.')+'</p>';
+    }
+    const active=['train','resume'].includes(job.stage)&&['running','cancelling'].includes(job.state);
+    return '<table class="job-learning"><thead><tr><th scope="col">Learner</th><th scope="col">Live activity</th>'+
+      '<th scope="col">Durable checkpoint</th></tr></thead><tbody>'+
+      info.learners.map(row=>{
+        const live=active&&row.liveStatus==='observed'?row.live:null;
+        const activity=live
+          ? (live.currentEpisode!=null?'Episode '+showCount(live.currentEpisode)+' · '+showCount(live.currentEpisodeDecisions)+' decisions in episode':
+             showCount(live.completedEpisodes)+' episodes observed')+
+            '<br><small>'+esc(showCount(live.decisions)+' total decisions · '+stamp(live.updatedAt))+'</small>'
+          : active?'No recent observation':job.state==='queued'?'Queued':'Inactive';
+        const saved=row.committed;
+        return '<tr><th scope="row">Seed '+esc(row.policySeed)+'<br><small>Target '+esc(showCount(row.requestedEpisodes))+
+          ' episodes</small></th><td>'+activity+'</td><td>'+(saved?
+            esc(showCount(saved.episodes)+' episodes · '+showCount(saved.decisions)+' decisions'):
+            'Unavailable')+'</td></tr>';
+      }).join('')+'</tbody></table>';
+  }
+  function failureDetail(job,stderr){
+    if(job.state!=='failed')return null;
+    const cap=job.recordingLimit;
+    if(cap&&Number.isSafeInteger(cap.policySeed)&&Number.isSafeInteger(cap.totalCapBytes)&&
+       Number.isSafeInteger(cap.requiredBytes)&&cap.totalCapBytes>0&&cap.requiredBytes>cap.totalCapBytes){
+      const next=job.studyId?'Use study copy-without-cap to draft a linked study.':'Create a separate draft with a feasible allowance.';
+      return {blocked:true,text:'Recording blocked for learner '+cap.policySeed+' · '+
+        showCount(cap.requiredBytes)+' B required at failure, '+showCount(cap.totalCapBytes)+' B approved. '+
+        next+' Review and approve the new configuration before launch.'};
+    }
+    if(typeof stderr!=='string')return null;
+    const sections=stderr.split(/^\[[^\]\r\n]+\] Attempt (\d+) \/ variant (\d+) \/ ([^\r\n]+)\r?$/m);
+    if(sections.length<5)return null;
+    const [attempt,variant,stage,tail]=sections.slice(-4);
+    if(Number(attempt)!==job.attempt||Number(variant)!==job.variant||stage!==job.stage)return null;
+    if(tail.includes('Dataset byte limit reached before writing the episode')){
+      return {blocked:true,text:'This attempt reached its explicit recording cap. A saved checkpoint, where available, remains on disk. An unchanged recovery can hit the same cap. Review a new copy of the saved study with a feasible recording allowance. Keep the original job and evidence.'};
+    }
+    const error=tail.split(/\r?\n/).reverse().find(line=>/^junctionrl: error: /.test(line));
+    if(error)return {blocked:false,text:error.replace(/^junctionrl: error: /,'').slice(0,300)};
+    return null;
+  }
   function show(requested){
     if(requested)selected=requested;
     const view=document.querySelector('#view');
-    document.querySelector('#toolbar').innerHTML=`<div class="wb-head"><div><h1>Local jobs</h1>
-      <p>Runs continue when this tab closes. Reopen a job here to check its status.</p></div>
+    document.querySelector('#toolbar').innerHTML=`<div class="wb-head"><div><h1>Execution</h1>
+      <p>Pick a queued or saved job to follow learner activity, checkpoints and results. Runs continue when this tab closes.</p></div>
       <div class="wb-tools"><button id="jobsRefresh">Refresh</button></div></div>`;
     window.Batch?.historyButton(document.querySelector('#toolbar .wb-tools'));
     view.innerHTML=`<section class="job-workspace">
       <div class="job-connection" role="status"></div>
-      <div class="job-layout"><section class="box job-sidebar"><h2>Job history</h2>
+      <div class="job-layout"><section class="box job-sidebar"><h2>Local jobs</h2><p id="jobCounts" class="sub"></p>
         <div id="jobList" aria-label="Recorded local jobs">Reading jobs…</div></section>
       <div class="job-detail" hidden>
         <section class="box">
@@ -153,6 +261,8 @@ window.Jobs=(()=>{
           <div class="job-fields" id="jobMetrics"></div>
           <ol id="jobSteps"></ol>
           <p id="jobMessage"></p>
+          <p id="jobFailure" class="job-warning" hidden></p>
+          <section class="job-progress"><h3>Learner progress</h3><div class="job-table-scroll" id="jobLearners" tabindex="0" aria-label="Learner progress"></div></section>
           <div role="alert" class="job-error" id="jobResultError"></div>
           <div class="job-actions"><button hidden id="jobResults" class="primary">Open results</button>
             <button hidden id="jobStudy">Inspect study</button>
@@ -174,7 +284,7 @@ window.Jobs=(()=>{
         <button id="jobStudies">Saved studies →</button></section>
       </div></section>`;
     const node=view.firstElementChild,el=s=>node.querySelector(s);
-    let timer,sequence=0,stream='stdout',logs={},job,known='',activeId=null;
+    let timer,sequence=0,stream='stdout',logs={},job,known='',activeId=null,failedAttempt=null;
     const active=()=>node.isConnected;
     const notice=message=>{el('.job-connection').textContent=message};
     el('#jobStudies').onclick=()=>document.querySelector('[data-nav="studies"]')?.click();
@@ -198,35 +308,51 @@ window.Jobs=(()=>{
         if(b.dataset.jobId===focused)b.focus({preventScroll:true});
         b.onclick=()=>{
           selected=b.dataset.jobId;
-          if(requested){
-            requested=selected;
-            const url=new URL(location.href);
-            url.searchParams.set('monitor',requested);
-            history.replaceState(null,'',url);
-          }
+          requested=selected;
+          rememberJob(selected);
           refresh();
         };
       }
+    }
+    function rememberJob(id){
+      if(!id)return;
+      const url=new URL(location.href);
+      if(url.searchParams.get('monitor')===id)return;
+      url.searchParams.set('monitor',id);
+      history.replaceState(history.state,'',url);
+    }
+    function replaceMarkup(node,html){
+      if(node.innerHTML!==html)node.innerHTML=html;
     }
     function draw(j){
       job=j;
       const state=j.state;
       el('#jobTitle').textContent='Job '+short(j.id);
       if(el('#jobStatus').textContent!==label(state))el('#jobStatus').innerHTML=badge(state);
-      el('#jobMetrics').innerHTML=field('Variant',j.variant+' / '+j.total)+field('Current stage',title[j.stage]||label(j.stage))+
-        field('Attempt',j.attempt)+field('Updated',stamp(j.updatedAt));
+      replaceMarkup(el('#jobMetrics'),field('Variant',j.variant+' / '+j.total)+field('Current stage',title[j.stage]||label(j.stage))+
+        field('Attempt',j.attempt)+field('Stage updated',stamp(j.updatedAt))+field('Approved worker limit',j.workers??1)+
+        (j.queuedAt?field('Queued at',stamp(j.queuedAt)):''));
+      replaceMarkup(el('#jobLearners'),learnerProgress(j));
       const steps=j.investigation?[...stages,'analysis']:stages;
       const pos=steps.indexOf(j.stage==='resume'?'train':j.stage);
-      el('#jobSteps').innerHTML=steps.map((key,i)=>{
+      replaceMarkup(el('#jobSteps'),steps.map((key,i)=>{
         const done=state==='completed'||pos>i;
-        return '<li class="'+(done?'done':pos===i?'now':'')+'">'+(done?'✓ ':i+1+' · ')+title[key]+'</li>';
-      }).join('');
+        const atStage=pos===i;
+        const marker=atStage&&['failed','interrupted'].includes(state)?'halted':atStage?'now':'';
+        return '<li class="'+(done?'done':marker)+'">'+(done?'✓ ':i+1+' · ')+title[key]+
+          (atStage&&marker==='halted'?' · '+label(state):'')+'</li>';
+      }).join(''));
       const retry=['failed','cancelled','interrupted'].includes(state);
       const hint=j.studyId&&retry?'Use study recover in the CLI or Python with the approved study ID and current attempt.':'';
-      el('#jobMessage').textContent=[j.progress,j.message,hint].filter(Boolean).join(' · ');
+      el('#jobMessage').textContent=[j.message,hint].filter(Boolean).join(' · ');
       el('#jobCancel').hidden=!['queued','running'].includes(state);
+      el('#jobCancel').disabled=false;
       el('#jobStudy').hidden=!j.studyId;
       el('#jobRecover').hidden=!!j.studyId||!retry;
+      const failure=failureDetail(j,failedAttempt===j.attemptId?logs.stderr:null);
+      el('#jobFailure').hidden=!failure;
+      el('#jobFailure').textContent=failure?.text??'';
+      el('#jobRecover').disabled=Boolean(failure?.blocked)||(state==='failed'&&failedAttempt!==j.attemptId);
       el('#jobResults').hidden=!j.results?.length;
       el('#jobInvestigation').hidden=!window.Research||!j.investigation;
       el('#jobInvestigation').textContent=state==='completed'?'View investigation report':'View investigation';
@@ -249,6 +375,9 @@ window.Jobs=(()=>{
         const rows=await request('/jobs');
         if(ticket!==sequence||!active())return;
         busy=rows.some(r=>running(r.state));
+        const queued=rows.filter(r=>r.state==='queued').length;
+        const activeJobs=rows.filter(r=>['running','cancelling'].includes(r.state)).length;
+        el('#jobCounts').textContent=queued+' queued · '+activeJobs+' active · '+(rows.length-queued-activeJobs)+' inactive';
         if(!rows.some(j=>j.id===selected)){
           if(requested){
             list(rows);
@@ -258,10 +387,11 @@ window.Jobs=(()=>{
           }
           selected=rows[0]?.id;
         }
+        rememberJob(selected);
         list(rows);
         el('#jobEmpty').hidden=!!selected;
         if(selected!==activeId){
-          el('.job-detail').hidden=true;job=null;logs={};stream='stdout';activeId=selected;
+          el('.job-detail').hidden=true;job=null;logs={};stream='stdout';activeId=selected;failedAttempt=null;
           el('#jobLog').textContent='';
           el('#jobResultError').textContent='';
         }
@@ -272,27 +402,51 @@ window.Jobs=(()=>{
         draw(status);notice('');
         const tail=await request('/logs/'+id);
         if(ticket!==sequence||!active())return;
-        logs=tail;drawLog();
+        logs=tail;
+        if(status.state==='failed'&&failedAttempt!==status.attemptId){
+          stream='stderr';
+          failedAttempt=status.attemptId;
+          draw(status);
+        }
+        drawLog();
       }catch(e){
-        if(ticket===sequence&&active())notice('Refresh unavailable. Displayed data may be stale. '+e.message);
+        if(ticket===sequence&&active()){
+          notice('Refresh unavailable. Displayed data may be stale. '+e.message);
+          el('#jobCancel').disabled=true;
+          el('#jobRecover').disabled=true;
+        }
       }finally{
         if(ticket===sequence&&active())timer=setTimeout(refresh,busy?2000:10000);
       }
     }
     function confirmAction(key){
       const j=job,stop=key==='cancel';
-      if(!j||j.id!==selected||document.getElementById('jobAction'))return;
+      if(!j||j.id!==selected||el(stop?'#jobCancel':'#jobRecover').disabled||document.getElementById('jobAction'))return;
       const {id:jobId,attemptId}=j;
       if(!attemptId){notice('Attempt ID unavailable. Refresh the job before continuing.');return}
+      const actionText=stop ?
+        (j.state==='queued'?'Cancel the approved queued attempt. If it starts before cancellation, uncommitted progress may be lost.':
+          'Request a stop. Progress since the last durable checkpoint may be lost. Existing files stay on disk.') :
+        'Queue another local attempt with the reviewed configuration and worker limit. Training can replay work since the last durable checkpoint. A failed later stage is retried directly.';
       const {accept}=modal('jobAction',stop?'Cancel this job?':'Recover this job?',
         `<p>Job ${esc(short(j.id))} · Variant ${esc(j.variant)} · ${esc(title[j.stage]||label(j.stage))}</p>
          <p>Attempt ${esc(j.attempt)} <code>${esc(attemptId)}</code></p>
-         <p>${stop?'This stops the local process. Progress since the last saved checkpoint may be lost. Existing files stay on disk.':'This starts another local CPU attempt using the saved configuration. Training uses the available checkpoint. A failed later stage is retried directly.'}</p>`,
+         <p>${actionText}</p>`,
         stop?'Confirm cancellation':'Start recovery',async()=>{
           try{
             if(!active()||jobId!==selected||attemptId!==job?.attemptId||
                (stop?!['queued','running'].includes(job?.state):j.state!==job?.state))
               throw Error('The job or attempt has changed.');
+            const latest=await request('/jobs/'+encodeURIComponent(jobId));
+            if(!active()||jobId!==selected||latest.attemptId!==attemptId||
+               (stop?!['queued','running'].includes(latest.state):j.state!==latest.state))
+              throw Error('The job or attempt has changed.');
+            if(!stop&&latest.state==='failed'){
+              if(failureDetail(latest,null)?.blocked)throw Error('The current attempt is blocked by its recording cap.');
+              const latestLogs=await request('/logs/'+encodeURIComponent(jobId));
+              if(failureDetail(latest,latestLogs.stderr)?.blocked)throw Error('An unchanged recovery would reuse the exhausted recording cap.');
+            }
+            if(!active()||jobId!==selected)throw Error('The job selection has changed.');
             await request('/'+key,{jobId,attemptId});
           }catch(error){
             throw Error(error.message+' Return to the monitor and check the current attempt before trying again.');
@@ -313,7 +467,7 @@ window.Jobs=(()=>{
         if(!active()||selected!==j.id||job?.attemptId!==j.attemptId||
            data.plan?.studyId!==j.studyId||data.plan?.definition?.definitionId!==j.definitionId||
            (data.results&&(data.results.studyId!==j.studyId||data.results.jobId!==j.id||data.results.attemptId!==j.attemptId)))
-          throw Error('The job, definition or attempt differs. Refresh Local jobs and inspect again.');
+          throw Error('The job, definition or attempt differs. Refresh Execution and inspect again.');
         renderStudy(body,j,data);
       }catch(e){body.textContent='Study snapshot unavailable.';error(e.message)}
     };

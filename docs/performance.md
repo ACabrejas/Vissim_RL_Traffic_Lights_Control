@@ -35,6 +35,22 @@ Because every repeat replayed the exact same traffic seeds, the spread between m
 
 Turning on `research` recording roughly doubles the median time on both layouts because SUMO has to extract extra per-vehicle and approach measurements at every second. The bytes-per-decision column counts manifests and block headers alongside the compressed payloads. The compression factor divides `raw_column_bytes` by `compressed_column_bytes`, so a factor of 4.0 indicates a compressed block roughly one quarter of the uncompressed column text. Whenever a study needs only signal histories and observed states without additional reward rescoring inputs, choosing `minimal` saves both time and storage. Read the [collection guide](collection.md) to confirm which fields each profile retains.
 
+## Benchmark one learner before choosing a worker count
+
+To time a learner, keep the traffic demand, simulator version, reward, policy seed, recording settings and CPU thread limits fixed. Start with a warm-up. Then alternate which version runs first and retain the results from each pair. Time training, checkpoint validation, evaluation and reporting separately. Once you have checked the measurements and recordings for parity, test several independent learners in a separate run to measure aggregate throughput.
+
+During 0.4.0 development we ran five alternating pairs comparing source revisions `e88bfbb` and `fb14bf7` on the same Windows laptop with libsumo 1.29.0. Each learner trained PPO on the five-leg arterial network for two one-hour episodes with six-second requests and research recording enabled. All five pairs matched on fixed-action replay, decoded experience, checkpoint weights, counters and legacy traffic outcomes. The additional traffic accounting fields were reviewed separately.
+
+| Measurement, median across five runs | 0.3.0 baseline | 0.4.0 development snapshot |
+| --- | ---: | ---: |
+| Wall time from training command through report (seconds) | 56.82 | 58.43 |
+| Committed training time (seconds) | 11.47 | 11.97 |
+| Committed training decisions per second | 104.66 | 100.26 |
+| Peak training process memory (decimal MB) | 349.87 | 352.17 |
+| Run files (decimal MB) | 1.08 | 1.11 |
+
+The median paired wall-time ratio, baseline divided by candidate, was 0.993, with a range of 0.903 to 1.048; the matched fixed-action replay ratio had a median of 0.975 (range 0.943 to 1.070). This test established comparable serial throughput on the measured workload rather than a serial speedup. Notice how much of the ~57–58 s end-to-end wall time sits outside the ~11.5–12.0 s of committed training: process startup, checkpoint validation, held-out evaluation and figure generation all contribute. Treat these numbers as a concrete local reference (~100–105 committed training decisions/s and ~1.1 MB of run files for two one-hour `five_leg` episodes with `research` recording) rather than a cross-machine forecast. Use [the benchmark script](https://github.com/ACabrejas/JunctionRL/blob/main/examples/profile_study.py) to repeat the comparison with two local checkouts. Supply `--duration 3600 --episodes 2 --pairs 5` and keep the Python and simulator dependencies matched. When you scale to multiple independent learners with `--workers`, measure one worker against two on your own host before committing to a long run.
+
 ## Project 10,000 episodes and choose worker counts
 
 Scaling the largest block and median serial rate to 10,000 episodes produces the planning figures below.

@@ -44,3 +44,6 @@
 #batchDialog #batchMatch{font:14px/1.5 Consolas,monospace}
 #batchDialog[data-mode="live"] #batchConfirm:not(:disabled){color:white;background:#963f14;border-color:#963f14}
 #batchDialog #batchConfirm:disabled{opacity:.55;cursor:not-allowed}
+
+#batchDialog .batchResources{margin:12px 0}
+#batchDialog .batchResources p+p{margin-top:6px}

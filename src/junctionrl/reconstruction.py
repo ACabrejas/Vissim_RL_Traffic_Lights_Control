@@ -17,7 +17,7 @@ from time import perf_counter
 from .demand import PROFILES, DemandProfile
 from .junction_env import JunctionEnv
 from .junctions import JUNCTIONS
-from .stages import StageTiming
+from .stages import JUNCTION_STAGE_TIMING, StageTiming
 from .sumo import MAX_SEED
 
 
@@ -131,7 +131,13 @@ class _TraceEnv(JunctionEnv):
             timing=_TIMING, decision_s=config.decision_s,
         )
         self._sumo_options = options
+        self.native_restore = False
         self.frames = []
+
+    def _episode_metrics(self):
+        # A native state load does not rewind the TripInfo output stream.
+        # The diagnostic compares per-second frames and has no valid trip totals.
+        return None if self.native_restore else super()._episode_metrics()
 
     def capture(self, reward):
         conn = self._conn
@@ -256,6 +262,11 @@ def qualify_recording(dataset, episode_id: str) -> Episode:
 
     data = dataset if isinstance(dataset, Dataset) else Dataset(dataset)
     metadata = data.metadata
+    if "observation_profile" in metadata or "reward_combination" in metadata:
+        raise ValueError("Exact replay does not support observation profiles or weighted rewards.")
+    default_timing = asdict(JUNCTION_STAGE_TIMING)
+    if metadata.get("signal_timing", default_timing) != default_timing:
+        raise ValueError("Exact replay requires the default junction signal timing.")
     runtime = metadata.get("runtime", {})
     if (runtime.get("sumo_backend") != "libsumo" or
             runtime.get("packages", {}).get("libsumo") != "1.29.0" or
@@ -482,6 +493,7 @@ def _native(source, index, *, precise, full_reload=False):
             ])
         else:
             sim.loadState(str(checkpoint))
+        env.native_restore = True
         # SUMO does not know the Python controller clock or accumulated metrics.
         # Leave them at the verified prefix values and inspect the restored SUMO state.
         from traci.constants import LAST_STEP_VEHICLE_HALTING_NUMBER
