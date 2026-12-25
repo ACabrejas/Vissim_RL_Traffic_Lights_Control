@@ -4,7 +4,7 @@ The `tempe_i744.net.xml` and `tempe_i744.rou.xml` files are unmodified copies of
 the Sim2Signal Tempe i744 SUMO case at revision
 `3d191f1a2b30b8dd8965544d9705895d64d210d5`. The Sim2Signal team at ASU's
 DaRL Lab built the case from traffic signal data from ADOT and ASU, processed
-with `utdf2gmns` by Xinyu Luo and colleagues.
+with `utdf2gmns` by Xiangyong Luo and colleagues.
 [Pinned source files](https://github.com/DaRL-LibSignal/Sim2Signal/tree/3d191f1a2b30b8dd8965544d9705895d64d210d5/data/raw_data/tempe/i744)
 · [Source acknowledgements and data licences](https://github.com/DaRL-LibSignal/Sim2Signal/blob/3d191f1a2b30b8dd8965544d9705895d64d210d5/DATA_LICENSES.md)
 
