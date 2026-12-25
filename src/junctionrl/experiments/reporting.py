@@ -36,6 +36,26 @@ def service_by_draw(pairs):
     ]
 
 
+def dropout_by_draw(pairs):
+    """Keep same-checkpoint fault contrasts separate from controller contrasts."""
+    output = []
+    for pair in pairs:
+        if "dropout" not in pair:
+            continue
+        fault = pair["dropout"]
+        groups = {}
+        for group in ("policies", "baselines"):
+            groups[group] = {}
+            for name, measured in fault[group].items():
+                clean = _service(pair[group][name])
+                observed = _service(measured)
+                delta = {metric: observed[metric] - value for metric, value in clean.items()
+                         if value is not None and observed[metric] is not None}
+                groups[group][name] = dict(clean=clean, dropout=observed, dropout_minus_clean=delta)
+        output.append(dict(traffic_seed=pair["traffic_seed"], interval_s=fault["interval_s"], **groups))
+    return output
+
+
 def _summarize(values):
     if not values:
         return {"pairs": 0, "mean_delta": None, "min_delta": None, "max_delta": None}
@@ -89,6 +109,10 @@ def validate_summary(config, evaluation, output):
     if output.get("evidence_version") == 1:
         if output["service_by_draw"] != service_by_draw(pairs) or output["independent_learner_seeds"] != len(learners):
             raise ValueError("Reported traffic service or learner count differs from raw evidence")
+    protocol = evaluation.get("evaluation_protocol", {})
+    if (output.get("evaluation_protocol", {}) != protocol
+            or output.get("dropout_by_draw", []) != dropout_by_draw(pairs)):
+        raise ValueError("Reported evaluation protocol or dropout contrasts differ from raw evidence")
     validate_contrasts(evaluation, output)
 
 
@@ -136,16 +160,29 @@ def report(run):
             "policies": summaries,
             "raw_measurements": source.name,
         }
+        if "evaluation_protocol" in evaluation:
+            output["evaluation_protocol"] = evaluation["evaluation_protocol"]
+        if contrasts := dropout_by_draw(pairs):
+            output["dropout_by_draw"] = contrasts
         build(policies, run / "report.html")
-        output["figures"] = _summary(run, config, policies, output)
+        comparison = []
+        if evaluation.get("evaluation_protocol"):
+            try:
+                from .comparison_figure import write_comparison
+
+                comparison = write_comparison(run, manifest(run), evaluation)
+            except ModuleNotFoundError as error:
+                if error.name != "matplotlib":
+                    raise
+        output["figures"] = _summary(run, config, policies, output, comparison)
         write_json(run / "report.json", output)
         from .receipts import record_report
         record_report(run, output["figures"], evidence_version=output["evidence_version"])
     return output
 
 
-def _summary(run, config, policies, output):
-    files = []
+def _summary(run, config, policies, output, comparison=()):
+    files = list(comparison)
     lines = [f"# {config['algorithm']['name']} on {config['environment']['scenario']}", "",
              "[Interactive report](report.html) · [Paired data](report.csv) · [Configuration](manifest.json)",
              "", f"{len(policies)} learner seeds and {len(output['evaluation_traffic_seeds'])} matched traffic draws per learner.",
@@ -168,6 +205,23 @@ def _summary(run, config, policies, output):
                          else str(value) for value in values]
                 table.append(f"| {draw['traffic_seed']} | {label} | " + " | ".join(cells) + " |")
     lines.append("\n".join(table))
+    if faults := output.get("dropout_by_draw"):
+        lines.append("## Detector dropout")
+        lines.append("Dropout and clean cases use the same checkpoint, traffic and observation window. "
+                     "The table reports dropout minus clean for controllers reading the affected lane queue. "
+                     "Inspect `report.json` for the full paired counts and the reviewed fault schedule.")
+        table = ["| Traffic seed | Controller | Fault interval (s) | Change in queue (vehicles) | Change in entered | Change in arrived |",
+                 "|---:|:---|:---|---:|---:|---:|"]
+        for draw in faults:
+            start, end = draw["interval_s"]
+            for group in ("policies", "baselines"):
+                for key, row in draw[group].items():
+                    label = f"Learner {key}" if group == "policies" else key
+                    delta = row["dropout_minus_clean"]
+                    cells = [f"{delta[field]:+,.2f}" if field in delta else "—"
+                             for field in ("mean_queue_vehicles", "inserted", "arrived")]
+                    table.append(f"| {draw['traffic_seed']} | {label} | {start}–{end} | " + " | ".join(cells) + " |")
+        lines.append("\n".join(table))
     summaries = {s["policy_seed"]: s for s in output["policies"]}
     for p in policies:
         summary = summaries[p["seed"]]
@@ -198,7 +252,7 @@ def _summary(run, config, policies, output):
         lines.append("")
     try:
         from .figures import draw
-        files = draw(policies, run)
+        files.extend(draw(policies, run))
     except ModuleNotFoundError as error:
         if error.name != "matplotlib":
             raise

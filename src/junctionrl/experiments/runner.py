@@ -18,6 +18,7 @@ from stable_baselines3.common.callbacks import BaseCallback
 from stable_baselines3.common.logger import TensorBoardOutputFormat
 
 from .algorithms import ALGORITHMS, REGISTRY
+from .config import dropout_reference_ids, evaluation_protocol, evaluation_reference_ids
 from .diagnostics import Diagnostics
 from .policies import MaskedRequests
 from .features import model_parameters
@@ -309,17 +310,36 @@ def _measure(run, config, phase, run_runtime):
     algorithm = ALGORITHMS[config["algorithm"]["name"]]
     models = {seed: algorithm.load(path / "model.zip", device=_device(config)) for seed, path in checkpoints.items()}
     environment = config["environment"]
+    protocol = evaluation_protocol(config["evaluation"]) if phase == "evaluation" else {}
+    references = protocol.get("reference_controllers", {})
+    dropout = protocol.get("detector_dropout")
     pairs = []
     for traffic_seed in config[phase]["traffic_seeds"]:
         policies = {seed: learned_metrics(environment, traffic_seed, model) for seed, model in models.items()}
         baselines = {}
         if phase == "evaluation":
-            baselines = {name: baseline_metrics(environment, traffic_seed, name) for name in ("fixed", "queue")}
-        pairs.append({"traffic_seed": traffic_seed, "policies": policies, "baselines": baselines})
+            baselines = {name: (baseline_metrics(environment, traffic_seed, name, reference=references[name])
+                                if name in references else baseline_metrics(environment, traffic_seed, name))
+                         for name in evaluation_reference_ids(protocol)}
+        pair = {"traffic_seed": traffic_seed, "policies": policies, "baselines": baselines}
+        if dropout is not None:
+            from ..detector_fault import dropout_interval
+
+            pair["dropout"] = {
+                "interval_s": list(dropout_interval(dropout, traffic_seed)),
+                "policies": {seed: learned_metrics(environment, traffic_seed, model, dropout=dropout)
+                             for seed, model in models.items()},
+                "baselines": {name: baseline_metrics(environment, traffic_seed, name,
+                                                      reference=references.get(name), dropout=dropout)
+                              for name in dropout_reference_ids(protocol)},
+            }
+        pairs.append(pair)
     result = {
         "schema_version": SCHEMA_VERSION, "phase": phase, "checkpoints": checkpoint_names,
         "runtime": run_runtime, "pairs": pairs,
     }
+    if protocol:
+        result["evaluation_protocol"] = protocol
     validate_measurements(config, phase, result)
     write_json(output, result)
 

@@ -113,22 +113,40 @@ def manifest(run):
 
 def validate_measurements(config, phase, result):
     """Check coverage and matched demand. Older runs can only verify vehicle counts."""
+    from .config import dropout_reference_ids, evaluation_protocol, evaluation_reference_ids
+
     learners = {str(seed) for seed in config["training"]["policy_seeds"]}
-    references = {"fixed", "queue"} if phase == "evaluation" else set()
+    protocol = evaluation_protocol(config["evaluation"]) if phase == "evaluation" else {}
+    references = set(evaluation_reference_ids(protocol)) if phase == "evaluation" else set()
+    dropout = protocol.get("detector_dropout")
     pairs = result["pairs"]
     if (result["phase"] != phase or set(result["checkpoints"]) != learners
-            or [row["traffic_seed"] for row in pairs] != config[phase]["traffic_seeds"]):
+            or [row["traffic_seed"] for row in pairs] != config[phase]["traffic_seeds"]
+            or result.get("evaluation_protocol", {}) != protocol):
         raise ValueError(f"Unexpected {phase} checkpoint or traffic seed coverage")
     verified = True
     for row in pairs:
         if set(row["policies"]) != learners or set(row["baselines"]) != references:
             raise ValueError(f"Incomplete {phase} policy or reference coverage")
         metrics = [*row["policies"].values(), *row["baselines"].values()]
+        if dropout is not None:
+            from ..detector_fault import dropout_interval
+
+            fault = row.get("dropout", {})
+            if (fault.get("interval_s") != list(dropout_interval(dropout, row["traffic_seed"]))
+                    or set(fault.get("policies", {})) != learners
+                    or set(fault.get("baselines", {})) != set(dropout_reference_ids(protocol))):
+                raise ValueError("Incomplete or inconsistent matched detector dropout evidence")
+            metrics.extend([*fault["policies"].values(), *fault["baselines"].values()])
+        elif "dropout" in row:
+            raise ValueError("Unexpected detector dropout evidence for a clean evaluation")
         digests = {item.get("routes_sha256") for item in metrics}
         if len({item["scheduled"] for item in metrics}) != 1 or len(digests) != 1:
             raise ValueError(f"Different scheduled demand for traffic seed {row['traffic_seed']}")
         digest = digests.pop()
         if digest is None:
+            if protocol:
+                raise ValueError("Reviewed reference and dropout runs require a SUMO route digest")
             verified = False
         elif not isinstance(digest, str) or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError("Invalid SUMO route digest")

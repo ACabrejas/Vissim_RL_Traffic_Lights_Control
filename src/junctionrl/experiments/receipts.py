@@ -8,7 +8,7 @@ from .storage import read_json, write_json
 
 _REQUIRED = {"manifest.json", "evaluation.json", "report.json", "report.html",
              "report.csv", "summary.md"}
-_OPTIONAL = {"validation.json", "checkpoint-validation.json"}
+_OPTIONAL = {"validation.json", "checkpoint-validation.json", "comparison.csv"}
 _RECEIPT = "report-checksums.json"
 
 

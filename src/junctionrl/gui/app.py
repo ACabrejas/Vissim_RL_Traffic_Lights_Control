@@ -237,6 +237,13 @@ class Handler(BaseHTTPRequestHandler):
                 from .. import study
 
                 return self.reply(study.preview(self.server.jobs_root.parent, data))
+            if self.path == "/study/artifacts":
+                from .. import study
+
+                if not isinstance(data, dict) or set(data) != {"jobId", "variant"}:
+                    raise ValueError("Select a local study variant.")
+                return self.reply(study.comparison_artifacts(self.server.jobs_root.parent,
+                                                             data["jobId"], data["variant"]))
             if self.path == "/study/inspect":
                 from .. import study
 

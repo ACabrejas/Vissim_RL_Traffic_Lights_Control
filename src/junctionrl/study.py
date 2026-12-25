@@ -272,6 +272,31 @@ def plan(workspace, job_id):
     return _with_exposure(_load(workspace, job_id)[2])
 
 
+def comparison_artifacts(workspace, job_id, variant):
+    """Read the fixed comparison exports from an approved, verified result."""
+    from .study_results import _reviewed
+
+    folder, job, _ = _load(workspace, job_id)
+    if type(variant) is not int or not 1 <= variant <= job["total"]:
+        raise ValueError("Select a completed study variant.")
+    root, _, _, citations = _reviewed(folder, job, variant)
+    verified = {item["path"]: item["sha256"] for item in citations}
+    files = []
+    for name, media_type in (("comparison.csv", "text/csv"), ("comparison.svg", "image/svg+xml")):
+        expected = verified.get(f"{root.name}/{name}")
+        if expected is None:
+            continue
+        artifact = adapter._local(root / name, root)
+        with artifact.open("rb") as stream:
+            raw = stream.read(4_194_305)
+        if len(raw) > 4_194_304:
+            raise ValueError("Open the comparison files in the run directory for this large report.")
+        if sha256(raw).hexdigest() != expected:
+            raise ValueError("Comparison export changed since report verification.")
+        files.append(dict(name=name, mediaType=media_type, text=raw.decode("utf-8")))
+    return {"files": files}
+
+
 def copy_without_cap(workspace, job_id):
     """Draft a linked study with volume protection and no inherited recording cap."""
     _, _, previous = _load(workspace, job_id)

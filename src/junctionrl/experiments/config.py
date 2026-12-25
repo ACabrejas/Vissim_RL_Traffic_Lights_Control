@@ -15,9 +15,13 @@ from .algorithms import REGISTRY
 
 _SCENARIOS_BY_KIND = {"junction": JUNCTIONS, "single_cross": CROSSROADS, "corridor": CORRIDORS}
 _MAX_TRAFFIC_SEED_RANGE = 1_000_000
+TEMPE_I744 = "tempe_i744"
+TEMPE_DEMAND = "tempe_observed"
 
 
 def scenario_kind(scenario):
+    if scenario == TEMPE_I744:
+        return "junction"
     for kind, scenarios in _SCENARIOS_BY_KIND.items():
         if scenario in scenarios:
             return kind
@@ -37,12 +41,39 @@ def reference_controls(config):
     if env["kind"] != "junction":
         return {"fixedGreenSeconds": None, "requestSeconds": None}
     timing = junction_timing(env)
-    return dict(fixedGreenSeconds=env.get("fixed_green_s", min(JUNCTION_FIXED_GREEN_S,
+    controls = dict(fixedGreenSeconds=env.get("fixed_green_s", min(JUNCTION_FIXED_GREEN_S,
                                                               timing.maximum_green_s or JUNCTION_FIXED_GREEN_S)),
                 requestSeconds=env.get("decision_s", 3),
                 signalTiming=asdict(timing),
                 queueFallsBackToFixed=True,
                 note="The fixed reference requests changes at decision boundaries. Clearance and signal constraints still apply.")
+    evaluation = config["evaluation"]
+    if "reference_controllers" in evaluation:
+        controls["evaluationReferences"] = evaluation["reference_controllers"]
+    if "detector_dropout" in evaluation:
+        controls["detectorDropout"] = evaluation["detector_dropout"]
+    if env["scenario"] == TEMPE_I744:
+        from ..tempe_i744 import route_provenance
+
+        controls["benchmark"] = {
+            phase: [route_provenance(seed, env["duration_s"]) for seed in config[phase]["traffic_seeds"]]
+            for phase in ("training", "validation", "evaluation")
+        }
+    return controls
+
+
+def evaluation_reference_ids(evaluation):
+    return ("fixed", "queue", *evaluation.get("reference_controllers", {}))
+
+
+def dropout_reference_ids(evaluation):
+    from ..detector_fault import AFFECTED_REFERENCES
+
+    return tuple(name for name in evaluation_reference_ids(evaluation) if name in AFFECTED_REFERENCES)
+
+
+def evaluation_protocol(evaluation):
+    return {field: evaluation[field] for field in ("reference_controllers", "detector_dropout") if field in evaluation}
 
 
 def junction_timing(environment):
@@ -50,6 +81,12 @@ def junction_timing(environment):
     from ..stages import JUNCTION_STAGE_TIMING, StageTiming
 
     settings = environment.get("signal_timing")
+    if environment.get("scenario") == TEMPE_I744:
+        from ..tempe_i744 import TIMING
+
+        if settings is not None and settings != asdict(TIMING):
+            raise ValueError("environment.signal_timing must preserve the reviewed Tempe timing")
+        return TIMING
     if settings is None:
         return JUNCTION_STAGE_TIMING
     defaults = asdict(JUNCTION_STAGE_TIMING)
@@ -156,7 +193,8 @@ def normalize_environment(value):
     if not isinstance(kind, str) or kind not in _SCENARIOS_BY_KIND:
         raise ValueError("environment.kind must be single_cross, junction or corridor")
     scenarios = _SCENARIOS_BY_KIND[kind]
-    if scenario not in scenarios:
+    benchmark = kind == "junction" and scenario == TEMPE_I744
+    if scenario not in scenarios and not benchmark:
         raise ValueError(f"environment.scenario must be one of {', '.join(scenarios)}")
     if kind != "corridor" and {"spacing_m", "focus_junction"} & value.keys():
         raise ValueError("spacing_m and focus_junction require the corridor environment")
@@ -184,8 +222,18 @@ def normalize_environment(value):
         if reward not in rewards:
             from ..online_rewards import validate_online_reward
             validate_online_reward(reward, value.get("pedestrians", 0), parameters)
-    demand = value.get("demand", "arterial" if kind == "corridor" else "balanced")
-    profile = demand_profile(demand)
+    demand = value.get("demand", TEMPE_DEMAND if benchmark else "arterial" if kind == "corridor" else "balanced")
+    if benchmark:
+        from ..tempe_i744 import MAX_DURATION_S
+
+        if (demand != TEMPE_DEMAND or value.get("pedestrians", 0) != 0
+                or "stage_indices" in value or "composition" in value):
+            raise ValueError("The Tempe benchmark uses its pinned vehicle demand and all four stages")
+        if _positive(value["duration_s"], "environment.duration_s") > MAX_DURATION_S:
+            raise ValueError(f"environment.duration_s must be at most {MAX_DURATION_S} for a Tempe window")
+        profile = None
+    else:
+        profile = demand_profile(demand)
     environment = {
         "kind": kind, "scenario": scenario,
         "duration_s": _positive(value["duration_s"], "environment.duration_s"),
@@ -199,6 +247,8 @@ def normalize_environment(value):
         from ..reward_catalog import REWARD_CATALOG
 
         if any("demand" in REWARD_CATALOG[t["name"]].positive_fields for t in combination["terms"]):
+            if profile is None:
+                raise ValueError("Demand-normalized reward combinations require a synthetic demand profile")
             rates = [series for arm, series in profile.hourly_rates_by_approach.items()
                      if arm != "N" or scenario not in {"tee", "urban_t"}]
             if any(sum(window) == 0 for window in zip(*rates, strict=True)):
@@ -290,11 +340,19 @@ def normalize(config):
         raise ValueError("training.tensorboard must be true or false")
 
     phases = ("training", "validation", "evaluation")
-    for phase in phases[1:]:
-        _mapping(config[phase], phase, allowed={"traffic_seeds"}, required={"traffic_seeds"})
+    _mapping(config["validation"], "validation", allowed={"traffic_seeds"}, required={"traffic_seeds"})
+    evaluation = _mapping(config["evaluation"], "evaluation", required={"traffic_seeds"},
+                          allowed={"traffic_seeds", "reference_controllers", "detector_dropout"})
     seeds = {phase: _traffic_seeds(config[phase]["traffic_seeds"], f"{phase}.traffic_seeds") for phase in phases}
     if sum(map(len, seeds.values())) != len(set().union(*seeds.values())):
         raise ValueError("Training, validation and evaluation traffic seeds must be disjoint")
+    if environment["scenario"] == TEMPE_I744:
+        from ..tempe_i744 import WINDOWS
+
+        for phase, split in seeds.items():
+            if any(seed not in WINDOWS or WINDOWS[seed].role != phase for seed in split):
+                allowed = ", ".join(str(seed) for seed, window in WINDOWS.items() if window.role == phase)
+                raise ValueError(f"{phase}.traffic_seeds for Tempe must use its fixed source windows ({allowed})")
 
     normalized = {
         "environment": environment, "algorithm": _algorithm(config["algorithm"], environment["kind"]),
@@ -310,6 +368,16 @@ def normalize(config):
         "validation": {"traffic_seeds": seeds["validation"]},
         "evaluation": {"traffic_seeds": seeds["evaluation"]},
     }
+    if "reference_controllers" in evaluation:
+        from ..reference_control import normalize_reference_controllers
+
+        normalized["evaluation"]["reference_controllers"] = normalize_reference_controllers(
+            evaluation["reference_controllers"], environment)
+    if "detector_dropout" in evaluation:
+        from ..detector_fault import normalize_detector_dropout
+
+        normalized["evaluation"]["detector_dropout"] = normalize_detector_dropout(
+            evaluation["detector_dropout"], environment)
     if "recording" in training:
         normalized["training"]["recording"] = _recording(training["recording"])
         settings = normalized["training"]

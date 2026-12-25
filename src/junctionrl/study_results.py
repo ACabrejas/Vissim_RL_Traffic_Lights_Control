@@ -208,12 +208,19 @@ def _traffic_accounting(pairs):
 
 
 def _measure(variant, config, pairs, metrics):
+    from .experiments.config import evaluation_protocol
+    from .experiments.reporting import dropout_by_draw
+
     seeds = config["training"]["policy_seeds"]
     traffic = config["evaluation"]["traffic_seeds"]
     variant.update(algorithm=config["algorithm"]["name"], environment=config["environment"],
                    policySeeds=seeds, trafficSeeds=traffic, metrics={},
                    trafficAccounting=_traffic_accounting(pairs),
                    coverage=dict(expected=len(seeds) * len(traffic), verified=0))
+    if protocol := evaluation_protocol(config["evaluation"]):
+        variant["evaluationProtocol"] = protocol
+    if paired := dropout_by_draw(pairs):
+        variant["dropoutComparison"] = paired
     missing = {}
     rows = {seed: [] for seed in seeds}
     for pair in pairs:
@@ -240,7 +247,8 @@ def _measure(variant, config, pairs, metrics):
     env = config["environment"]
     reference = reference_controls(config)
     return (seeds, traffic, training["episodes"], training["traffic_seeds"], config["validation"],
-            [env.get(k) for k in physical], reference.get("signalTiming"), reference["fixedGreenSeconds"], routes)
+            [env.get(k) for k in physical], reference.get("signalTiming"), reference["fixedGreenSeconds"],
+            evaluation_protocol(config["evaluation"]), routes)
 
 
 def results(job_dir: Path, job: dict, metrics: list[str]) -> dict:
