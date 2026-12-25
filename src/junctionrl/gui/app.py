@@ -249,12 +249,7 @@ class Handler(BaseHTTPRequestHandler):
 
                 if not isinstance(data, dict) or set(data) != {"jobId"}:
                     raise ValueError("Select a local study job.")
-                workspace = self.server.jobs_root.parent
-                try:
-                    return self.reply(study.inspect_comparison(workspace, data["jobId"]))
-                except (OSError, ValueError):
-                    return self.reply(dict(plan=None, results=None,
-                                           error="Verified results unavailable. Check job status and artifacts."))
+                return self.reply(study.inspect_comparison(self.server.jobs_root.parent, data["jobId"]))
             if self.path.startswith("/research/"):
                 return self.reply(_research(self.server, self.path[len("/research/"):], data))
             if self.path.startswith("/batch/"):
