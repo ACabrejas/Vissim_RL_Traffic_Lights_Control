@@ -73,13 +73,16 @@ The study client accepts the following Batch actions. Use the same action names 
 | current, history | jobId | Reopen local receipts without polling |
 | submit | jobId, attemptId, approved_sha256, live | Stage and submit the approved attempt |
 | refresh, cancel | jobId, attemptId, live | Poll or request cancellation |
-| retry | jobId, attemptId | Prepare a successor after failed or cancelled work or interrupted staging. No automatic submission. |
+| reconcile | jobId, attemptId | Release a reservation for the current `PREPARED` attempt when `budget.can_reconcile_locally` is true. Runs offline. |
+| retry | jobId, attemptId | Prepare a successor after failed or cancelled work or interrupted staging. Submission requires approval. |
 | retrieve | jobId, attemptId, archive, live | Verify and store the successful attempt's archive under batch/downloads in the workspace |
 
 Use review.job_id and review.attempt from the receipt. Provider actions require the JSON Boolean live set to true. This flag selects a transport and grants no spending authority. For retrieval supply only the exact archive basename. Check local_verified and archive_sha256. See [deployment](deployment.md) for archive bounds and provider setup.
 
-The ledger reserves the full estimate once before upload. Concurrent attempts recheck available funds. Failed, interrupted, cancelled, completed and uncertain attempts retain their commitments. After a disconnect, reopen current. Reconcile SUBMISSION_UNKNOWN with refresh before considering further work. A repeated accepted study submission returns the recorded state. A retry starts a new attempt and consumes additional allowance. If a legacy job has no corresponding commitment, reconcile its costs before planning further spending.
+The ledger reserves the full estimate before upload. Concurrent attempts recheck available funds. Submitted, failed, cancelled and uncertain attempts retain their commitments. After an interruption, reopen the current receipt. If it is `PREPARED` and `budget.can_reconcile_locally` is true, the ledger can prove that staging never started. Use `reconcile` without a `live` flag, or choose **Reconcile local reservation…** in Batch history. This works with spending off. Reopen the receipt afterward. The estimate carries forward and the quote changes, so you must review and approve the new quote before staging.
+
+If submission is `SUBMISSION_UNKNOWN`, refresh the original attempt and resolve any uncertainty with the project operator before further work. A repeated accepted submission returns the recorded state. A retry starts a new attempt and consumes additional allowance. If a legacy recipe is rejected because it lacks the storage guard, use **Prepare review** for a fresh guarded recipe. Keep the original receipt and resolve any existing provider work and costs first.
 
 **This is a preflight limit on estimated commitments.** Actual invoices can differ. Lowering a limit does not undo charges. Protect the workspace and credentials with host permissions. The study client cannot edit settings or quotes. A client with unrestricted shell, Python, filesystem or provider access could bypass those boundaries. Require human approval at the host and restrict direct provider tools. Offline exports executed independently also fall outside the ledger.
 
-The spending workflow was checked with simulated provider responses. Live Google Batch remains experimental.
+The 0.4.0 spending and recovery controls have been checked with simulated provider responses. Linux container execution and live Google Batch are still unverified for this release candidate. Live Google Batch remains experimental.
