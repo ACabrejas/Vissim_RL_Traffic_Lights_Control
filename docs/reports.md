@@ -4,6 +4,8 @@ Training produces checkpoints and raw logs, while evaluation tests the finished 
 
 Start from a completed run such as `runs/lesson` from the [first practical exercise](first-run.md).
 
+For the clean and dropout comparison figure and its source table, see the [Tempe i744 report workflow](benchmark-tempe.md#read-and-reproduce-the-comparison).
+
 ```sh
 junctionrl evaluate --run runs/lesson
 junctionrl report --run runs/lesson

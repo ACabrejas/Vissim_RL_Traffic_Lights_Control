@@ -4,6 +4,8 @@ Prepare a matched traffic experiment, run it locally and inspect the recorded ev
 
 ## Open a workspace
 
+For reference selection, the paired observation stress test and comparison downloads, follow the [Tempe i744 Workbench recipe](benchmark-tempe.md#run-the-editable-preset).
+
 With JunctionRL installed, use the experiment extra and the SUMO setup for your platform to train. For example, from an activated environment in a source checkout, run
 
 ```sh

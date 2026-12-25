@@ -28,6 +28,7 @@ Once you have followed a single decision you can take several routes through the
 | A junction plan | Match its turns to the [available stage groups](junctions.md) and choose [demand](experiments.md). | Check [clearance and service](stages.md) and the number of vehicles able to enter. |
 | An idea for a controller | [Implement a rule](first-contribution.md) and decide which [observations](observations.md) it may use. | Compare its decisions with a rule that has the same information. |
 | A question about learning | Choose a [reward](rewards.md) and [method](methods.md), then write an [experimental design](design.md). | Check [validation and traffic outcomes](reports.md) alongside the [optimisation traces](diagnostics.md). |
+| A checkpoint to compare with conventional controllers | Follow the [Tempe i744 benchmark](benchmark-tempe.md). | Check route identity, traffic service, clean and dropout arms, and source trace coverage. |
 | An existing dataset | [Inspect the records](offline.md) and determine which quantities can be reconstructed. | Separate related episodes before [fitting a policy](batch-learning.md). |
 | A long list of experiments | [Estimate the resources](performance.md) for a small run, then [distribute independent runs](sweeps.md). | Check the receipts and seed assignments before combining results. |
 

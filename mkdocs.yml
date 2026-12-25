@@ -46,6 +46,7 @@ nav:
       - Investigating a recorded decision: docs/research.md
       - Working with an external AI agent: docs/study.md
       - Training and evaluation: docs/experiments-runner.md
+      - Tempe i744 benchmark: docs/benchmark-tempe.md
       - Recording and recovery: docs/runner-reference.md
       - Reading the report: docs/reports.md
       - Understanding optimiser output: docs/diagnostics.md

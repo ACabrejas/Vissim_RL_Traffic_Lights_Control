@@ -1,5 +1,23 @@
 # Changes and migration
 
+## JunctionRL 0.4.1
+
+### Reference controllers and paired detector dropout
+
+Vehicle-only staged-junction studies with one-second decisions can add Webster, Detector-actuated and Max-pressure references alongside Fixed and Queue. Review the frozen Webster plan and calibration source, actuation gap and detection zone, or pressure movement weights and receiving-lane sensing before running a comparison.
+
+The optional detector-dropout evaluation replaces one incoming-lane queue observation with zero over a repeatable interval. It pairs the learned policy and eligible references with clean runs over the same checkpoint, routes and horizon. Training and checkpoint validation use their ordinary observations.
+
+### Pinned benchmark and offline figure regeneration
+
+The [Sim2Signal Tempe i744 preset](benchmark-tempe.md) provides a bounded example and a 1200-second full-window option. The split uses two training windows, one validation window and three held-out windows from a single authored trace. Its Webster plan was calibrated only on training demand and frozen before evaluation.
+
+With Matplotlib available, `junctionrl report` writes a paired comparison CSV and SVG for the reviewed evaluation protocol. Rebuild them from the saved run evidence and check the report receipt with `junctionrl verify-report`. The Workbench exposes the reviewed settings and matched results for these studies.
+
+### Upgrading an existing workspace
+
+Install 0.4.1 in a fresh environment and finish or recover active jobs with their original installation. Existing study settings retain their Fixed and Queue defaults and existing reports remain readable. The 0.4.0 release had Windows acceptance. Its Linux, Docker and live Batch paths remain unverified.
+
 ## JunctionRL 0.4.0
 
 ### Compare service alongside congestion

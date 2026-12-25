@@ -6,6 +6,8 @@ This reference guides you through one short four-episode run with recording enab
 
 ## Start from an editable preset and preview the run
 
+Use the [Tempe i744 benchmark](benchmark-tempe.md) for a pinned SUMO case with conventional references and a matched detector-dropout check.
+
 If you are setting up your first experiment—or scaling up from a smoke test—start from one of the named configurations instead of assembling YAML by hand. Inspect the built-in presets and their stated assumptions first:
 
 ```sh

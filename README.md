@@ -143,7 +143,9 @@ junctionrl report --run runs/preset-demo
 junctionrl verify-report --run runs/preset-demo
 ```
 
-`junctionrl preset` lists both the bounded `demo` check (1 MB recording cap) and the editable multi-seed `research` preset (three learners, 64 × 900 s episodes, physical-time discounting, no implicit 1 MB cap). `check-config --preview` shows effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before SUMO launches. Use `--workers 2` on `train` or `resume` to run independent CPU learners in separate processes. Open `runs/preset-demo/summary.md` and `report.html` to check reported service counts alongside queue and time loss—see [docs/runner-reference.md](docs/runner-reference.md#start-from-an-editable-preset-and-preview-the-run).
+`junctionrl preset` lists the bounded `demo` check (1 MB recording cap), the editable multi-seed `research` preset (three learners, 64 × 900 s episodes, physical-time discounting, no implicit 1 MB cap), and `tempe_i744`. `check-config --preview` shows effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before SUMO launches. Use `--workers 2` on `train` or `resume` to run independent CPU learners in separate processes. Open `runs/preset-demo/summary.md` and `report.html` to check reported service counts alongside queue and time loss. [Runner guide](docs/runner-reference.md#start-from-an-editable-preset-and-preview-the-run)
+
+For a matched comparison on a published SUMO network and demand trace, export `junctionrl preset tempe_i744 --output tempe.yaml`. Compare a frozen policy with Fixed, Queue, Webster, Detector-actuated and Max-pressure references, then inspect the paired effect of dropping one lane's queue observation. With Matplotlib, regenerate the comparison CSV and SVG offline from saved evidence. The held-out windows all come from one authored trace. [Tempe i744 benchmark guide](docs/benchmark-tempe.md)
 
 ### 4. Structured study CLI for external AI agents
 
@@ -293,7 +295,7 @@ JunctionRL began from doctoral research on traffic signal control and is maintai
 @software{cabrejas_egea_junctionrl,
   author  = {Cabrejas Egea, Alvaro},
   title   = {JunctionRL},
-  version = {0.4.0},
+  version = {0.4.1},
   year    = {2026},
   url     = {https://github.com/ACabrejas/JunctionRL}
 }
