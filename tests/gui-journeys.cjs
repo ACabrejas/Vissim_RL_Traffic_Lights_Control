@@ -169,7 +169,8 @@ test('journey: research presets and portable definitions open independent drafts
   const researchUrl = page.url();
   assert.match(new URL(researchUrl).hash, /^#designer\/[a-f0-9-]{36}$/);
   await page.reload();
-  await expect(name).toHaveValue('Research example');
+  // A full reload reopens the catalogue and draft library from the local server.
+  await expect(name).toHaveValue('Research example', { timeout: 12000 });
   await expect(page).toHaveURL(researchUrl);
 
   await reviewButton(page).click();
@@ -228,7 +229,7 @@ test('journey: create, correct, save, reopen and confirm a named study', limit, 
   await expect(invalidSplit).toHaveAccessibleDescription(/101.*training/i);
   const issue = page.locator('#d-validation').getByRole('button', { name: /101.*training/i });
   await expect(issue).toBeVisible();
-  await reviewButton(page).press('Enter');
+  await page.getByRole('button', { name: /Review study/ }).press('Enter');
   await expect(page.locator('#d-validation')).toBeFocused();
   await expect(page).toHaveURL(originalUrl);
   await issue.press('Enter');
@@ -237,6 +238,8 @@ test('journey: create, correct, save, reopen and confirm a named study', limit, 
   await expect(invalidSplit).not.toHaveAttribute('aria-invalid', 'true');
   await expect(issue).toHaveCount(0);
   const matrix = page.locator('#matrix');
+  await expect(matrix).toContainText('Discount half-life');
+  await expect(matrix).toContainText('Reference interval');
   await expect(matrix.getByRole('row').filter({ hasText: /Baseline/ }).getByRole('cell').nth(2)).toHaveText('12');
   await expect(matrix.getByRole('row').filter({ hasText: /Variant 1/ }).getByRole('cell').nth(2)).toHaveText('18');
   const save = page.getByRole('button', { name: 'Save draft', exact: true });
