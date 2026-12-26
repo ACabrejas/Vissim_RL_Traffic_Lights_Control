@@ -86,7 +86,7 @@ Choose **Export note (JSON)** to keep the revision history, claims and evidence 
 
 ## 3. Decide what to measure
 
-Open the note and choose **Plan investigation**. Under **Saved revision** select *Nine seconds*. Enter `6` in **Alternative interval in seconds**. A blank field keeps the saved study exactly as it stands. A study with one setting can produce a descriptive report. Comparing intervals requires two settings.
+Open the note and choose **Plan investigation**. Under **Saved revision** select *Nine seconds*. If two drafts share a name, compare the draft and source identifiers below the list. Expand **Full draft and source IDs** to check the draft against its Designer address. Verify the cited recording separately under **Source decisions**. Enter `6` in **Alternative interval in seconds**. A blank field keeps the saved study exactly as it stands. A study with one setting can produce a descriptive report. Comparing intervals requires two settings.
 
 Choose one **Measurement** before looking at the outcomes.
 

@@ -331,6 +331,50 @@ test('Cite signals, append a correction and review a bounded local comparison', 
   const {drafts} = await local('/research/list',{});
   assert.equal(drafts.length,2);
 
+  // An otherwise identical revision from another source must be identifiable
+  // before preview. Force matching short prefixes and a long name on a phone.
+  {
+    const picker = await context.newPage();
+    const original = structuredClone(drafts.find(d=>d.draft.id===plan.draftId));
+    original.draft.name = 'Morning crossing '.repeat(5).trim();
+    const different = id => id.slice(0,-1)+(id.endsWith('1')?'2':'1');
+    const twin = {...original.draft,id:different(original.draft.id),source:different(original.draft.source)};
+    await picker.route('**/*', async r=>{
+      const request=r.request(), url=new URL(request.url());
+      if(url.origin!==origin||!(request.method()==='GET'||['/research/read','/research/list'].includes(url.pathname))){
+        errors.push('Unexpected picker request '+url.pathname);
+        return r.abort();
+      }
+      if(url.pathname==='/research/list'){
+        const data=await (await r.fetch()).json();
+        return r.fulfill({json:{...data,drafts:[original,{...original,draft:twin}]}});
+      }
+      return r.continue();
+    });
+    await picker.setViewportSize({width:320,height:720});
+    await picker.goto(origin+'/#notebook');
+    await picker.click('[data-note]');
+    await picker.click('#planNote');
+    await picker.waitForSelector('#researchDraft');
+    const options=await picker.locator('#researchDraft option').allTextContents();
+    assert.equal(options.length,2);
+    assert.notEqual(options[0],options[1]);
+    await picker.getByText('Full draft and source IDs',{exact:true}).press('Enter');
+    for(const [index,d] of [original.draft,twin].entries()){
+      await picker.selectOption('#researchDraft',d.id);
+      const summary=await picker.innerText('#researchSelection');
+      const ids=await picker.innerText('#researchIDs');
+      assert.ok(summary.includes(d.name));
+      for(const id of [d.id,d.source]){
+        assert.ok(options[index].includes(id));
+        assert.ok(summary.includes(id));
+        assert.ok(ids.includes(id));
+      }
+      assert.ok(await picker.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }
+    await picker.close();
+  }
+
   // An edit from another tab invalidates the old proposal, even for the same seeds.
   await preview('Reviewer B',plan.draftId);
   await action('#researchPropose','propose');

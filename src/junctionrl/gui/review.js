@@ -85,7 +85,7 @@ window.ResearchReview = (() => {
     }).join('');
     return `<article class="box">
       <div class="rr-row"><h2>${esc(intervals)} · ${esc(base.algorithm.name.toUpperCase())}</h2><span class="tag">Validated plan</span></div>
-      <p>Revision ${esc(request.base.revision)} · ${esc(base.environment.scenario.replaceAll('_',' '))} · ${esc(heading(plan.metric))}</p>
+      <p>Draft ${esc(plan.draftId)} · Revision ${esc(request.base.revision)} · ${esc(base.environment.scenario.replaceAll('_',' '))} · ${esc(heading(plan.metric))}</p>
       <p>${plan.alternative == null ? 'Use the saved study without changes.' :
         'Only add a ' + esc(plan.alternative) + ' s decision interval. Keep every other setting fixed.'}</p>
       <div class="rr-stats">${chip('Variants',w.variants)}${chip('Learner runs',w.learners)}
@@ -114,11 +114,28 @@ window.ResearchReview = (() => {
       ui.bind('Studies',()=>Workbench.studies());
       return;
     }
+    // Keep the identifying part visible even when a native select clips a long name.
+    function distinctPrefix(key) {
+      const values = [...new Set(drafts.map(({draft}) => draft[key]).filter(Boolean))];
+      let width = 8;
+      while (new Set(values.map(v => v.slice(0,width))).size < values.length) width++;
+      return id => id ? id.slice(0,width) : 'unavailable';
+    }
+    const draftRef = distinctPrefix('id'), sourceRef = distinctPrefix('source');
+    const labels = new Map();
+    for (const {draft:d} of drafts) labels.set(d.name,(labels.get(d.name)||0)+1);
+    function option(d) {
+      const title = d.name+' · Rev '+d.revision+' · '+(d.config.environment.decision_s ?? 3)+' s';
+      const ref = 'Draft '+draftRef(d.id)+' · Source '+sourceRef(d.source);
+      const label = labels.get(d.name)>1 ? ref+' · '+title : title+' · '+ref;
+      return `<option value="${esc(d.id)}">${esc(label)}</option>`;
+    }
     const ui = view(ctx, `<div class="rr-grid"><article class="box">
       <h2>Study and measurement</h2>
       <p class="rr-callout">Preview the settings and workload first. Then choose whether to save a proposal for review or confirm a local run.</p><form id="researchSetup">
-      <label>Saved revision<select id="researchDraft">${drafts.map(({draft:d}) =>
-        `<option value="${esc(d.id)}">${esc(d.name)} · Rev ${esc(d.revision)} · ${esc(d.config.environment.decision_s ?? 3)} s</option>`).join('')}</select></label>
+      <label>Saved revision<select id="researchDraft" aria-describedby="researchSelection">${drafts.map(({draft})=>option(draft)).join('')}</select></label>
+      <p id="researchSelection" role="status"></p>
+      <details><summary>Full draft and source IDs</summary><dl class="rr-facts" id="researchIDs"></dl></details>
       <label>Alternative interval in seconds<input type="number" min="1" step="1" id="researchAlternative" aria-describedby="researchLimit" placeholder="Keep saved settings"></label>
       <small id="researchLimit"></small>
       <label>Measurement<select id="researchMetric" aria-describedby="researchDefinition"><option value="response">Signal response · training</option>
@@ -138,6 +155,9 @@ window.ResearchReview = (() => {
       drafts.find(row => row.draft.comparison?.values?.length === 0);
     if (baseline) draft.value = baseline.draft.id;
     function options() {
+      const d = selected().draft;
+      q('#researchSelection').textContent = d.name+' · Rev '+d.revision+' · Draft '+draftRef(d.id)+' · Source '+sourceRef(d.source);
+      q('#researchIDs').innerHTML = line('Draft',d.id)+line('Source',d.source || 'Unavailable');
       alternative.value = '';
       alternative.disabled = !!selected().draft.comparison?.values?.length;
       q('#researchLimit').textContent = alternative.disabled ? 'This revision already contains a comparison. Use its saved settings, or select a single baseline to add an interval.' :
@@ -184,7 +204,7 @@ window.ResearchReview = (() => {
           bind('Run', () => {
             const choice=q('.rr-choice');
             choice.innerHTML = `<h2>Authorize this local study once?</h2>
-              <p>${esc(plan.reviewer)} · Revision ${esc(plan.request.base.revision)} · ${esc(heading(plan.metric))} · Local CPU</p>
+              <p>${esc(plan.reviewer)} · Draft ${esc(plan.draftId)} · Revision ${esc(plan.request.base.revision)} · ${esc(heading(plan.metric))} · Local CPU</p>
               <p>The local worker will train ${esc(plan.workload.episodes)} episodes across ${plan.workload.variants === 1 ? "one variant" : "both variants"}, evaluate, report and stop. Closing the browser leaves the worker running.</p>
               <div class="rr-actions">${button('Back','Back')}${button('ConfirmRun','Confirm run and report',true)}</div>`;
             const back=()=>{instruction();q('#researchRun').focus()};
