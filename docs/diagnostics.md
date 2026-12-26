@@ -2,7 +2,7 @@
 
 Open `report.html` inside a completed experiment directory and find **Optimisation diagnostics** alongside the episode curves and the [paired traffic results](reports.md). A falling value or temporal-difference loss can reflect a closer fit to the targets used in those updates. Policy and entropy losses describe different parts of the learning objective. Check queue length, completed arrivals and vehicle time loss on the same held-out traffic draws before concluding that the controller drives the junction better.
 
-This chapter walks through the file where those scalars are stored, explains what each update clock measures, works through the replay probes, distributional bounds and recurrent batch diagnostics, and closes with process time, memory and disk budgets. Every field name reflects the instrumentation in `src/junctionrl/experiments/diagnostics.py` and `src/junctionrl/experiments/storage.py`.
+The runner records learner updates, live progress and durable checkpoints separately. The examples below use the JunctionRL 0.6.0 fields in `experiments/diagnostics.py`, `experiments/progress.py` and `experiments/runner.py`.
 
 ## Follow the committed rows in `diagnostics.jsonl`
 
@@ -21,7 +21,7 @@ Every JSON line stores six standard fields.
 | `elapsed_s` | Wall seconds elapsed since the start of the current attempt |
 | `metrics` | Finite scalar measurements collected from the learner, probes and system |
 
-Whenever a scalar from the learner, replay probe or resource monitor evaluates to `NaN` or infinity, strict JSON serialisation would fail. The logger omits that value from `metrics` and lists its key under an optional `nonfinite` array on the same row. Treat any entry in `nonfinite` as an immediate sign of numerical divergence, overflow or an invalid reward scale that should be inspected before trusting later checkpoints.
+The logger omits nonfinite learner and replay probe scalars from `metrics` and lists their keys in the optional `nonfinite` array. Inspect the affected update, inputs and reward scale before interpreting later checkpoints. A missing optional resource counter can simply mean that the platform did not supply it.
 
 A crash partway through training can leave extra lines appended after the last committed checkpoint. Suppose a run saved a checkpoint whose `state.json` records `diagnostic_bytes` equal to 2,400, and the process later wrote two more lines bringing `diagnostics.jsonl` to 2,850 bytes before losing power. Those trailing 450 bytes belong to uncommitted work. When `junctionrl resume` restarts the run, the logger truncates `diagnostics.jsonl` back to 2,400 bytes so replayed updates never get counted twice. To inspect only the committed history of the current checkpoint in Python, slice the file at `diagnostic_bytes`.
 
@@ -73,6 +73,19 @@ Work through a small batch containing two sequences, one with three valid decisi
 
 The field `sequence/episode_starts` counts active episode-start flags multiplied by the validity mask across those pooled batches. Repeated PPO epochs iterate over the same rollout buffer more than once, so one real episode start can be counted multiple times inside a single diagnostic row. In addition, a minibatch boundary can slice inside a long episode, beginning a recurrent sequence away from an episode start. Treat a persistently high `sequence/padding_fraction` as wasted computation spent carrying padded slots through the LSTM layers.
 
+## Separate live progress from recovery evidence
+
+For a local Workbench attempt, inspect `policies/<seed>/progress-<attemptId>.json` alongside the job status. Match both the attempt and the learner. The runner throttles ordinary writes to once every two seconds and attempts an immediate update on checkpoint publication and learner completion. A delayed timestamp or missing progress file alone cannot establish failure. A standalone CLI run normally has no attempt file.
+
+| Question | Evidence |
+| --- | --- |
+| How much traffic has the learner seen? | Live `completedEpisodes`, `currentEpisodeDecisions` and cumulative `decisions` |
+| How fast is this attempt running? | `attemptDecisionsPerSecond` excludes decisions inherited from the prior checkpoint. It can be null during startup. |
+| What will recovery restore? | Check `committedEpisodes` and `committedDecisions` against the `state.json` selected by `latest.json`. The pointer is authoritative. |
+| Has the study finished? | Check job stage and status. Learner completion still leaves validation, evaluation and reporting. |
+
+For example, a live count of 11 with 10 committed means episode 11 may have to run again. A compressed block under `experience/.pending/` does not advance the checkpoint. On recovery the recorder publishes pending blocks covered by the checkpoint and renames excess blocks with a `.discarded` suffix. Keep the directory intact.
+
 ## Budget time, memory and disk space
 
 Every diagnostic row adds process measurements, and `state.json` preserves cumulative time and checkpoint size just before publishing a checkpoint. Check the scope column carefully before comparing numbers across machines or adding storage budgets together.
@@ -85,5 +98,9 @@ Every diagnostic row adds process measurements, and `state.json` preserves cumul
 | `resource/peak_cuda_allocated_bytes` | PyTorch's peak allocated tensor memory on the training CUDA device, when running on CUDA. Excludes reserved allocator cache and other GPU processes. |
 | `training_elapsed_s` in `state.json` | Cumulative recorded training seconds immediately before writing that checkpoint. Earlier checkpoints without a timer cannot supply prior elapsed time. |
 | `checkpoint_payload_bytes` in `state.json` | Combined byte length of `model.zip` and, for off-policy agents, compressed `replay.pkl.gz`. Budget separately for `state.json`, retained earlier checkpoints, logs and recorded datasets. |
+
+Use `junctionrl storage --run runs/example` to inspect actual files. Each retained `state.json` repeats the episode history up to that checkpoint. Frequent saves can make this a substantial expense even for PPO. The report builder also reads committed diagnostics into memory. A short rollout increases the number of captures for the same decision budget.
+
+The local runner checks space at the output and simulator temporary paths even with recording off. The default reserve is 512 MiB. `JUNCTIONRL_LOCAL_RESERVE_BYTES` sets a nonnegative byte count for the process. These checks cannot reserve space against concurrent writers or predict final size. An explicit recording cap applies separately per learner. Freeing disk space alone leaves that cap unchanged. For a blocked Workbench attempt, `recording-blocked.json` in the policy directory, when present, gives the attempt ID and minimum bytes needed at the failing write. The remaining episodes can require more.
 
 When you want to trace whether a smooth diagnostic curve actually improved the junction, continue to [reading an experiment report](reports.md). For validation splits across recorded episode families, action support and regularisation penalties in offline algorithms, see [batch learning](batch-learning.md).

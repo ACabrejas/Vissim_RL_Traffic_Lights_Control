@@ -26,7 +26,14 @@
 @media(max-width:900px){.cs-layout{grid-template-columns:1fr}.cs-layout .box{padding:16px}}
 @media(forced-colors:active){.cs-toggle input{appearance:auto}.cs-toggle input:before{display:none}}
 
-.cs-local-grid{display:grid;grid-template-columns:1.65fr 1fr;gap:20px;margin-top:22px}
+.cs-links{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+.cs-links button{font-size:15px}
+.cloud-settings h2{scroll-margin-top:20px}
+.cloud-settings #cs-studies{margin-top:16px}
+.cloud-settings [aria-invalid=true]{border:2px solid #a43c20}
+#cs-feedback:not(:empty){font-size:16px;padding:10px 12px;background:#eef4f6;border-left:4px solid #36627c}
+.cloud-settings form:has([aria-invalid=true]) #cs-feedback{background:#fff5ed;color:#803315;border-color:#ac4919}
+.cs-local-grid{display:grid;grid-template-columns:1fr 1.65fr;gap:20px;margin-top:22px}
 .cs-local-grid>.box{min-width:0;padding:20px}
 .cs-local-grid h2{font-size:17px;margin-bottom:12px}
 .cs-definition{margin:0;display:grid;gap:9px}

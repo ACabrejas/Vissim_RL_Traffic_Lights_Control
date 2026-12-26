@@ -312,7 +312,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
   const option=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
   const swatch=i=>`<i class="cmp-dot" aria-hidden="true" style="background:${palette[i%palette.length]}"></i>`;
   const configTag=g=>`<span class="cmp-id" data-tip="Config ${g.configId} · Same stored settings except the learner seed list">${g.configId}</span>`;
-  const runLink=(g,i)=>`<button class="cmp-link" data-open="${i}" aria-label="Inspect ${esc(g.name)}, configuration ${g.configId}">${configTag(g)}${swatch(i)}<span>${esc(g.name)}</span><span aria-hidden="true">↗</span></button>`;
+  const runLink=(g,i)=>`<button class="cmp-link" data-open="${i}" aria-description="Inspect final evaluation">${configTag(g)} ${swatch(i)}<span>${esc(g.name)}</span><span aria-hidden="true">↗</span></button>`;
   const List=items=>`<ul>${items.map(msg=>'<li>'+esc(msg)+'</li>').join('')}</ul>`;
   const drawCount=seeds.length;
   const overlap=groups.length?seeds.filter(s=>groups.every(g=>g.rows.has(s))).length:0;
@@ -326,12 +326,19 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       <td>${g.run.report&&Number.isSafeInteger(g.run.index)?'<a href="/report/'+g.run.index+'" target="_blank" rel="noopener" aria-label="Source report for '+esc(g.name)+' (opens in new tab)">Report ↗</a>':'No saved report'}</td></tr>`;
   }).join('');
   container.innerHTML=`<div class="cmp">
+    <nav class="cmp-links" aria-label="Comparison sections">
+      <button data-show-coverage>Check sources</button>
+      <button data-section="curves">Learning curves</button>
+      ${paired?'<button data-section="trade">Trade-offs</button>':''}
+      <button data-section="config">Settings · ${diff.length} changed</button>
+    </nav>
     <section class="box cmp-summary">
       <div class="head"><div><h2>Held-out comparison ${help('Each row is one trained learner. A traffic seed specifies a demand draw. Repeating a draw with the same policy does not create another independent learner.')}</h2>
         <p class="sub">${groups.length} learners · ${model.configurations.length} configuration${model.configurations.length===1?'':'s'} · ${replication} learner seed${replication==='1'?'':'s'} per configuration · ${overlap} / ${drawCount} common traffic draws</p></div>
         <div class="cmp-actions"><span class="cmp-status ${paired&&!model.unverified.length?'':'cmp-warn'}">${!paired?'Pairing unavailable':model.unverified.length?'Seeds and counts only':'Matched routes'}</span>
         <button data-csv ${!seeds.length?'disabled':''}>Export CSV ↓</button></div>
       </div>
+      <p class="cmp-guide">Held-out traffic tests the saved policy on separate demand draws. Choose an outcome and a reference, then check how many vehicles each controller served.</p>
       ${blocks.length?'<div class="cmp-block"><b>Showing individual draws only. Cross-run averages and differences are withheld.</b>'+List(blocks)+
         '<p>Check the affected runs below. For a paired comparison, select runs with the same held-out protocol and complete reports. If routes differ, use runs based on the same saved traffic inputs.</p>'+coverageButton+'</div>':''}
       <div class="cmp-notes"><div>
@@ -375,6 +382,15 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
   }
   const bindCoverage=host=>host.querySelectorAll('[data-show-coverage]').forEach(button=>button.onclick=focusCoverage);
   bindCoverage(container);
+  container.querySelectorAll('[data-section]').forEach(button=>button.onclick=()=>{
+    const section=el('.cmp-'+button.dataset.section);
+    if(section.matches('details'))section.open=true;
+    const heading=section.querySelector('h2, summary')||section;
+    if(!heading.matches('summary'))heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    heading.scrollIntoView({block:'start'});
+  });
+  if(typeof window.renderCurves!=='function')el('[data-section=curves]').hidden=true;
   const chosen=()=>[el('[data-cmp-metric]').value,el('[data-cmp-ref]').value,
     el('[data-cmp-draw]').value==='all'?null:Number(el('[data-cmp-draw]').value)];
   function setupTrade(){
@@ -389,7 +405,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     function filter(seed){
       const control=el('[data-cmp-draw]');
       control.value=seed===null?'all':String(seed);
-      control.dispatchEvent(new Event('change'));
+      control.dispatchEvent(new Event('change',{bubbles:true}));
     }
     reset.onclick=()=>filter(null);
     function draw(){
@@ -477,10 +493,16 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     change();
   }
 
+  const bindRunLinks=()=>container.querySelectorAll('[data-open]').forEach(button=>
+    button.onclick=()=>{
+      const draw=el('[data-cmp-draw]');
+      openRun(groups[Number(button.dataset.open)].run.index,draw.disabled?'all':draw.value);
+    });
   function render(){
     if(!seeds.length){
       el('.cmp-results').innerHTML='<p class="cmp-block">These manifests declare no held-out traffic. Open coverage to identify the selected runs and check their source reports.</p>'+coverageButton;
       bindCoverage(el('.cmp-results'));
+      bindRunLinks();
       return;
     }
     const [metric,ref,seed]=chosen();
@@ -507,16 +529,24 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     const notes=paired&&invalid?'<div class="cmp-block"><p>A learner value, matching reference or scheduled count is unavailable. Its difference is withheld. Try another outcome or draw, or open coverage to locate the source reports.</p>'+coverageButton+'</div>':'';
     const detail=paired&&seed===null&&seeds.length>1&&seeds.length<=50?
       '<details class="cmp-draws"><summary>Individual traffic draws · '+esc(name)+' ('+esc(unit)+')</summary>'+
-      '<div class="cmp-scroll"><table class="cmp-table"><thead><tr><th>Traffic seed</th>'+
+      '<div class="cmp-scroll" tabindex="0" role="region" aria-label="Individual traffic draws"><table class="cmp-table"><thead><tr><th>Traffic seed</th>'+
       groups.map(g=>'<th>'+esc(g.name)+'</th>').join('')+'</tr></thead><tbody>'+
       seeds.map(n=>'<tr><th><button class="cmp-link" data-draw-id="'+n+'">'+n+' ↗</button></th>'+
         groups.map(g=>'<td>'+number(g.rows.get(n)?.[metric],digits)+'</td>').join('')+'</tr>').join('')+
       '</tbody></table></div></details>':'';
-    const preference=lower?'Lower values only support a benefit when service and exposure are comparable':'Higher values indicate more traffic service';
+    const preference=lower?'Before treating a lower value as better, check equal time windows and comparable admissions and completions.':'Compare admissions and completions over equal time windows.';
     const meta=seed===null?'Mean of paired draws':'Traffic seed '+seed;
     el('.cmp-announcement').textContent=name+' · '+meta+' · '+rows.length+' learner rows.'+(invalid&&paired?' Some differences are withheld.':'');
     el('.cmp-results').innerHTML=`<div class="cmp-meta"><strong>${name} · ${unit} ${help(metricHelp[metric])}</strong><span>${meta} · ${preference}</span></div>
-      <div class="cmp-scroll">
+      ${paired?`<div class="cmp-reading">
+        <strong>${rows.filter(r=>r.delta!==null).length} of ${rows.length} differences available</strong>
+        <span>Learner minus ${esc(base.name)} · A negative value means ${lower?'less '+esc(name.toLowerCase()):'fewer '+esc(name.toLowerCase())}.</span>
+      </div>`:''}
+      <div class="cmp-scroll-guide" hidden>
+        <span>More columns · Scroll across or use the arrow keys inside the table.</span>
+        <button data-table-end>Service counts →</button>
+      </div>
+      <div class="cmp-scroll" tabindex="0" role="region" aria-label="Learner outcomes and service counts">
         <table class="cmp-table cmp-outcomes"><thead><tr>
           <th>Config · learner seed</th><th>Learner</th>
           ${paired?`<th>${esc(base.name)}</th><th>Δ from reference ${help('Each difference is learner minus reference on the same traffic draw. The all-draw view averages differences before rounding. The centre of the track is zero. Each chart scales to the largest absolute difference.')}</th><th>Pairs</th>`:''}
@@ -535,11 +565,26 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
           <td data-title="Teleports / colliding vehicles">${counts([r.teleports,r.collisions])}</td></tr>`).join('')}</tbody></table>
       </div>${notes}${advisory}
       <p class="sub cmp-caption">${paired?'Δ = learner − reference. Interpret alongside service counts. ':''}CSV contains one row per selected traffic draw and learner.</p>${ranges}${detail}`;
+    const guide=el('.cmp-scroll-guide'),scroll=guide.nextElementSibling;
+    const jump=guide.querySelector('button');
+    function updateGuide(){
+      guide.hidden=scroll.scrollWidth<=scroll.clientWidth+1;
+      const atEnd=scroll.scrollWidth-scroll.clientWidth-scroll.scrollLeft<=1;
+      jump.textContent=atEnd?'← Learner values':'Service counts →';
+      jump.onclick=()=>{scroll.scrollLeft=atEnd?0:scroll.scrollWidth};
+    }
+    scroll.onscroll=updateGuide;
+    const resize=new ResizeObserver(()=>{
+      if(scroll.isConnected)updateGuide();
+      else resize.disconnect();
+    });
+    resize.observe(scroll);
+    updateGuide();
     container.querySelectorAll('[data-draw-id]').forEach(button=>button.onclick=()=>{
       const select=el('[data-cmp-draw]');
       select.value=button.dataset.drawId;select.dispatchEvent(new Event('change',{bubbles:true}));select.focus();
     });
-    container.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openRun(groups[Number(button.dataset.open)].run.index));
+    bindRunLinks();
     bindCoverage(el('.cmp-results'));
   }
   container.querySelectorAll('.cmp-filters select').forEach(s=>s.onchange=render);

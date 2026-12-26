@@ -86,6 +86,7 @@ test('Batch history and explicit actions stay behind the capability gate', async
   page.setDefaultTimeout(3500);
   const errors = [], calls = [];
   page.on('pageerror', e => errors.push(e.message));
+  let loseRefresh = false;
   let capabilities, currentOverride, modeAfterRead, checked = false;
   const receipt = {review, review_sha256: digest, budget, state: 'PREPARED', local_verified: false,
                    updated: '2026-01-01T00:00:00Z'};
@@ -121,7 +122,13 @@ test('Batch history and explicit actions stay behind the capability gate', async
           }
           case 'history': return send({attempts: [receipt]});
           case 'submit': receipt.state = 'SUBMISSION_UNKNOWN'; return send(receipt);
-          case 'refresh': receipt.state = 'RUNNING'; return send(receipt);
+          case 'reconcile':
+            receipt.budget = {...disabled, committed:'2.5', remaining:'2.5', can_reconcile_locally:false};
+            return send(receipt);
+          case 'refresh':
+            if (loseRefresh) { loseRefresh = false; return route.abort(); }
+            receipt.state = 'RUNNING';
+            return send(receipt);
           case 'cancel': receipt.state = 'CANCEL_REQUESTED'; return send(receipt);
           case 'open': return send({indices:[0]});
           case 'retry':
@@ -213,7 +220,12 @@ test('Batch history and explicit actions stay behind the capability gate', async
   for (const [view,reason] of [
     [undefined,'Spending details unavailable'],[unknown,unknown.reason],[disabled,'Cloud spending · Off'],
     [{...disabled,committed:null,remaining:null,reason:'Ledger unavailable'},'Ledger unavailable'],
+    [{...budget,limit:'0',committed:'0',remaining:'0',approval:null,allowed:false,
+      reason:'Zero limit'},'Zero limit'],
+    [{...disabled,assumptions:'Covered by promotional credits'},'Cloud spending · Off'],
     [{...budget,approval:null},'Submission blocked'],
+    [{...budget,revision:-1},'Saved settings revision · Unknown'],
+    [{...budget,revision:'2'},'Saved settings revision · Unknown'],
     [{...budget,remaining:null},'Unknown'],
     [{...budget,allowed:false,approval:null,estimated:'1.250001',reason:'Over allowance'},'Over allowance']
   ]) {
@@ -402,5 +414,253 @@ test('Batch history and explicit actions stay behind the capability gate', async
       }
     }
   }
+  // A local reservation can be released offline, even with spending disabled.
+  capabilities = offline;
+  Object.assign(receipt, {state:'PREPARED', budget:{...disabled, can_reconcile_locally:true}});
+  await reopen();
+  await click('Reconcile');
+  currentOverride = {...receipt, state:'STAGING'};
+  const beforeStaging = calls.length;
+  await click('Confirm');
+  await page.getByText(/reviewed attempt has changed/).waitFor();
+  assert.deepEqual(calls.slice(beforeStaging), [['current',{jobId}]]);
+  currentOverride = undefined;
+  await reopen();
+  await click('Reconcile');
+  const beforeRelease = calls.length;
+  await click('Confirm');
+  await button('Reconcile').waitFor({state:'detached'});
+  await button('Estimate').waitFor();
+  assert.deepEqual(calls.slice(beforeRelease), [['current',{jobId}], ['reconcile',ids]]);
+  assert.ok(await blocked('Submit'));
+
+  // Staging and uncertain outcomes must never unlock a replacement attempt.
+  capabilities = live;
+  receipt.budget = budget;
+  for (const state of ['STAGING','SUBMISSION_UNKNOWN','CANCEL_FAILED','CANCEL_UNCERTAIN',
+                       'CANCEL_REQUESTED','CANCELLATION_IN_PROGRESS']) {
+    receipt.state = state;
+    const before = actions().length;
+    await reopen();
+    await page.locator('.batchState').waitFor();
+    for (const id of ['Reconcile','Submit','Cancel','Retry','Retrieve','Open'])
+      assert.ok(await blocked(id), state + ' exposed ' + id);
+    assert.equal(await blocked('Refresh'), state === 'STAGING');
+    assert.equal(actions().length, before);
+  }
+
+  // Losing a refresh response is not evidence of a failed job.
+  receipt.state = 'SUBMISSION_UNKNOWN';
+  await reopen();
+  const beforeRefresh = actions().length;
+  loseRefresh = true;
+  await click('Refresh');
+  await page.getByText(/outcome is unknown/i).first().waitFor();
+  await click('Reload');
+  await button('Refresh').waitFor();
+  assert.ok(await blocked('Retry') && await blocked('Submit'));
+  assert.deepEqual(actions().slice(beforeRefresh), [['refresh',ids]]);
+
+  // Permission or allowance can disappear while the retry prompt is open.
+  receipt.state = 'FAILED';
+  for (const changed of [disabled, {...budget, committed:'5', remaining:'0', allowed:false, approval:null}]) {
+    await reopen();
+    await click('Retry');
+    currentOverride = {...receipt, budget:changed};
+    const before = calls.length;
+    await click('Confirm');
+    await page.getByText(/requires enabled spending/).waitFor();
+    assert.deepEqual(calls.slice(before), [['current',{jobId}]]);
+    currentOverride = undefined;
+  }
+
+  await reopen();
+  await click('Retry');
+  const beforeRetry = calls.length;
+  await click('Confirm');
+  await button('Estimate').waitFor();
+  assert.deepEqual(calls.slice(beforeRetry), [['current',{jobId}], ['retry',ids]]);
+  assert.ok(await blocked('Submit'));
+  assert.match(await panel.innerText(), /Unknown/);
+
+  // Spending off still permits retrieval. Recheck identity before transfer.
+  Object.assign(receipt, {state:'SUCCEEDED', budget:disabled, local_verified:false});
+  await reopen();
+  await button('Archive').fill(archive);
+  currentOverride = {...receipt, review:{...review, attempt:'jr-' + '0'.repeat(32)}};
+  assert.match(await button('ArchiveHelp').innerText(), /transfer charges.*spending is off/i);
+  const beforeTransfer = calls.length;
+  await click('Retrieve');
+  await page.getByText(/reviewed attempt has changed/).waitFor();
+  assert.deepEqual(calls.slice(beforeTransfer), [['current',{jobId}]]);
+  currentOverride = undefined;
+  await reopen();
+  await button('Archive').fill(archive);
+  await click('Retrieve');
+  await button('Open').waitFor();
+  assert.deepEqual(actions().at(-1), ['retrieve',{...ids,archive}]);
+  assert.ok(await blocked('Retrieve'));
+
+  // Unversioned evidence remains usable, without inferring a generation.
+  assert.match(await button('Current').innerText(), /generation.*unknown/i);
+  receipt.archive_generation = '9007199254740993';
+  await reopen();
+  await button('Open').waitFor();
+  const proof = await button('Current').innerText();
+  for (const value of [review.bucket, attemptId, archive, receipt.archive_generation, receipt.archive_sha256])
+    assert.ok(proof.includes(value), value);
+  await click('Open');
+  currentOverride = {...receipt, archive_generation:'9007199254740994'};
+  const beforeTrust = calls.length;
+  await click('Confirm');
+  await page.getByText(/verified archive changed/).waitFor();
+  assert.deepEqual(calls.slice(beforeTrust), [['current',{jobId}]]);
+  currentOverride = undefined;
+
+  // An incomplete verification record must not unlock local import.
+  capabilities = offline;
+  receipt.archive_generation = 9007199254740992;
+  await reopen();
+  await page.locator('.batchState').waitFor();
+  assert.ok(await blocked('Open'));
+  receipt.archive_generation = null;
+  receipt.archive_sha256 = 'f'.repeat(63);
+  await reopen();
+  await page.locator('.batchState').waitFor();
+  assert.ok(await blocked('Open'));
+  assert.ok(await blocked('Retrieve'));
+  assert.deepEqual(errors, []);
+});
+
+test('Batch tabs share a stale review, lose one reply and recover one reservation', async t => {
+  const browser = await chromium.launch({
+    channel: process.platform === 'win32' ? 'msedge' : undefined,
+    args: ['--disable-gpu', '--disable-background-networking']
+  });
+  t.after(() => browser.close());
+  const context = await browser.newContext({serviceWorkers:'block'});
+  context.setDefaultTimeout(5000);
+  const mode = {enabled:true, live:true, simulated:false, session:'z'.repeat(43)};
+  const receipt = {review, review_sha256:digest, budget, state:'PREPARED', local_verified:false};
+  const ledger = new Map(), calls = [], errors = [];
+  let racing = false;
+  const snapshots = [];
+  await context.route('**/*', async route => {
+    const req = route.request(), url = new URL(req.url()), p = url.pathname;
+    if (url.origin === origin) {
+      if (p === '/') return route.fulfill({contentType:'text/html', body:shell});
+      if (p === '/batch.js' || styles.includes(p)) return route.fulfill({path:path.join(gui,p)});
+      if (p === '/batch-capabilities') return route.fulfill({json:mode});
+      if (req.method() === 'POST' && req.headers()['x-junctionrl-batch-session'] === mode.session) {
+        const send = body => route.fulfill({json:{...body, live:true}});
+        calls.push([p, req.postDataJSON()]);
+        if (p === '/batch/list') return send({jobs:[receipt]});
+        if (p === '/batch/history') return send({attempts:[receipt]});
+        if (p === '/batch/current') {
+          if (!racing) return send(receipt);
+          // Both checks must finish against the same snapshot before either write.
+          snapshots.push(send);
+          if (snapshots.length === 2) {
+            racing = false;
+            await Promise.all(snapshots.map(reply => reply(structuredClone(receipt))));
+          }
+          return;
+        }
+        if (p === '/batch/submit') {
+          if (ledger.has(attemptId)) return route.fulfill({status:400,
+            json:{error:'Batch job busy. Reopen the current attempt.'}});
+          ledger.set(attemptId, budget.estimated);
+          receipt.state = 'SUBMISSION_UNKNOWN';
+          receipt.budget = {...budget, allowed:false, approval:null, committed:'5', remaining:'0'};
+          return route.abort();
+        }
+      }
+    }
+    errors.push(p);
+    return route.abort();
+  });
+  const tabs = await Promise.all([context.newPage(), context.newPage()]);
+  async function confirmView(tab) {
+    await tab.goto(origin);
+    await tab.click('#batchHistory');
+    const revision = 'Saved settings revision · ' + receipt.budget.revision;
+    await tab.locator('.batchBudget').getByText(revision,{exact:true}).waitFor();
+    await tab.click('#batchSubmit');
+    await tab.locator('.batchBudget').getByText(revision,{exact:true}).waitFor();
+    const text = await tab.locator('#batchDialog').innerText();
+    for (const value of ['LIVE','credits',review.bucket,attemptId,'EUR 1.25'])
+      assert.ok(text.includes(value), value);
+    await tab.fill('#batchMatch',attemptId);
+    await tab.check('#batchCost');
+  }
+  await confirmView(tabs[0]);
+  // Isolate revision drift. Even the old approval hash and allowance match.
+  receipt.budget = {...budget,revision:3};
+  const beforeRevision = calls.length;
+  await tabs[0].click('#batchConfirm');
+  const stale = tabs[0].locator('#batchDialog [role=alert]');
+  await stale.waitFor();
+  assert.match(await stale.innerText(),/revision 2 to 3.*No submission sent.*Reopen history/);
+  const updated = tabs[0].locator('.batchBudget');
+  await updated.getByText('Saved settings revision · 3',{exact:true}).waitFor();
+  assert.match(await updated.innerText(),/EUR 1\.25/);
+  assert.equal(await tabs[0].locator('#batchConfirm,#batchCost,#batchMatch,#batchSubmit').count(),0);
+  assert.deepEqual(calls.slice(beforeRevision),[['/batch/current',{jobId}]]);
+  assert.equal(ledger.size,0);
+  assert.equal(calls.filter(([p]) => p === '/batch/submit').length,0);
+  // At desktop zoom the header, alert and footer can exceed the viewport.
+  // Keep the reviewed revision readable, then use the keyboard to start over.
+  const tab = tabs[0];
+  await tab.setViewportSize({width:512,height:300});
+  const revision = updated.getByText('Saved settings revision · 3',{exact:true});
+  await revision.scrollIntoViewIfNeeded();
+  const inside = el => {
+    const rect = el.getBoundingClientRect(), dialog = el.closest('dialog').getBoundingClientRect();
+    return rect.top >= dialog.top && rect.bottom <= dialog.bottom && rect.left >= dialog.left && rect.right <= dialog.right;
+  };
+  assert.ok(await revision.evaluate(inside));
+  assert.ok(await tab.locator('#batchDialog .job-body').evaluate(el=>el.clientHeight>=80));
+  await stale.focus();
+  await stale.press('Tab');
+  const reload=tab.locator('#batchReload');
+  assert.ok(await reload.evaluate(el=>el===document.activeElement));
+  assert.ok(await reload.evaluate(inside));
+  await reload.press('Enter');
+  await tab.setViewportSize({width:1280,height:800});
+  await tabs[0].click('#batchSubmit');
+  await updated.getByText('Saved settings revision · 3',{exact:true}).waitFor();
+  assert.equal(await tabs[0].inputValue('#batchMatch'),'');
+  assert.equal(await tabs[0].isChecked('#batchCost'),false);
+  assert.ok(await tabs[0].isDisabled('#batchConfirm'));
+  await tabs[0].fill('#batchMatch',attemptId);
+  await tabs[0].check('#batchCost');
+  // A second session's saved settings arrive through the shared receipt.
+  receipt.budget = {...disabled, revision:4};
+  await tabs[0].click('#batchConfirm');
+  await tabs[0].getByText(/No submission sent/).waitFor();
+  assert.equal(calls.filter(([p]) => p === '/batch/submit').length, 0);
+  assert.equal(ledger.size, 0);
+
+  receipt.budget = {...budget, revision:5, approval:'7'.repeat(64)};
+  await Promise.all(tabs.map(confirmView));
+  racing = true;
+  await Promise.all(tabs.map(tab => tab.click('#batchConfirm')));
+  const alerts = await Promise.all(tabs.map(async tab => {
+    const alert = tab.locator('#batchDialog [role=alert]');
+    await alert.waitFor();
+    return alert.innerText();
+  }));
+  assert.ok(alerts.some(text => /busy.*Reopen/.test(text)));
+  assert.ok(alerts.some(text => /outcome is unknown/.test(text)));
+  for (const tab of tabs) {
+    await tab.click('#batchReload');
+    await tab.locator('#batchRefresh').waitFor();
+    assert.equal(await tab.locator('#batchSubmit,#batchRetry,#batchReconcile').count(), 0);
+  }
+  const posts = calls.filter(([p]) => p === '/batch/submit');
+  assert.equal(posts.length, 2);
+  for (const [, body] of posts)
+    assert.deepEqual(body, {jobId, attemptId, approved_sha256:'7'.repeat(64)});
+  assert.deepEqual([...ledger], [[attemptId,'1.25']]);
   assert.deepEqual(errors, []);
 });

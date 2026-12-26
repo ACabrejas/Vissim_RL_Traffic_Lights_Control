@@ -1,5 +1,7 @@
 # Learning from recorded requests
 
+**Batch learning** here means fitting a model locally from saved decisions. The `batch` extra supplies PyTorch. You can follow this chapter with cloud spending off, without a Workbench session or a cloud account. For Google Cloud Batch jobs or Slurm exports, see [deployment](deployment.md).
+
 Every recorded episode captures what a controller observed, which stage it requested and how traffic evolved afterwards. A second controller can learn from those saved transitions without launching SUMO. Whether the dataset actually supports a better choice depends on which requests the original controller tried and which traffic conditions it visited. If a stage was never requested inside a busy state, no offline learner can observe its effect directly from that record.
 
 This chapter covers five CPU training methods and one policy evaluation method implemented in `src/junctionrl/batch_learning.py`. They read flat collections through the [offline reader](offline.md) using PyTorch. Every observation must be a flat vector of finite numbers, and every action must be a single integer stage request starting at zero. Those assumptions fit isolated junctions with a discrete action space. Corridor action vectors, continuous control, action masks and recurrent policies require separate implementations.

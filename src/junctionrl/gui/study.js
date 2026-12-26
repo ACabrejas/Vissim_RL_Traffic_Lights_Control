@@ -77,7 +77,7 @@ const Study = (() => {
     fields(c.environment,'environment',['kind','scenario','duration_s'],
       ['decision_s','reward','demand','composition','pedestrians','reward_parameters','interval_reward','stage_indices','fixed_green_s','signal_timing',
        'observation_profile','reward_combination']);
-    expect(c.environment.kind==='junction','environment.kind','The designer currently supports junctions.');
+    expect(c.environment.kind==='junction','environment.kind','The designer currently supports junctions. Choose a junction preset or use the command-line experiment for a corridor.');
     fields(c.algorithm,'algorithm',['name'],['parameters','device','inputs']);
     fields(c.training,'training',['policy_seeds','traffic_seeds','episodes','checkpoint_every_episodes'],
       ['tensorboard','recording']);
@@ -94,8 +94,11 @@ const Study = (() => {
         ['lane_id','seed','start_s','end_s','duration_s','fallback']);
     if (Object.hasOwn(c.training,'recording'))
       fields(c.training.recording,'training.recording',[],['profile','every_episodes','byte_limit']);
-    if (Object.hasOwn(c.algorithm,'parameters'))
+    if (Object.hasOwn(c.algorithm,'parameters')){
       expect(isObject(c.algorithm.parameters),'algorithm.parameters','Expected controller parameters.');
+      for(const [key,value] of Object.entries(c.algorithm.parameters))
+        expect(value!=='invalid number','algorithm.parameters.'+key,'Enter a complete number or clear the field for the default.');
+    }
     if (Object.hasOwn(c.algorithm,'device')) text(c.algorithm.device,'algorithm.device');
     if (Object.hasOwn(c.training,'tensorboard'))
       expect(typeof c.training.tensorboard==='boolean','training.tensorboard','TensorBoard must be true or false.');
@@ -104,8 +107,11 @@ const Study = (() => {
       if (path==='environment.demand' && isObject(value)) {
         expect(Object.keys(value).length>0&&Object.keys(value).every(arm=>/^[A-Z]{1,5}$/.test(arm)),path,
           'Use named approaches for custom demand.');
-        expect(Object.values(value).every(list=>Array.isArray(list)&&list.every(Number.isFinite)),
-          path,'Use a list of demand values for each arm.');
+        for(const [arm,list] of Object.entries(value)){
+          expect(Array.isArray(list)&&list.length&&list.every(v=>Number.isInteger(v)&&v>=0&&v<=3600),
+            path+'.'+arm,'Use hourly rates from 0 to 3,600, separated by commas.');
+          expect(list.length===value.N?.length,path+'.'+arm,'Use the same number of periods on all four approaches.');
+        }
       } else if (value!==undefined) setting(path,value);
     }
     safeTree(d,'draft');

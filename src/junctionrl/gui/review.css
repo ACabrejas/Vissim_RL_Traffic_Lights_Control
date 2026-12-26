@@ -45,3 +45,19 @@
 .rr :is(button,input,select){min-height:36px}
 .rr small,.rr-links button{font-size:.875rem}
 .rr .rr-coverage-warning{background:#fff3df;color:#813708;padding:10px 12px;border-radius:7px}
+
+.rr .rr-callout,.rr .rr-correction{padding:12px 14px;background:#edf5f7;border-radius:7px;color:#22495b}
+.rr .rr-correction{border-left:4px solid #a66318;background:#fff5e4;color:#764411}
+.rr .rr-correction p{margin:6px 0 0;color:inherit}
+.rr :is(.rr-review,.rr-choice){scroll-margin-top:6rem}
+.rr #researchJump{justify-self:start}
+.rr .rr-links button{line-height:1.5;overflow-wrap:anywhere;min-width:0}
+.rr :is(input,select,button){min-height:40px}
+.rr :is(#researchReviewer,#researchReason){scroll-margin-block:8rem}
+@media(max-width:540px){
+  .rr :is(input,textarea,select){font-size:1rem}
+  .rr .rr-actions button{flex:1 1 100%}
+  .rr .rr-facts>div{grid-template-columns:minmax(0,1fr);gap:3px}
+}
+
+.rr .rr-facts dt small{display:block;margin-top:4px}

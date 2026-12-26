@@ -64,3 +64,23 @@
   .rn .rn-columns details .box{padding:10px}
   .rn-fields :is(input,textarea,select){font-size:16px}
 }
+
+.rn-start,.rn-overview{display:flex;align-items:center;gap:12px 18px;flex-wrap:wrap;padding:16px 18px;background:#edf5f7;color:#24485b;border-radius:10px}
+.rn-start>div,.rn-start label{flex:1 1 17rem;min-width:0}
+.rn-start label{display:grid;gap:4px;font-weight:600}
+.rn-start input{width:100%;min-height:40px;padding:6px 10px;border:1px solid #8098a7;border-radius:6px;font:inherit;font-weight:400;color:var(--ink)}
+.rn-start p{margin:4px 0 0}
+#rnCount:empty,#rnClaimStatus:empty{display:none}
+.rn-overview span:last-child{margin-left:auto}
+.rn .rn-source:focus{outline:3px solid #00675c;outline-offset:4px;border-radius:6px}
+.rn .rn-refs{display:flex;flex-wrap:wrap;gap:6px}
+.rn .rn-refs button{color:#006255;min-height:36px;font-size:.875rem}
+.rn :is(.box,.rn-pin,.rn-link,.rn-claim) small,.rn .rn-tag,.rn #rnClaimStatus,.rn pre{font-size:.875rem;line-height:1.5}
+.rn .rn-tag{white-space:normal}
+.rn .rn-pin>div,.rn .rn-pin label,.rn .rn-pin span{min-width:0;overflow-wrap:anywhere}
+.rn #rnClaimStatus{font-weight:600;color:#16534c}
+@media(max-width:640px){
+  .rn-start input{font-size:1rem}
+  .rn-overview{align-items:start;gap:6px}
+  .rn-overview span:last-child{margin-left:0}
+}

@@ -51,7 +51,7 @@ for(const event of ['scroll','resize'])window.addEventListener(event,()=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape')releaseHelp()});
 const metrics={vehicle_time_loss_s:'In-network time loss (veh·s)',mean_queue_vehicles:'Mean queue (veh)',
   arrived:'Completed trips (veh)',inserted:'Admitted vehicles (veh)'};
-const tabs=['Overview','Decisions'];
+const tabs=['Overview','Training decisions'];
 if(window.Designer)tabs.push('Designer','Review & jobs');
 const format=n=>Number.isFinite(n)?n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'—';
 const unique=values=>[...new Set(values)];
@@ -68,12 +68,15 @@ async function openRun(i){
 }
 async function readRun(i,ticket){
   index=i;
-  const response=await fetch((window.Workbench?.isPaged(i)?'/series/':'/data/')+i);
+  const response=await fetch(window.Workbench?.isStarter(i)?'/starter':(window.Workbench?.isPaged(i)?'/series/':'/data/')+i);
   if(i!==index||window.Workbench?.obsolete(ticket))return;
   if(!response.ok)throw Error('Cannot read the run. Check the manifest and recording format.');
   const loaded=await response.json();
   if(i!==index||window.Workbench?.obsolete(ticket))return;
-  if(window.Workbench)await Workbench.prepareRun(i,loaded);
+  if(window.Workbench){
+    loaded.index=i;
+    await Workbench.prepareRun(i,loaded);
+  }
   if(i!==index||window.Workbench?.obsolete(ticket))return;
   run=loaded;
   selected=run.validation.at(-1)?.episode;
@@ -86,10 +89,10 @@ async function readRun(i,ticket){
   $('#toolbar').classList.toggle('starter',!!run.template);
   $('#toolbar').innerHTML=`<div class="head"><div><h1>${esc(title(env?.scenario)||'Run unavailable')} ${l.algorithm?'<span class="tag">'+esc(l.algorithm.toUpperCase())+' · Seed '+esc(l.seed)+'</span>':''}</h1>
   <div class="meta">${[names[i],title(typeof env?.demand==='string'?env.demand:'Custom demand'),env&&env.duration_s+' s per episode',env&&(env.decision_s??3)+' s decisions',run.started_at?.slice(0,10)].filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')}</div></div>
-  <div class="flex">${names.length>1?'<select id="runs" aria-label="Open run">'+names.map((name,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select>':''}
+  <div class="flex">${names.filter((_,k)=>!window.Workbench?.isStarter(k)).length>1&&!run.template?'<select id="runs" aria-label="Open run">'+names.map((name,k)=>window.Workbench?.isStarter(k)?'':'<option value="'+k+'" '+(i===k?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select>':''}
   ${run.report?'<a class="action" target="_blank" rel="noopener" href="/report/'+i+'">'+(run.learnerCount>1?'Shared report':'Source report')+' ↗</a>':''}
   ${window.Designer&&env?'<button class="action" id="fork">Fork run</button>':''}
-  <button class="action primary" id="inspect" ${run.template?'hidden':''}>${run.recording?.paged?'Inspect recording':run.decisions.length?'Inspect '+run.decisions.length+' decisions':'Recording status'} →</button></div></div>
+  <button class="action primary" id="inspect" ${run.template?'hidden':''}>${run.recording?.paged?'Inspect training recording':run.decisions.length?'Inspect '+run.decisions.length+' training decisions':'Recording status'} →</button></div></div>
   <nav class="tabs" aria-label="Run and study">${tabs.map((t,k)=>'<button>'+t+'</button>').join('')}</nav>`;
   if($('#fork'))$('#fork').onclick=()=>Designer.fork();
   $('#inspect').onclick=()=>go(1);
@@ -287,8 +290,9 @@ function finalPanel(){
   parent.innerHTML=`<div class="head"><div><h2>Final evaluation ${help('The difference subtracts each baseline from the learner on the same traffic seed. Check service counts alongside time loss.')}</h2>
   <p class="sub">Held-out traffic · ${esc(run.learner.checkpoint)} · ${draw==='all'?'Mean per draw · '+data.length+' draws':'Single traffic draw'} · one learner</p></div>
   <div class="flex"><select id="draw" aria-label="Evaluation traffic"><option value="all">All ${run.final.length} traffic seeds</option>${run.final.map(r=>'<option value="'+esc(r.traffic_seed)+'">Seed '+esc(r.traffic_seed)+'</option>').join('')}</select>
-  <button id="exportService">Export evidence ↓</button></div></div>
-  <p class="sub">${routesChecked?'Recorded route digests match across controllers.':'Some route digests are missing. The table shows descriptive outcomes and withholds differences.'} Lower recorded loss can reflect fewer admissions. The mean across traffic draws describes this learner.</p>
+  <button id="exportService">Export ${draw==='all'?'all draws':'seed '+esc(draw)} ↓</button></div></div>
+  <p class="sub">${routesChecked?'Recorded route digests match across controllers.':'Some route digests are missing. The table shows descriptive outcomes and withholds differences.'} Lower recorded loss can reflect fewer admissions. ${draw==='all'?'Each draw has equal weight for this learner.':'These values describe one traffic draw for this learner.'}</p>
+  <p class="sub service-pan">Scroll each table sideways for all measures. With a keyboard, focus the table and use the arrow keys.</p>
   <div class="scroll result-service-scroll" tabindex="0" role="region" aria-label="Held-out outcomes and service"><table class="results"><thead><tr>
     <th>Controller</th><th>In-network loss (veh·s)</th><th>Learner − baseline</th><th>Mean queue (veh)</th>
     <th>Scheduled</th><th>Admitted</th><th>Completed</th>

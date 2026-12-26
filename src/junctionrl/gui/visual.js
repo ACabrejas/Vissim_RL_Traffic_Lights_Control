@@ -6,6 +6,7 @@
   const numericHints={
     'environment.duration_s':'Enter a whole number of simulated seconds.',
     'environment.decision_s':'Enter a whole number of seconds between stage requests.',
+    'environment.interval_reward.scale':'Enter a divisor greater than zero.',
     'environment.interval_reward.discount_s':'Enter a positive value in seconds, such as 300.'
   };
   const option = (value,label,current) =>
@@ -94,8 +95,10 @@
     const hasSchematic=!isBenchmark||Array.isArray(scenarios[env.scenario]?.approaches);
     const regularScenarios=Object.keys(scenarios).filter(name=>name!==benchmark?.config.environment.scenario);
     const regularDemands=caps.demands.filter(name=>name!==benchmark?.config.environment.demand);
-    const timing={...caps.timing,...env.signal_timing};
-    const custom=typeof env.demand==='object', originalDemand=env.demand;
+    const timing={...(scenarios[env.scenario]?.timing??caps.timing),...env.signal_timing};
+    const clocks=[['Minimum green','minimum_green_s'],['Amber','amber_s'],['All red','all_red_s'],['Maximum green','maximum_green_s']];
+    const custom=typeof env.demand==='object';
+    let customDemand=custom?env.demand:null;
     container.innerHTML=`<div class="vj">
       <section class="box">
         <div class="vj-between"><h2>Junction &amp; demand</h2><span class="sub">${isBenchmark?'Pinned SUMO programme':'Catalogue schematic'}</span></div>
@@ -103,25 +106,34 @@
           ${isBenchmark?`<div data-field="environment.scenario" tabindex="-1"><b>${esc(benchmark.label)}</b><p class="sub">${esc(benchmark.description)}</p></div>
             <div data-field="environment.demand" tabindex="-1"><b>Observed demand</b><p class="sub">See Study for the source clock, route windows and traffic coverage.</p></div>`:
             select('environment.scenario','Junction',regularScenarios,env.scenario,pretty,'The layout determines which lanes and signal stages the controller can use.')+
-            select('environment.demand','Demand profile',regularDemands,custom?'custom':env.demand??'balanced',pretty,'Controls how much traffic is scheduled and when it arrives. The traffic seed picks one schedule from this profile.')}
+            select('environment.demand','Demand profile',[...regularDemands,'custom'],custom?'custom':env.demand??'balanced',pretty,'Controls how much traffic is scheduled and when it arrives. The traffic seed picks one schedule from this profile.')}
         </div>
+        <div class="vj-custom"></div>
         <div ${hasSchematic?'class="vj-layout"':''}>${hasSchematic?'<div class="vj-diagram"></div>':''}<div>
-          <div class="vj-between"><h3>Signal stages ${help(hasSchematic?'Select a stage to inspect its permitted movements. The controller can request any stage in the configured set. Previewing a stage does not change the draft.':'Select a stage to inspect its label in the pinned programme.')}</h3><small>Preview only</small></div>
+          <div class="vj-between"><h3>Signal stages ${help(hasSchematic?'A stage is a set of movements that can go together. Select one to inspect it. The controller can request any stage in the configured set. Previewing a stage does not change the draft.':'Select a stage to inspect its label in the pinned programme.')}</h3><small>Preview only</small></div>
           <div class="vj-stages" role="group" aria-label="Preview signal stage"></div>
           <div class="vj-description" aria-live="polite"></div>
           ${isBenchmark?'':`<div class="vj-demand"><div class="vj-between"><b>Incoming demand</b><small>Peak veh/h ${help('Each bar represents one period from left to right. The number is the peak hourly arrival rate for this approach. Focus or hover on a row for exact rates.')}</small></div>
             <div class="vj-rates-host"></div></div>`}
         </div></div>
+        <details class="vj-lanes"><summary>Approach lanes &amp; movements</summary><div></div></details>
+        <p class="sub">Designer supports individual junctions. Use a command-line experiment for a corridor.</p>
       </section>
       <section class="box">
         <div class="vj-between"><h2>Decision clock</h2><small>Simulated time</small></div>
         <div class="vj-pair">${number('environment.duration_s','Episode length (s)',env.duration_s,'1',1,'How long the simulation runs before one episode ends. This is simulated time, independent of how fast your computer runs.')}
         ${number('environment.decision_s','Decision interval (s)',Object.hasOwn(env,'decision_s')?env.decision_s:3,'1',1,'Seconds between signal requests. A shorter interval gives the learner more chances to act, subject to minimum green and clearance.')}</div>
         <div class="vj-clock"></div>
-        <div class="vj-limits"><b>${env.signal_timing?'Configured timing':'Default timing'} ${help('The junction environment enforces the minimum green, amber and all-red clearance. A maximum green can force a switch even when the controller requests the same stage.')}</b>
-          ${[['Minimum green','minimum_green_s'],['Amber','amber_s'],['All red','all_red_s'],['Maximum green','maximum_green_s']].map(([label,key])=>`<span>${label} <b>${timing[key]===null?'Unlimited':fmt(timing[key])+' s'}</b></span>`).join('')}
+        <div class="vj-limits"><b>${isBenchmark?'Pinned timing':env.signal_timing?'Configured timing':'Default timing'} ${help('The junction environment enforces the minimum green, amber and all-red clearance. A maximum green can force a switch even when the controller requests the same stage.')}</b>
+          ${clocks.map(([label,key])=>`<span>${label} <b data-clock="${key}">${timing[key]===null&&key==='maximum_green_s'?'Unlimited':fmt(timing[key])+' s'}</b></span>`).join('')}
         </div>
-        ${env.fixed_green_s===undefined?'':`<p class="sub">Fixed reference requests a stage change after ${fmt(env.fixed_green_s)} s of green. Signal constraints still apply.</p>`}
+        ${isBenchmark?'<p class="sub">Signal timing and vehicle demand are pinned to the Tempe programme. Study lists the observed traffic windows.</p>':
+          `<details class="vj-timing"><summary>Signal timing &amp; pedestrians</summary>
+            <p class="sub">Use whole seconds. Minimum green and amber start at 1, all red at 0. Leave maximum green blank for no limit. Exact replay requires the default signal timing and vehicle-only traffic.</p>
+            <div class="vj-pair">${clocks.map(([label,key])=>number('environment.signal_timing.'+key,label+' (s)',timing[key]??'','1',key==='all_red_s'?0:1)).join('')}
+            ${number('environment.fixed_green_s','Fixed reference green (s)',env.fixed_green_s??'','1',1,'Leave blank for the package default. A custom value must be within the green limits.')}
+            ${number('environment.pedestrians','Pedestrians per hour',env.pedestrians??0,'1',0,'Enter 0 to 3,600 per junction. Action masking and detector dropout require vehicle-only traffic.')}</div>
+          </details>`}
       </section>
     </div>`;
     const find=q=>container.querySelector('.vj-'+q);
@@ -133,7 +145,35 @@
       find('description').innerHTML=stage?`<strong>${i} · ${esc(stage.name)}</strong><div>${(stage.movements??[]).map(pair=>'<span>'+esc(movement(pair))+'</span>').join('')}</div>`:'';
       find('stages').querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',Number(btn.dataset.index)===i));
     }
+    function customFields(){
+      const host=find('custom');
+      if(typeof env.demand!=='object'){host.replaceChildren();return}
+      const arms=['N','E','S','W'];
+      host.innerHTML=`<p class="sub">Enter comma-separated hourly rates from 0 to 3,600. Give each arm the same number of equal periods. Unused approaches receive no traffic.</p>
+        <div class="vj-pair">${arms.map(arm=>`<label>${arm} · vehicles per hour
+          <input type="text" data-field="environment.demand.${arm}" value="${esc(env.demand[arm]?.join(', '))}"></label>`).join('')}</div>`;
+      host.querySelectorAll('input').forEach(input=>input.oninput=()=>{
+        env.demand[input.dataset.field.split('.').at(-1)]=input.value.split(',').map(v=>/^\s*\d+\s*$/.test(v)?Number(v):v);
+        ctx.change('environment.demand',env.demand);
+        if(arms.every(arm=>env.demand[arm].every(Number.isFinite)))showRates();
+        else find('rates-host').textContent='Check the hourly rates to preview demand.';
+      });
+    }
+    customFields();
+    for(const input of container.querySelectorAll('.vj-timing input'))input.oninput=()=>{
+      const path=input.dataset.field,key=path.split('.').at(-1);
+      const value=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:input.validity.badInput?'invalid':null;
+      if(path.startsWith('environment.signal_timing.')){
+        timing[key]=value;
+        ctx.change('environment.signal_timing',timing);
+        container.querySelector('[data-clock="'+key+'"]').textContent=key==='maximum_green_s'&&value===null?'Unlimited':fmt(value)+' s';
+        find('limits').firstElementChild.firstChild.textContent='Configured timing ';
+      }else ctx.change(path,key==='fixed_green_s'&&value===null?undefined:value);
+    };
     function rebuild(){
+      const lanes=layout()?.approach_lanes??[];
+      find('lanes').querySelector('div').innerHTML=`<p class="sub">${lanes.reduce((n,lane)=>n+lane.count,0)} incoming lanes. Destinations in approach order</p>`+
+        lanes.map(lane=>`<p><b>${esc(lane.name)} · ${lane.count}</b> ${esc(lane.destinations.map(list=>list.join('/')).join(' · '))}</p>`).join('');
       const stages=layout()?.stages||[];
       const ids=Array.isArray(env.stage_indices)?env.stage_indices.filter(i=>Number.isInteger(i)&&stages[i]):stages.map((_,i)=>i);
       find('stages').innerHTML=ids.map(i=>`<button type="button" aria-label="Stage ${i} · ${esc(stages[i].name)}" data-index="${i}" data-tip="${esc(stages[i].name)}">${i}</button>`).join('');
@@ -142,15 +182,24 @@
       if(!isBenchmark)showRates();
     }
     if(!isBenchmark)control(container,'environment.scenario').onchange=e=>{
+      const fault=ctx.config.evaluation.detector_dropout;
+      const limitedStages='stage_indices' in env;
+      if((fault?.lane_id||limitedStages||typeof env.demand==='object'||env.signal_timing)&&
+         !window.confirm('Change junction? Approach demand and timing settings carry over. Check the new approaches and movements.'+
+          (limitedStages?' The new junction will use all stages.':'')+
+          (fault?.lane_id?' Select a detector lane again in Study.':''))){
+        e.target.value=env.scenario;return;
+      }
       env.scenario=e.target.value;
       const changes={'environment.scenario':env.scenario};
+      if(fault?.lane_id)changes['evaluation.detector_dropout.lane_id']='';
       if('stage_indices' in env){delete env.stage_indices; changes['environment.stage_indices']=undefined}
       ctx.update(changes); rebuild();
     };
     if(!isBenchmark)control(container,'environment.demand').onchange=e=>{
-      env.demand=e.target.value==='custom'?originalDemand:e.target.value;
+      env.demand=e.target.value==='custom'?(customDemand??=structuredClone(caps.demand_rates[env.demand??'balanced'])):e.target.value;
       ctx.change('environment.demand',env.demand);
-      showRates();
+      customFields();showRates();
     };
     for(const key of ['duration_s','decision_s']){
       control(container,'environment.'+key).oninput=e=>{
@@ -239,7 +288,7 @@
         ${row('Queue per lane',obs.slice(0,lanes))}
         ${row(run.input_name==='traffic_v1'?'Encoded queues':'Input queues',input.slice(0,lanes))}
       </div>
-      <p class="sub">${run.input_name==='traffic_v1'?'Traffic v1 maps each queue q to q / (5 + q), replaces current and target stage IDs with separate one-hot vectors, scales the green and clearance clocks, and preserves the final state flag.':run.input_name==='raw'?'The raw input preserves the original queue counts.':'Input reconstruction unavailable for this encoding.'}</p>
+      <p class="sub">${run.input_name==='traffic_v1'?'Traffic v1 maps each queue q to q / (5 + q), replaces current and target stage IDs with separate one-hot vectors, scales the green and clearance clocks, and keeps the fraction of the episode remaining.':run.input_name==='raw'?'The raw input preserves the original queue counts.':'Input reconstruction unavailable for this encoding.'}</p>
       <details><summary>Full observation and reconstructed input</summary>
         <div class="vj-features">${row('Raw observation · '+obs.length+' values',obs)}
           ${row(input.length?'Network input · '+input.length+' values':'Network input',input)}</div>
@@ -247,7 +296,7 @@
       <div class="vj-check">
         <div><small>Recorded · ${esc(run.reward)}</small><strong>${fmt(d.reward)}</strong></div>
         <div><small>Recalculated</small><strong>${fmt(d.recalculated)}</strong></div>
-        <p>${compatible?'The queue accumulated '+fmt(d.measurements.queue_seconds)+' vehicle-seconds over '+fmt(d.duration_s)+' s. The reward is its negative.':'Reward reconstruction requires a supported source reward and measurements.'}</p>
+        <p>${run.config.environment.reward_combination&&Number.isFinite(d.recalculated)?'The weighted score uses the recorded measurements from this decision. Review the component equations in Review &amp; jobs.':compatible?'The queue accumulated '+fmt(d.measurements.queue_seconds)+' vehicle-seconds over '+fmt(d.duration_s)+' s. The reward is its negative.':'Reward reconstruction requires a supported source reward and measurements.'}</p>
       </div>`;
   }
 
@@ -259,6 +308,7 @@
   function parameterNote(name,algo,spec){
     const values=algo.parameters||{}, fallback=parameterDefault(name,spec);
     const configured=Object.hasOwn(values,name);
+    if(values[name]==='invalid number')return 'Enter a complete number or clear the field for the default.';
     if(configured&&values[name]===null)return ['target_kl','clip_range_vf'].includes(name)?'Off in this draft.':'Enter a number or clear the field for the default.';
     if(fallback===undefined)return configured?'Set in this draft. Clear to use the algorithm default.':'Uses the algorithm default.';
     const label=Object.hasOwn(spec.defaults,name)?'Default for this algorithm in JunctionRL':'Algorithm default';
@@ -277,13 +327,14 @@
       const tip=name==='n_steps'&&spec.off_policy?'How many successive decisions contribute rewards to one learning target.':
         parameterHelp[name]||'Optional setting for this algorithm. Its provider defines how it is used.';
       if(name==='gamma'&&linked)return `<div class="vj-field"><b>${esc(label)}</b> ${help(tip)}<p>See Discount between decisions below. It is calculated from Reward time constant.</p></div>`;
-      if(name==='policy_kwargs'||(value!==undefined&&value!==null&&typeof value!=='number'&&typeof value!=='boolean'))
+      if(name==='policy_kwargs'||(value!==undefined&&value!==null&&typeof value!=='number'&&typeof value!=='boolean'&&value!=='invalid number'))
         return `<div class="vj-field"><b>${esc(label)}</b> ${help(tip)}<code>${esc(JSON.stringify(value))}</code></div>`;
       const widget=booleanParams.has(name)||typeof value==='boolean'?
         select(path,label,['','true','false'],value==null?'':String(value),v=>v===''?'Use default':v==='true'?'On':'Off',tip):
         number(path,label,value??'',integerParams.has(name)?'1':'any',null,tip,
           Object.hasOwn(values,name)&&value===null?'Off':fallback===undefined?'Default':String(fallback));
-      return `<div>${widget}<small data-default-for="${esc(name)}">${esc(parameterNote(name,algo,spec))}</small></div>`;
+      return `<div>${widget}<small id="param-${esc(name)}" data-default-for="${esc(name)}">${esc(parameterNote(name,algo,spec))}</small>
+        <p class="vj-guidance">${esc(tip)}</p></div>`;
     }).join('');
   }
 
@@ -296,25 +347,39 @@
     container.innerHTML=`<div class="vj">
       <section class="box">
         <div class="vj-between"><h2>Learning controller</h2><small>Junction · Discrete actions</small></div>
+        <p class="sub">The learner observes traffic, chooses a signal stage and uses rewards to improve future choices. For a first study, keep these settings and continue to Study.</p>
         <div class="vj-pair">
           ${select('algorithm.name','Algorithm',methods,algo.name,methodLabel,'How the controller learns from its decisions. Choosing another algorithm resets the settings below to that algorithm’s defaults.')}
-          ${select('algorithm.inputs','Network input',caps.inputs,algo.inputs??'traffic_v1',v=>env.observation_profile?'Custom raw profile':inputLabel(v),'Raw gives the learner queue counts and signal state as measured. Traffic v1 scales the numbers and gives each stage its own on/off input.')}
+          ${select('algorithm.inputs','Network input',[...caps.inputs,'profile'],env.observation_profile?'profile':algo.inputs??'traffic_v1',v=>v==='profile'?'Custom raw profile':inputLabel(v),'Raw gives the learner queue counts and signal state as measured. Traffic v1 scales the numbers and gives each stage its own on/off input.')}
         </div>
         <div class="vj-method"></div>
+        <div class="vj-observation"></div>
         <details class="vj-advanced"><summary>Advanced parameters</summary>
           <p class="sub">A value you enter overrides the algorithm default for this draft. Clear a field to use its default.</p>
+          <div class="vj-tools">
+            <label>Find a parameter<select class="vj-find"></select></label>
+            <label><input type="checkbox" class="vj-explain"> Show explanations</label>
+          </div>
           <div class="vj-params"></div>
         </details>
+      </section>
+      <section class="box">
+        <h2>Reward &amp; discount</h2>
+        <p class="sub">Choose what the learner tries to improve. Link the discount to simulated time to compare decision intervals on the same time scale.</p>
         <div class="vj-reward">
-          ${select('environment.reward','Reward',env.reward_combination?['weighted']:caps.rewards,env.reward??'queue_sum',v=>v==='weighted'?'Weighted combination':pretty(v),'Vehicle-compatible rewards with package defaults. Selecting a new reward replaces any reward-specific parameters and interval objective.')}
+          ${select('environment.reward','Reward',[...caps.rewards,'weighted'],env.reward_combination?'weighted':env.reward??'queue_sum',v=>v==='weighted'?'Weighted combination':pretty(v),'Vehicle-compatible rewards with package defaults. Selecting a new reward replaces any reward-specific parameters and interval objective.')}
             <button type="button" class="vj-linkReward"></button>
           <div class="vj-formula"></div>
+          <div class="vj-terms"></div>
           <div class="vj-discount" role="group" aria-label="Discount interpretation"></div>
         </div>
       </section>
       <section class="box">
-        <div class="vj-between"><h2>Source example ${help('These are saved training measurements and a reconstruction of the source learner’s input. New draft settings have no recorded outcomes.')}</h2>${run.template?'':'<span class="tag">Saved run</span>'}</div>
+        ${run.template?`<h2>Checking your controller</h2>
+          <p class="sub">Review &amp; jobs shows the planned inputs and rewards. Inspector needs a research recording with native observations. Exact replay also requires default signal timing and excludes weighted rewards.</p>`:
+          `<div class="vj-between"><h2>Source example ${help('These are saved training measurements and a reconstruction of the source learner’s input. New draft settings have no recorded outcomes.')}</h2><span class="tag">Saved run</span></div>
         ${sourcePanel(run)}
+        <p class="sub">Replay uses the source configuration. Changes to history, timings and rewards require a new run to see their effects.</p>`}
       </section>
     </div>`;
     function showMethod(){
@@ -325,20 +390,73 @@
       const stageCount=env.stage_indices?.length??junction?.stages?.length;
       const shape=!env.observation_profile&&laneCount&&stageCount?laneCount+5+(algo.inputs==='raw'?0:2*(stageCount-1)):null;
       find('method').innerHTML=`<div>${features.map(f=>'<span>'+esc(f)+'</span>').join('')}<span>Device · ${esc(algo.device??'cpu')}</span></div>
+        <details class="vj-method-info"><summary>What these settings mean</summary>
+          ${algo.name==='ppo'?'<p>PPO (Proximal Policy Optimization) limits how far the learner changes its choices in one update.</p>':''}
+          <p>${info?.off_policy?'Off-policy training can reuse decisions collected by an earlier version of the learner.':'On-policy training uses decisions from the current version of the learner.'}</p>
+          ${info?.policy==='MlpPolicy'?'<p>MlpPolicy is a neural network that maps the input numbers to action choices.</p>':''}
+          <p>The device handles learning. Local jobs use the CPU. Study budget shows if required software is missing.</p>
+        </details>
         <p class="sub">${env.observation_profile?'The learner sees selected readings from the current and previous decisions. Review &amp; jobs lists the inputs.':algo.inputs==='raw'?'The learner sees the queue counts and signal readings as measured.':'Traffic v1 scales the counts and times. Each stage has its own on/off input.'}</p>
-        ${shape===null?'':`<div class="vj-features"><div><b>Raw observation · ${laneCount+5}</b><p>${laneCount} queue counts and five signal state values</p></div>
-          <div><b>Policy input · ${shape}</b><p>${algo.inputs==='raw'?'Direct input':laneCount+' scaled queues, two '+stageCount+'-way stage encodings, two scaled clocks and one flag'}</p></div></div>`}`;
+        ${shape===null?'':`<div class="vj-features"><div><b>Raw observation · ${laneCount+5}</b><p>${laneCount} queue counts, four signal values and the fraction of the episode remaining</p></div>
+          <div><b>Policy input · ${shape}</b><p>${algo.inputs==='raw'?'Direct input':laneCount+' scaled queues, two '+stageCount+'-way stage encodings, two scaled clocks and the fraction of the episode remaining'}</p></div></div>`}`;
+    }
+    function showObservation(){
+      const host=find('observation'), profile=env.observation_profile;
+      if(!profile){host.replaceChildren();return}
+      const fields={queues:'Queues · vehicles per lane',stage:'Stage · index',green_age:'Green age · seconds',
+        clearance_remaining:'Clearance left · seconds',target_stage:'Target stage · index',remaining_time:'Time left · fraction of episode'};
+      const order=[...new Set([...profile.fields,...Object.keys(fields)])];
+      host.innerHTML=`<fieldset data-field="environment.observation_profile" tabindex="-1">
+        <legend>Raw observation fields</legend>
+        <p class="sub">Choose readings in input order. Adding a field puts it last. Time left is required. Omitting readings hides information from the learner. Custom profiles exclude detector dropout, decision inspection and exact replay.</p>
+        <div class="vj-choices">${order.map(key=>`<label><input type="checkbox" data-reading="${esc(key)}"
+          ${profile.fields.includes(key)?'checked':''} ${key==='remaining_time'?'disabled':''}> ${esc(fields[key])}</label>`).join('')}</div>
+        ${number('environment.observation_profile.history','History (1–8 decisions)',profile.history,'1',1)}
+        <p class="vj-width"></p>
+        <p class="sub">Frames run from oldest to newest. The first observation repeats to fill the initial history. Reconstructing a source input cannot predict this learner’s actions.</p>
+      </fieldset>`;
+      const history=control(host,'environment.observation_profile.history');
+      const width=()=>{
+        const lanes=caps.scenarios[env.scenario]?.approach_lanes?.reduce((n,lane)=>n+lane.count,0);
+        const frame=profile.fields.reduce((n,key)=>n+(key==='queues'?lanes:1),0);
+        find('width').textContent=Number.isFinite(frame)&&Number.isInteger(profile.history)&&profile.history>=1&&profile.history<=8?
+          frame+' values per frame × '+profile.history+' frames = '+(frame*profile.history)+' policy inputs':'Check the history length for the effective input width.';
+      };
+      history.oninput=()=>{
+        profile.history=Number.isFinite(history.valueAsNumber)?history.valueAsNumber:null;
+        ctx.change(history.dataset.field,profile.history);
+        width();
+      };
+      for(const box of host.querySelectorAll('[data-reading]'))box.onchange=()=>{
+        const key=box.dataset.reading;
+        profile.fields=box.checked?[...profile.fields,key]:profile.fields.filter(name=>name!==key);
+        ctx.change('environment.observation_profile.fields',profile.fields);
+        showObservation();
+        host.querySelector('[data-reading="'+key+'"]').focus({preventScroll:true});
+      };
+      width();
     }
     function showParameters(){
       const info=spec();
       const host=find('params');
       host.innerHTML=parameters(algo,info,!!env.interval_reward);
+      const jump=find('find');
+      jump.replaceChildren(new Option('Choose a setting…',''));
+      jump.onchange=()=>{
+        if(!jump.value)return;
+        const target=document.getElementById(jump.value);
+        jump.value='';
+        target.focus({preventScroll:true});
+        target.scrollIntoView({block:'center'});
+      };
       host.querySelectorAll('[data-field]').forEach(input=>{
         const path=input.dataset.field,key=path.split('.').at(-1);
+        jump.add(new Option(input.labels[0].textContent+' · '+key,input.id));
+        input.setAttribute('aria-describedby','param-'+key);
         input.oninput=()=>{
           const value=input.tagName==='SELECT'?(input.value===''?undefined:input.value==='true'):
             input.value===''&&!input.validity.badInput?undefined:
-            Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;
+            Number.isFinite(input.valueAsNumber)?input.valueAsNumber:'invalid number';
           algo.parameters??={};
           if(value===undefined)delete algo.parameters[key];else algo.parameters[key]=value;
           if(ctx.config.algorithm.parameters)ctx.change(path,value);
@@ -360,17 +478,92 @@
         <div><b>Reward within a decision</b><p>${linked?'Later seconds count less. The reward time constant also sets gamma.':'The chosen reward sets how the time between decisions is scored.'}</p></div></div>
         <p class="sub">The plotted episode return sums decision rewards without discounting.</p>`;
     }
+    function showTerms(){
+      const host=find('terms'), combination=env.reward_combination;
+      const root='environment.reward_combination';
+      const path=i=>root+'.terms.'+i;
+      const parameterFields=(name,configured={},base='environment.reward_parameters')=>{
+        const specs=caps.reward_parameters?.[name]??{};
+        return [...new Set([...Object.keys(specs),...Object.keys(configured)])].map(key=>{
+          const spec=specs[key];
+          const hint=spec?'Default '+spec.default+'. '+(spec.positive?'Use a positive number.':
+            'Use '+spec.minimum+(spec.maximum==null?' or more.':' to '+spec.maximum+'.')):'Value from the source configuration.';
+          return number(base+'.'+key,pretty(key),configured[key]??'','any',null,hint,String(spec?.default??''));
+        }).join('');
+      };
+      const commit=(focus)=>{
+        ctx.change(root,combination);
+        showTerms();
+        control(host,focus)?.focus({preventScroll:true});
+      };
+      if(combination){
+        const terms=combination.terms;
+        host.innerHTML=terms.map((term,i)=>`<fieldset><legend>Term ${i+1}</legend>
+          <div class="vj-pair">
+          ${select(path(i)+'.name','Measurement reward',caps.rewards,term.name)}
+          ${number(path(i)+'.weight','Weight',term.weight,'any',null,'Use a number greater than zero.')}
+          ${parameterFields(term.name,term.parameters,path(i)+'.parameters')}
+          </div>
+          <button type="button" data-remove="${i}" ${terms.length<=2?'disabled':''}>Remove term ${i+1}</button>
+        </fieldset>`).join('')+
+        `<button type="button" class="vj-add" ${terms.length>=8?'disabled':''}>Add reward term</button>`;
+        find('add').onclick=()=>{
+          const name=caps.rewards.find(v=>!terms.some(t=>t.name===v));
+          if(!name)return;
+          terms.push({name,weight:1});
+          commit(path(terms.length-1)+'.name');
+        };
+        host.querySelectorAll('[data-remove]').forEach(button=>button.onclick=()=>{
+          const i=Number(button.dataset.remove);
+          terms.splice(i,1);
+          commit(path(Math.min(i,terms.length-1))+'.name');
+        });
+        terms.forEach((term,i)=>{
+          const choice=control(host,path(i)+'.name');
+          choice.onchange=()=>{
+            if(Object.keys(term.parameters??{}).length&&!window.confirm('Replace this term and its parameters?')){
+              choice.value=term.name;return;
+            }
+            term.name=choice.value;
+            delete term.parameters;
+            commit(choice.dataset.field);
+          };
+        });
+      }else{
+        host.innerHTML=parameterFields(env.reward??'queue_sum',env.reward_parameters);
+      }
+      host.hidden=!host.childElementCount;
+      for(const input of host.querySelectorAll('input[data-field]'))input.oninput=()=>{
+        const key=input.dataset.field.split('.').at(-1);
+        const value=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null;
+        const target=combination?combination.terms[Number(input.dataset.field.split('.')[3])]:env;
+        if(input.dataset.field.endsWith('.weight'))target.weight=value;
+        else{
+          const attr=combination?'parameters':'reward_parameters';
+          target[attr]??={};
+          if(input.value===''&&!input.validity.badInput)delete target[attr][key];
+          else target[attr][key]=value;
+          if(!Object.keys(target[attr]).length)delete target[attr];
+        }
+        ctx.change(combination?root:'environment.reward_parameters',combination??env.reward_parameters);
+      };
+    }
     function showReward(){
       const name=env.reward??'queue_sum';
       const linked=env.interval_reward;
       find('linkReward').textContent=linked?'Use per-decision reward and gamma':'Use a physical-time linked reward';
-      control(container,'environment.reward').disabled=!!linked||!!env.reward_combination;
+      control(container,'environment.reward').disabled=!!linked;
       find('linkReward').hidden=!!env.reward_combination;
-      const text=env.reward_combination?'Review & jobs shows the weighted terms, resolved parameters and equations.':linked?'Within each hold, weight one-second '+linked.objective+' samples exponentially from the first sample. Divide by scale × time constant.':
+      showTerms();
+      const text=env.reward_combination?'Add 2–8 distinct measurement rewards. Weights multiply scores directly, without normalization. The queue_sum term uses ending queues. Choose queue_integral for one-second samples. Weighted rewards exclude C51, Rainbow and exact replay.':linked?'Within each hold, weight one-second '+linked.objective+' samples exponentially from the first sample. Divide by scale × time constant.':
+        name==='queue_sum'&&env.kind==='junction'?'Negative accumulated queue in vehicle-seconds. Native junction scoring counts queues once per second, including earlier waits that have already cleared.':
         name==='queue_pln'?'Negative ending queue divided by actual hold seconds (vehicles/s).':
         name==='delta_queue_pln'?'Ending queue improvement divided by actual hold seconds (vehicles/s).':
         caps.reward_descriptions[name]||'No formula available.';
       find('formula').innerHTML=`<small>${esc(name)} · ${linked||env.reward_parameters||env.reward_combination?'Configured settings':'Vehicle-compatible defaults'}</small><p>${esc(text)}</p>
+        ${!linked&&env.kind==='junction'&&(name==='queue_sum'||env.reward_combination)?`<details><summary>When a queue clears before the next request</summary>
+          <p>Suppose a six-second hold has queue counts 2, 2, 2, 2, 2 and 0. Without within-hold discounting, native junction queue_sum and queue_integral count 10 vehicle-seconds and score −10.</p>
+          <p>Single-crossroad collection and the offline catalogue’s queue_sum use only the ending queue. In a weighted combination, that term contributes 0 at weight 1. Other terms contribute separately. For accumulated waiting in a combination, use queue_integral.</p></details>`:''}
         ${linked?`<div class="vj-pair">
           ${select('environment.interval_reward.objective','Within-hold objective',['queue','squared','total_squared','speed','loss'],linked.objective,pretty,'One-second measurements are weighted over the actual hold.')}
           ${number('environment.interval_reward.discount_s','Reward time constant (s)',linked.discount_s,'any',null,'A larger value decays more slowly and raises the linked per-decision discount.')}
@@ -401,24 +594,32 @@
       }
       algo.name=e.target.value;
       algo.parameters=structuredClone(spec()?.defaults||{});
+      if(env.interval_reward)delete algo.parameters.gamma;
       ctx.update({'algorithm.name':algo.name,'algorithm.parameters':structuredClone(algo.parameters)});
       showMethod();showParameters();showDiscount();
     };
-    control(container,'algorithm.inputs').disabled=!!env.observation_profile;
     control(container,'algorithm.inputs').onchange=e=>{
-      algo.inputs=e.target.value;
-      ctx.change('algorithm.inputs',algo.inputs);
-      showMethod();
+      if(env.observation_profile&&!window.confirm('Replace the selected fields and history with the native observation?')){
+        e.target.value='profile';return;
+      }
+      const custom=e.target.value==='profile';
+      algo.inputs=custom?'raw':e.target.value;
+      env.observation_profile=custom?{version:1,history:1,
+        fields:['queues','stage','green_age','clearance_remaining','target_stage','remaining_time']}:undefined;
+      ctx.update({'algorithm.inputs':algo.inputs,'environment.observation_profile':env.observation_profile});
+      showMethod();showObservation();
     };
     control(container,'environment.reward').onchange=e=>{
-      if((env.reward_parameters||env.interval_reward)&&!window.confirm('Change reward and remove the current reward-specific settings?')){
-        e.target.value=env.reward;
+      if((env.reward_parameters||env.interval_reward||env.reward_combination)&&!window.confirm('Change reward and remove the current reward-specific settings?')){
+        e.target.value=env.reward_combination?'weighted':env.reward;
         return;
       }
       const unlink=!!env.interval_reward;
       env.reward=e.target.value;
       delete env.reward_parameters;delete env.interval_reward;
-      const changes={'environment.reward':env.reward,'environment.reward_parameters':undefined,'environment.interval_reward':undefined};
+      env.reward_combination=env.reward==='weighted'?{version:1,terms:[{name:'queue_sum',weight:1},{name:'throughput',weight:1}]}:undefined;
+      const changes={'environment.reward':env.reward,'environment.reward_parameters':undefined,'environment.interval_reward':undefined,
+        'environment.reward_combination':env.reward_combination};
       if(unlink&&ctx.config.algorithm.parameters){
         changes['algorithm.parameters.gamma']=undefined;
         delete algo.parameters?.gamma;
@@ -446,7 +647,8 @@
       control(container,'environment.reward').value=env.reward;
       ctx.update(changes);
       showParameters();showReward();
+      find('linkReward').focus({preventScroll:true});
     };
-    showMethod();showParameters();showReward();
+    showMethod();showObservation();showParameters();showReward();
   };
 })();

@@ -607,11 +607,11 @@ class BatchOperator:
             raise ValueError("Invalid archive size or generation")
         if int(size) > MAX_DOWNLOAD_BYTES:
             raise ValueError("Archive exceeds transfer limit")
-        return f"{uri}#{generation}", int(size)
+        return generation, int(size)
 
     @_exclusive
     def retrieve(self, attempt, archive, destination):
-        """Fetch a successful run's archive into a fresh directory. Record its SHA-256."""
+        """Fetch a successful run's archive into a fresh directory. Record its digest and source version."""
         _validate(archive, r"artifacts-[0-9a-f]{32}\.tar\.gz", "archive name")
         receipt = self.current()
         if not receipt or receipt["review"]["attempt"] != attempt or receipt["state"] != "SUCCEEDED":
@@ -619,11 +619,16 @@ class BatchOperator:
         review = receipt["review"]
         uri = f"gs://{review['bucket']}/runs/{attempt}/{archive}"
         root = Path(destination)
-        expected_size = None
+        generation = expected_size = None
         if self.run is None:
-            uri, expected_size = self._object_version(review, uri)
+            generation, expected_size = self._object_version(review, uri)
+            uri = f"{uri}#{generation}"
             if shutil.disk_usage(root.parent).free < expected_size:
                 raise ValueError("Insufficient space for archive download")
+        # Never replace a verified source silently, even for identical bytes.
+        if receipt.get("archive_generation") is not None and (
+                receipt["archive_generation"] != generation or receipt["archive"] != archive):
+            raise ValueError("Archive object or generation differs from the previous retrieval")
         root.mkdir()
         with TemporaryDirectory(dir=root) as folder:
             path = Path(folder) / archive
@@ -638,5 +643,5 @@ class BatchOperator:
             if receipt.get("archive_sha256", digest) != digest:
                 raise ValueError("Result archive differs from the previous retrieval")
             path.rename(root / archive)
-            self._update(receipt, archive_sha256=digest, archive=archive)
+            self._update(receipt, archive_sha256=digest, archive=archive, archive_generation=generation)
         return root / archive

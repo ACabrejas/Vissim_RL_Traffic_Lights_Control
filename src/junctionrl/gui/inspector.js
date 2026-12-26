@@ -3,6 +3,12 @@ function renderInspector(container, run, runIndex) {
   const rows = run.decisions || [];
   if (!rows.length) {
     container.innerHTML = '<section class="ji-box"><h2>No decisions in this recording</h2><p>Open a saved training episode from the intact run folder. If recording was off or the episode was omitted, it has no decision trace. You can still inspect available metrics.</p></section>';
+    if(typeof window.Workbench?.results==='function'){
+      const back=document.createElement('button');
+      back.textContent='Open Results';
+      back.onclick=()=>Workbench.results();
+      container.firstElementChild.append(back);
+    }
     return;
   }
   const workbench = !!window.Workbench;
@@ -118,6 +124,14 @@ function renderInspector(container, run, runIndex) {
     if(workbench)player.load(episode,steps,index,initial);else display();
   }
   let activeArm=null,layer='overview';
+  function centerDecision(){
+    const strip=evidence.querySelector('.ji-steps'),active=strip?.querySelector('[aria-pressed=true]');
+    if(active)strip.scrollLeft=active.offsetLeft-strip.clientWidth/2+active.clientWidth/2;
+  }
+  const resize=new ResizeObserver(([entry])=>{
+    if(!entry.target.isConnected)resize.disconnect();
+    else centerDecision();
+  });
   function queueDetail(before,after){
     if(!workbench)return '';
     const arms=run.approachLanes||[];
@@ -164,6 +178,8 @@ function renderInspector(container, run, runIndex) {
     strip.className='ji-layers';strip.setAttribute('role','group');strip.setAttribute('aria-label','Decision evidence');
     strip.innerHTML=keys.map((key,i)=>'<button data-layer="'+key+'" aria-pressed="'+(layer===key)+'">'+names[i]+'</button>').join('');
     evidence.querySelector('.ji-legend')?.before(strip);
+    const measurements=evidence.querySelector('[data-reward-inputs]');
+    if(measurements)measurements.onclick=()=>strip.querySelector('[data-layer=metrics]').click();
     strip.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=b.dataset.layer;layer=key;
       for(const el of strip.children)el.setAttribute('aria-pressed',el===b);
@@ -197,7 +213,7 @@ function renderInspector(container, run, runIndex) {
           <button data-ji="next" aria-label="Next decision" ${index===steps.length-1?'disabled':''}>→</button></div>
         </div>
         ${offset||visible.length!==steps.length?'<small class="ji-window">Showing decisions '+fmt(offset+1)+'–'+fmt(offset+visible.length)+' of '+fmt(steps.length)+'. Use the time slider to move anywhere in this episode.</small>':''}
-        ${workbench?'<div class="ji-legend"><span>Green</span><span>Amber</span><span>All red</span><small>Recorded intervals</small></div>':''}
+        ${workbench?'<div class="ji-legend"><span>Green</span><span>Amber</span><span>All red</span><small>Focus a decision tile or signal interval, then use ← → to step through that row.</small></div>':''}
         <div class="ji-steps" role="group" aria-label="Recorded decisions">${visible.map((r,i)=>`<button data-ji="d${offset+i}" aria-pressed="${offset+i===index}" aria-label="${fmt(r.time_s)} s · Decision ${fmt(r.step)}" title="Requested ${stage(r.action)} · Reward ${fmt(r.reward)}">
           ${fmt(r.time_s)} s<svg viewBox="0 0 ${Number(r.duration_s)} 1" preserveAspectRatio="none" aria-hidden="true">${phases(r).map(p=>`<rect class="ji-${p.kind}" x="${p.start-r.time_s}" width="${Number(p.seconds)}" height="1"/>`).join('')}</svg></button>`).join('')}</div>
         <p class="ji-copy-status" role="status"></p>
@@ -210,7 +226,13 @@ function renderInspector(container, run, runIndex) {
             <div>${diagram(d.action,'green','requested')}<div><small>Requested</small><b>${stage(d.action)}</b>${title(d.action,'')}</div></div>
             <div>${diagram(selected.id,selected.kind,'executed')}<div><small>Executed · ${fmt(selected.start)} s</small><b>${selected.label}</b>${title(selected.id,selected.kind==='green'?(workbench?'Stage unavailable':'Green'):selected.kind==='other'?'See signal codes':'Clearance')}</div></div>
           </div>
-          <div class="ji-track" role="group" aria-label="Executed signal intervals">${segments.map((p,i)=>`<button data-ji="p${i}" aria-pressed="${i===interval}" aria-label="${p.label} · ${fmt(p.seconds)} s, from ${fmt(p.start)} to ${fmt(p.start+p.seconds)} seconds" class="ji-${p.kind}" style="flex:${Number(p.seconds)}" title="${esc(p.code)}">${p.label} · ${fmt(p.seconds)} s</button>`).join('')}</div>
+          <div class="ji-selection">
+            <strong>${fmt(selected.start)}–${fmt(selected.start+selected.seconds)} s · ${selected.label}</strong>
+            <span>${selected.kind==='green'&&Number.isInteger(selected.id)&&selected.id>=0?
+              (selected.id===d.action?'Requested stage is green':'A different stage is green'):
+              ['amber','red'].includes(selected.kind)?'Clearance indication':'Check the recorded signal codes'}</span>
+          </div>
+          <div class="ji-track" role="group" aria-label="Executed signal intervals">${segments.map((p,i)=>`<button data-ji="p${i}" aria-pressed="${i===interval}" class="ji-${p.kind}" style="flex:${Number(p.seconds)}" title="${esc(p.code)}">${p.label} · ${fmt(p.seconds)} s<small>${fmt(p.start)}–${fmt(p.start+p.seconds)} s</small></button>`).join('')}</div>
           <div class="ji-axis" aria-hidden="true">${segments.map(p=>`<span style="flex:${Number(p.seconds)}">${fmt(p.start)} s</span>`).join('')}<span>${fmt(d.time_s+d.duration_s)} s</span></div>
           <div class="ji-note"><strong>${blocked(d)?'Request constrained':'Timing rule'}</strong> · ${explain(d,c)}</div>
           <p class="ji-service">${requestService(d,segments)}</p>
@@ -231,7 +253,14 @@ function renderInspector(container, run, runIndex) {
           ${Number.isFinite(d.recalculated)&&!verified?'<p class="ji-note">The calculated score differs from the recording. Open Measurements and check the saved reward definition and inputs before interpreting this score.</p>':''}
           ${run.reward==='queue_sum' && Number.isFinite(d.recalculated) ? `<p>Queue accumulated over ${fmt(d.duration_s)} s · <strong>${fmt(m.queue_seconds)} vehicle-seconds</strong>. The reward is its negative.</p>` : ''}
           ${run.reward==='queue_pln' && !run.config?.environment?.interval_reward
-            ? '<p>Configured formula · negative ending queue divided by decision duration. This recording reader cannot verify the recorded score against that formula.</p>' : ''}
+            ? '<p>Configured formula · negative ending queue divided by decision duration. This recording reader cannot verify the recorded score against that formula.</p>'
+            : !Number.isFinite(d.recalculated)?'<p>The reader has no independent calculation for this reward. The recorded value remains available.</p>':''}
+          ${run.rewardCombination?.terms?.length?`<details data-key="reward" ${open('reward')}><summary>Weighted reward terms</summary>
+            <p>${esc(run.rewardCombination.aggregation)} ${esc(run.rewardCombination.scaling)}</p>
+            ${run.rewardCombination.terms.map(term=>`<p><strong>${esc(term.weight)} × ${esc(term.name)}</strong> · ${esc(term.equation)}
+              <br>Measurements · ${esc(term.measurements.join(', '))}
+              ${Object.keys(term.parameters).length?'<br>Parameters · '+esc(JSON.stringify(term.parameters)):''}</p>`).join('')}</details>`:''}
+          ${!verified&&workbench?'<button data-reward-inputs>Check recorded measurements</button>':''}
         </section>
       </div>
       <section class="ji-box">
@@ -257,7 +286,7 @@ function renderInspector(container, run, runIndex) {
         algorithm:run.learner.algorithm, learner_seed:run.learner.seed, started_at:run.started_at,
         traffic_seed:d.traffic_seed, episode, decision:d.step, time_s:d.time_s,
         requested_stage:d.action, constraints:d.constraints, executed:d.executed,
-        measurements:d.measurements, reward_name:run.reward, recorded:d.reward,
+        measurements:d.measurements, reward_name:run.reward, reward_combination:run.rewardCombination, recorded:d.reward,
         recalculated:d.recalculated, observation:d.observation, policy_input_encoding:run.input_name,
         reconstructed_policy_inputs:d.inputs
       };
@@ -273,13 +302,29 @@ function renderInspector(container, run, runIndex) {
       else {index = key==='next'?index+1:key==='prev'?index-1:+key.slice(1);interval=0}
       if(workbench)player.seek(index,interval);else display();
     });
+    for(const group of evidence.querySelectorAll('.ji-track,.ji-steps')){
+      group.onkeydown=e=>{
+        const item=e.target.closest('button[data-ji]');
+        if(!item||e.ctrlKey||e.altKey||e.metaKey)return;
+        const decisions=group.classList.contains('ji-steps');
+        const current=decisions?index:interval, last=(decisions?steps:segments).length-1;
+        const targets={ArrowLeft:current-1,ArrowRight:current+1,Home:0,End:last};
+        if(!Object.hasOwn(targets,e.key))return;
+        e.preventDefault();
+        const next=Math.max(0,Math.min(last,targets[e.key]));
+        if(decisions){index=next;interval=0}else interval=next;
+        if(workbench)player.seek(index,interval);else display();
+        target((decisions?'d':'p')+next)?.focus();
+      };
+    }
     if(workbench){player.bindMaps(evidence);bindLayers()}
     if(restore){
       const same=target(restore);
       (same&&!same.disabled?same:target('d'+index))?.focus({preventScroll:true});
     }
-    const strip = container.querySelector('.ji-steps'), active = target('d'+index);
-    strip.scrollLeft = active.offsetLeft - strip.clientWidth/2 + active.clientWidth/2;
+    resize.disconnect();
+    resize.observe(evidence.querySelector('.ji-steps'));
+    centerDecision();
     if(workbench)window.Research?.mount?.(container);
   }
   if(workbench){

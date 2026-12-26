@@ -15,7 +15,7 @@ For planning and interpretation by an external AI agent, use the [study interfac
 Install the [workbench and experiment dependencies](install.md) in a Python environment of their own. To write notes and review proposals without training, the `gui` extra is sufficient. The following commands also install the software needed for the optional local run.
 
 ```sh
-python -m pip install "junctionrl[gui,experiment]==0.3.0"
+python -m pip install "junctionrl[gui,experiment]==0.6.0"
 junctionrl-gui --workspace signal-study
 ```
 
@@ -82,6 +82,8 @@ To record a calculation alongside the claim, expand **Add a measurement**. For t
 
 Choose **Save note**. Use **View decision** to return to each cited interval. If a later observation changes your interpretation, choose **Append entry** and record why. The earlier entry remains available with its original evidence and status.
 
+Choose **Export note (JSON)** to keep the revision history, claims and evidence identifiers together. Keep the source recording separately. To check a moved recording, reopen the intact run folder in the same workspace. A second identical copy can make the source ambiguous. Close the duplicate before trying again. If the recording changed, locate the original before using it as evidence. Append a correction to explain any change in interpretation.
+
 ## 3. Decide what to measure
 
 Open the note and choose **Plan investigation**. Under **Saved revision** select *Nine seconds*. Enter `6` in **Alternative interval in seconds**. A blank field keeps the saved study exactly as it stands. A study with one setting can produce a descriptive report. Comparing intervals requires two settings.
@@ -102,7 +104,7 @@ Only served requests enter the mean. For each learner the workbench adds the wai
 
 Choose **Vehicle time loss · held-out** if the question concerns the vehicles. The unit is vehicle-seconds of total time loss per held-out traffic draw. The workbench averages draws within each learner. Check how many vehicles entered and finished their journeys in the [evaluation report](reports.md). A setting that admits fewer vehicles can accumulate less time loss.
 
-Validation selects checkpoints. It supplies neither measurement. If you want to change the question, update your note before previewing the study.
+Validation scores the retained checkpoints. The ordinary local workflow evaluates the final checkpoint. Validation traffic supplies neither measurement. If you want to change the question, update your note before previewing the study.
 
 ## 4. Review the plan
 

@@ -50,5 +50,24 @@
 #batchDialog .batchResources{margin:12px 0}
 #batchDialog .batchResources p+p{margin-top:6px}
 @media(max-height:480px){
-  #batchDialog footer{max-height:none;overflow:visible}
+  /* Use a single scroll region when the live warning and actions otherwise
+     leave no room for the reviewed details. */
+  #batchDialog[open]{display:block;overflow:auto;scroll-padding-block:10px}
+  #batchDialog header .job-row small{display:block}
+  #batchDialog .job-body,#batchDialog footer,#batchDialog .job-error:not(:empty){max-height:none;overflow:visible}
 }
+
+#batchDialog .batchPlan{display:grid;gap:3px;background:#eef4f8;border-left:4px solid #476b89;border-radius:6px;padding:10px 14px;margin:12px 0;overflow-wrap:anywhere}
+#batchDialog .batchPlan code{font:14px/1.5 Consolas,monospace}
+#batchDialog #batchScience{margin-top:14px}
+#batchDialog #batchConsentHelp{display:block;margin:8px 0;color:var(--ink)}
+#batchDialog [aria-invalid=true]{border-color:#a13d19;background:#fff7ed}
+#batchDialog [aria-invalid=true]+small,#batchDialog label:has([aria-invalid=true])+small{color:#8e3012}
+#batchDialog .batchFull>div{grid-template-columns:28% minmax(0,1fr)}
+#batchDialog #batchPage{overflow-wrap:anywhere}
+@media(max-width:560px){#batchDialog .batchFull>div{grid-template-columns:minmax(0,1fr);gap:2px}}
+
+#batchDialog header .job-row{flex-wrap:nowrap;align-items:flex-start}
+#batchDialog header .job-row small{align-self:center}
+#batchDialog #batchQuote{margin-top:12px}
+#batchDialog .batchPlan span:last-child code{display:inline-block;max-width:100%}

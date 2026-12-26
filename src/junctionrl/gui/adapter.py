@@ -64,7 +64,8 @@ def capabilities():
         "unit_mass_speed": "Mean speed using unit vehicle mass.",
         "delay_fairness": "Penalize queued vehicles and the time they have been stopped.",
     })
-    from ..tempe_i744 import SCENARIO, build_network, controlled_links
+    from ..reference_control import controlled_lane_pairs
+    from ..tempe_i744 import SCENARIO, TIMING, build_network, controlled_links
 
     net = build_network()
     links = controlled_links()
@@ -75,7 +76,15 @@ def capabilities():
         by_approach[link.origin].setdefault(link.incoming_lane, set()).add(link.destination)
     approaches = [dict(name=arm, count=len(lanes), destinations=[sorted(lanes[lane]) for lane in net.lanes if lane in lanes])
                   for arm, lanes in by_approach.items()]
-    scenarios[SCENARIO] = dict(stages=[dict(name=name) for name in net.stage_names], approach_lanes=approaches)
+    stages = [
+        dict(name=name, movements=sorted({
+            f"{link.origin}>{link.destination}" for link in links if green[link.index] in "gG"
+        }))
+        for name, green in zip(net.stage_names, net.greens)
+    ]
+    scenarios[SCENARIO] = dict(stages=stages, timing=asdict(TIMING), approach_lanes=approaches)
+    for name, scenario in scenarios.items():
+        scenario["incoming_lanes"] = sorted({lane for lane, _ in controlled_lane_pairs(name)})
     return dict(
         # The v0.1 compatibility namespace forwards imports but has no rl-tsc distribution.
         version=version(normalize.__module__.split(".")[0]),
@@ -86,6 +95,10 @@ def capabilities():
                     if "junction" in info["kinds"]},
         inputs=["traffic_v1", "raw"], rewards=list(descriptions),
         reward_descriptions=descriptions, timing=asdict(timing),
+        reward_parameters={
+            name: {key: asdict(parameter) for key, parameter in REWARD_CATALOG[name].parameters.items()}
+            for name in descriptions
+        },
         evaluationControls=evaluation_controls(),
     )
 
@@ -122,8 +135,11 @@ def _split_errors(config):
             shared = sorted(used.intersection(seeds))
             if shared:
                 sample = ", ".join(map(str, shared[:8])) + (" …" if len(shared) > 8 else "")
-                errors.append(_issue(f"{phase}.traffic_seeds",
-                                     f"Seeds {sample} are also used in {other}. Replace them with unused seeds so each phase sees different traffic."))
+                if len(shared) == 1:
+                    reason = f"Seed {sample} is also used in {other}. Replace it with an unused seed"
+                else:
+                    reason = f"Seeds {sample} are also used in {other}. Replace them with unused seeds"
+                errors.append(_issue(f"{phase}.traffic_seeds", f"{reason} so each phase sees different traffic."))
         prior[phase] = set(seeds)
     return errors
 
@@ -271,7 +287,15 @@ def validate_config(config, *, junction_only=True):
                                        "to align the saves, or change Rollout decisions."))
             if params.get("batch_size") and (message := batch_warning(steps, params["batch_size"])):
                 warnings.append(_issue("algorithm.parameters.batch_size", message))
-    return dict(config=None if errors else resolved, errors=errors, warnings=warnings)
+    result = dict(config=None if errors else resolved, errors=errors, warnings=warnings)
+    if not errors and (fault := resolved["evaluation"].get("detector_dropout")):
+        from ..detector_fault import dropout_interval
+
+        result["detectorIntervals"] = []
+        for seed in resolved["evaluation"]["traffic_seeds"]:
+            start, end = dropout_interval(fault, seed)
+            result["detectorIntervals"].append(dict(traffic_seed=seed, start_s=start, end_s=end))
+    return result
 
 
 def _require(condition, message):

@@ -1,29 +1,257 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>JunctionRL · Operator guide</title>
-<style>body{background:#eff4f8;color:#193448;font:17px/1.6 system-ui;margin:auto;max-width:850px;padding:4vw}section{background:white;padding:1.5rem;margin:1rem 0;border-radius:12px}h2{font-size:1.15em;color:#006c61;margin:0}small{letter-spacing:.08em;color:#006c61}code{overflow-wrap:anywhere}</style>
-<small>JUNCTIONRL / OPERATOR GUIDE</small><h1>From a study to recorded evidence</h1>
-<section><h2>01 · Prepare a study</h2><p>Choose <b>Home → Start with demo</b>. Use the question marks for help by mouse or keyboard. To compare signal timings, open Study in Designer. The bounded demonstration uses PPO at a protected crossing. Keep training traffic 101 through 106, validation 23 and held-out traffic 24 and 25. Try a 6-second alternative alongside 9 seconds. Each learner then has 12 or 18 decisions per 108-second episode.</p>
-Choose Save draft to keep your settings. Resume from Studies. Proposal is optional. Choose Review study to check the plan. Accepting a proposal only edits the draft.</section>
-<section><h2>02 · Check the plan</h2><p>Open Review &amp; jobs. Select any conflict to return to the setting. A validation seed of 101 would overlap training, so use 23 here. Compare discount half-life and reference interval before interpreting a timing experiment. Verify ordered seeds, effective learning settings and the worker limit. Simulated seconds measure traffic exposure. Check the recording profile, cadence and explicit allowance if present. Leave extra space for checkpoints, temporary copies and logs.</p>
-Export definition transfers a planning file. On the other installation choose Check definition file, verify differences, then open a new draft. Use the same package version. A count-based sweep would allocate different seeds.</section>
-<section><h2>03 · Start a CPU run</h2><p>Install the experiment extra and the required SUMO runtime. Choose Run locally. Check each YAML configuration and the new output directory before Confirm and run. Learners within a variant run up to the approved worker limit. Variants run in sequence. Training, checkpoint validation, held-out evaluation and reporting use the same variant directory.</p>Use a trusted private workspace. Review the workspace reserve and display settings under Settings. Never resume a run from an untrusted source.</section>
-<section><h2>04 · Monitor and recover</h2><p>Open Execution for progress, Output and Errors. Live learner activity and committed checkpoints are shown separately. Recovery starts from committed work. Closing a tab leaves the worker running. Reopen with the same workspace to reconnect. Refresh before starting another job. Cancel job stops the selected attempt after confirmation.</p>After interruption, inspect logs before Recover. A saved training manifest enables resume. A failed later stage can retry in place. If the worker state is unclear, verify it has stopped before retrying.</section>
-<section><h2>05 · Check the evidence</h2><p>Use Results for plots and source reports. From a completed job in Execution, choose Open results to add the job evidence to the library, then select a learner. Recorded software and source details identify the environment that produced the evidence. Completed folders can also be opened as arguments to <code>junctionrl-gui</code>. Keep their relative contents intact.</p>
-<p>In Compare, check the route status. Matched routes means that each draw has the same recorded route digest across learners and references. Older runs may only confirm seeds and vehicle counts. Conflicting routes and missing draws prevent paired means.</p>
-<p>Check scheduled, admitted, unfinished and completed trips alongside time loss for the same observation window. Lower time loss with fewer vehicles entering deserves review. Fixed and Queue can produce different outcomes at different decision intervals. Use each learner’s own reference. A single policy seed cannot measure training stability.</p></section>
-<section><h2>06 · Trace a decision</h2><p>Use arrow keys and Enter on a training curve to select an episode. Open Inspector, choose a recording, then scrub its clock in Decisions. Check requested versus executed stages. Select an approach to see its recorded lane queues and catalogue destinations. Queue snapshots describe decision boundaries. The geometry is schematic.</p>Return to chart restores the selected point. Validation and held-out data remain separate from the training trace.</section>
-<section><h2>07 · Prepare an offline deployment</h2><p>From Review &amp; jobs choose the deployment plan option. Pick Google Batch or Slurm and one variant. Prepare ZIP and download it for inspection. Repeat for each variant. Exporting a ZIP writes local files only.</p>
-<p>For a local Google Batch review, start the workbench with <code>--batch-preview</code>. In Review &amp; jobs choose Review Batch. Select the study variant by its label and check the interval and seeds before entering the target identifiers. The workbench chapter of the manual gives sample values in section 6. Keep credentials out of the form.</p>
-<p>Choose Prepare review, then expand Reviewed YAML and deployment files. Compare the seeds in config.yaml with the study and check the machine and time limit in job.json. To reopen the review, start the same workspace with the preview flag and choose Execution → Batch history.</p></section><section><h2>08 · Live Batch controls</h2><p><b>Settings → Cloud → Allow cloud spending</b> starts off and stays as you set it in this workspace. Off blocks new billable submissions and retries, including jobs funded by credits. Local work and offline review remain available.</p>
-<p>With permission, enable spending and set a cap per investigation. Enter a gross estimate for each attempt before credits. The cap relies on your estimates and cannot guarantee the final bill. Saving settings never approves a job.</p>
-<p>Google Batch controls are experimental. Live submissions also require <code>--batch-live</code> and explicit approval for each attempt. Preview mode stays offline. Review the Workbench manual before starting.</p></section>
-<section><h2>09 · Investigate a decision</h2>
-<p>In Decisions, choose <b>Cite interval</b> for a request and again for the first green that serves it. Choose <b>Write note</b> to keep both events with your question. You can also start with <b>New note</b> in Notebook.</p>
-<p>Save a CPU study with one worker in Designer. For signal response, record every training episode with the research profile. Open your note, choose <b>Plan investigation</b> and select the saved revision. Check the interval, seeds, measurement and total workload in <b>Preview plan</b>.</p>
-<p>The offline comparison helper uses fixed rules. Your settings determine the comparison. <b>Propose only</b> lets you request a standard coverage clarification, reject the proposal or save it as a new draft. To run the displayed study, choose <b>Run and report</b> and confirm once. Follow progress in Execution. Reopen the investigation in Notebook to check the measurements and follow the citations. The study ends there.</p></section>
-<section><h2>10 · Inspect an external study</h2>
-<p>An external AI agent can use the JunctionRL Python or command-line interface to plan a study and interpret results. The Workbench runs no AI model. Open the same workspace and choose <b>Execution → Inspect study</b> to check the recorded results against the agent’s conclusions.</p></section>
-<section><h2>11 · Compare reference controllers and a detector fault</h2>
-<p>Choose <b>New from preset → Tempe i744</b> to open a draft for the public benchmark. In <b>Study → Held-out evaluation</b>, select the available reference controllers and review their effective settings. The benchmark provenance shows the pinned assets, licence, traffic windows and coverage.</p>
-<p>Enable <b>Detector dropout</b> to pair a clean run with a run that substitutes zero for one incoming-lane queue observation. Before approval, check the detector lane, seed, search window and dropout duration. In <b>Execution → Inspect study</b>, open the verified variant to compare both conditions and download the comparison data and figure.</p></section></html>
+<style>
+*{box-sizing:border-box}
+html{background:#f4f7fa;color:#142e40;font:100%/1.6 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+body{margin:0;font-size:1.125rem}
+header{background:#102a3b;color:white}
+header>div,.layout{width:min(70rem,92%);margin:auto}
+header>div{padding:1.8rem 0 2.1rem}
+.brand,.back,nav a{display:flex;align-items:center;gap:.65rem;min-height:2.75rem}
+.brand{font-weight:650;color:#84ebd4}
+.brand svg{flex-shrink:0}
+h1,h2,h3{line-height:1.22;text-wrap:balance}
+h1{font-size:clamp(1.85rem,4vw,2.65rem);margin:.4rem 0 .7rem}
+header p{max-width:62ch;color:#e0ebf0;margin:0}
+.layout{display:grid;grid-template-columns:minmax(14rem,1fr) minmax(0,2.9fr);gap:clamp(1rem,3vw,2.6rem);padding:2rem 0}
+nav{align-self:start}
+nav h2{font-size:1.2rem;margin:0 0 .65rem}
+nav ol{list-style:none;padding:0;margin:0;counter-reset:topics}
+nav li{counter-increment:topics;border-block-start:1px solid #cbd8e0}
+nav a{color:#142e40;font-size:1rem;text-decoration:none;padding:.5rem .25rem;font-weight:600}
+nav a:before{content:counter(topics,decimal-leading-zero);color:#00655a;font-size:.9rem;font-variant-numeric:tabular-nums}
+nav a:hover{background:#e1efef;text-decoration:underline}
+a{color:#00665c;text-decoration-thickness:.09em;text-underline-offset:.2em}
+a:hover{color:#003d38}
+:focus-visible{outline:3px solid #1661ad;outline-offset:3px;border-radius:.12rem}
+:target{scroll-margin-block:1rem}
+section{padding:clamp(1rem,3.2vw,2.25rem);border:1px solid #d5e0e8;border-radius:.9rem;background:white}
+section+section{margin-top:1.5rem}
+section:target{border-color:#006f64}
+h2{margin:0;font-size:clamp(1.45rem,2.7vw,1.9rem)}
+h3{margin:1.5rem 0 .4rem;font-size:1.2rem}
+p,main li,dd{max-width:66ch}
+p{margin:.8rem 0}
+main ol,main ul{padding-left:1.4rem}
+main li+li{margin-top:.7rem}
+main li::marker{font-weight:bold;color:#00665c}
+dt{font-weight:700;margin-top:.9rem}
+dd{margin:.15rem 0 0}
+code,kbd{font: .95em/1.5 Consolas,monospace;background:#edf2f6;padding:.08em .2em;border-radius:.25rem;box-decoration-break:clone}
+kbd{border:1px solid #9eb2c1}
+.example,.warning,figure{padding:1rem 1.15rem;border-radius:.5rem;margin:1.25rem 0}
+.example,figure{background:#ecf6f4}
+.warning{background:#fff6e5;border-left:.3rem solid #985100}
+figcaption{font-weight:650}
+.marks{height:1.2rem;margin:.25rem 0 .35rem;border-radius:.15rem;background:repeating-linear-gradient(to right,#007367 0 calc(100% / 12 - 2px),transparent calc(100% / 12 - 2px) calc(100% / 12))}
+.fast{background:repeating-linear-gradient(to right,#205a95 0 calc(100% / 18 - 2px),transparent calc(100% / 18 - 2px) calc(100% / 18))}
+.back{width:fit-content;margin:1rem 0 -.4rem;font-size:1rem;font-weight:600}
+@media(min-width:60rem) and (min-height:46rem){nav{position:sticky;top:1rem}}
+@media(max-width:59.99rem){
+ .layout{display:block;padding:1.5rem 0}
+ nav{margin-bottom:1.5rem}
+ nav ol{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:0 1rem}
+}
+@media(max-width:30rem){header>div{padding:1rem 0 1.4rem}.example,.warning,figure{padding:.85rem}main ol,main ul{padding-left:1.15rem}}
+@media print{
+ body{font-size:11pt}header,header p,.brand{background:white;color:#142e40}
+ header>div,.layout{padding:.5rem 0;width:auto;display:block}
+ nav,.back,.marks,.brand svg{display:none}
+ section{border:0;padding:0}
+ h1,h2,h3,dt{break-after:avoid}
+ li,figure,dd,.warning,.example{break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<header><div>
+<div class="brand">
+<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="4" aria-hidden="true"><path d="M11 1v5q0 5-5 5H1M21 31v-5q0-5 5-5h5M1 21h5q5 0 5 5v5M31 11h-5q-5 0-5-5V1"/></svg>
+JunctionRL · Operator guide</div>
+<h1>From a study to recorded evidence</h1>
+<p>Plan a comparison, follow a job or check a claim against the signals on the road. Keep this page open beside the Workbench. It works offline.</p>
+</div></header>
+<div class="layout">
+<nav id="topics" tabindex="-1" aria-labelledby="contents"><h2 id="contents">Find a task</h2>
+<ol>
+<li><a href="#start">Try a first comparison</a></li>
+<li><a href="#controller">Understand the learner</a></li>
+<li><a href="#budget">Check seeds and storage</a></li>
+<li><a href="#share">Reopen or share a draft</a></li>
+<li><a href="#run">Approve a local run</a></li>
+<li><a href="#recover">Find or recover a job</a></li>
+<li><a href="#results">Compare results</a></li>
+<li><a href="#inspect">Trace a decision</a></li>
+<li><a href="#note">Cite and correct evidence</a></li>
+<li><a href="#tempe">Check detector failure</a></li>
+<li><a href="#deploy">Prepare a deployment</a></li>
+<li><a href="#help">Help and keyboard use</a></li>
+</ol></nav>
+<main>
+<section id="start" tabindex="-1">
+<h2>Try a first comparison</h2>
+<p>Would more frequent signal requests shorten queues? You can design this test without starting a simulator.</p>
+<ol>
+<li>Choose <strong>Home → Start with demo</strong>. Give the draft a name such as “Queue at 9 and 6 seconds”. The demo uses a four-arm junction with protected turns and uneven traffic.</li>
+<li>In <strong>Scenario</strong>, keep the 108-second episode. One episode is a visit to the junction, starting with empty roads. A stage gives compatible movements a green. Every nine seconds the learner can request a stage.</li>
+<li>Open <strong>Study → Alternatives</strong>. Set <strong>Setting to compare</strong> to <strong>Decision interval (s)</strong>. Enter <strong>6</strong> as the alternative. Keep the baseline at 9.</li>
+<li>Choose <strong>Save draft</strong>, then <strong>Review study</strong>. Expect two variants, one learner per variant and 12 training episodes in total. Stop here to practise without running anything.</li>
+</ol>
+<figure>
+<figcaption>Requests during one 108-second episode</figcaption>
+<p>9 s between requests · 12 decisions</p>
+<div class="marks" aria-hidden="true"></div>
+<p>6 s between requests · 18 decisions</p>
+<div class="marks fast" aria-hidden="true"></div>
+</figure>
+<p>The shorter interval gives 50% more decisions in the same simulated time. Minimum green and clearance rules can defer a switch. Changing the interval also changes when the reference controllers can act. Check the <a href="#controller">discount and learning settings</a> before attributing a difference to timing.</p>
+<p>For a longer study, <strong>Home → Research preset</strong> starts with three learner seeds and 900-second episodes. Check its linked reward and recording settings before changing the budget.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="controller" tabindex="-1">
+<h2>Understand the learner</h2>
+<p>Open <strong>Controller</strong>. A policy maps an observation to a requested stage. The demo uses Proximal Policy Optimisation (PPO). It collects decisions in groups called rollouts and uses rewards to adjust the policy.</p>
+<dl>
+<dt>What information reaches the policy?</dt>
+<dd>Under <strong>Network input</strong>, Traffic v1 maps a lane queue of five vehicles to 0.5 using <code>q / (5 + q)</code>. It marks the current and target stages separately, scales the clocks and keeps the fraction of the episode remaining. Raw observation keeps the original values. A custom raw profile can omit sensors or stack up to eight observations. Omitted sensors can hide information needed to choose a stage.</dd>
+<dt>What does the reward measure?</dt>
+<dd>The demo adds up negative queue counts each second. A less negative score means fewer accumulated queued vehicle-seconds. Compare admission and completion counts as well. A weighted catalogue reward can combine quantities with different units. Its <code>queue_sum</code> term reads the ending queue. Choose <code>queue_integral</code> for accumulated queue time in vehicle-seconds.</dd>
+<dt>How far ahead does a reward matter?</dt>
+<dd>Under <strong>Reward &amp; discount</strong>, gamma of 0.99 gives the next decision’s reward 99% of its immediate weight. After about 69 decisions its weight halves. That takes about 621 seconds at 9 s and 414 seconds at 6 s. Both exceed the demo’s 108 seconds. Physical-time linking derives gamma from a time constant and changes how rewards within a decision are scored.</dd>
+<dt>How much training happens?</dt>
+<dd>Open <strong>Advanced parameters</strong>. With six rollout decisions, one learner has at most six samples available per PPO batch, even if you request 32. A rollout can cross an episode or checkpoint boundary. Review the effective settings and extra decisions before comparing methods.</dd>
+</dl>
+<p class="example"><strong>Check a longer budget.</strong> With 1,500 episodes of 3,600 seconds and a 6-second interval, one learner requests 600 decisions per episode. That is 900,000 decisions and 5,400,000 simulated training seconds. A six-step PPO rollout divides this schedule evenly. Saving every five episodes gives 300 planned checkpoint boundaries.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="budget" tabindex="-1">
+<h2>Check seeds and storage</h2>
+<p>Open <strong>Study → Seeds</strong>. A seed is a repeatable starting value. These are the demo settings.</p>
+<dl>
+<dt>Learner seeds · 11</dt>
+<dd>One trained policy per variant. Add independent learner seeds to study variation across training runs.</dd>
+<dt>Training traffic · 101 through 106</dt>
+<dd>Use six arrival schedules in order. Longer training cycles through the list again.</dd>
+<dt>Validation traffic · 23</dt>
+<dd>Check saved learners on a separate schedule. If you enter 101, choose the overlap message in <strong>Settings to resolve</strong> and restore 23.</dd>
+<dt>Held-out traffic · 24 and 25</dt>
+<dd>Reserve these schedules for the final comparison. Keep all traffic lists disjoint and preserve their order across variants.</dd>
+</dl>
+<p>The demo comparison requests 2 × 6 × 108 = <strong>1,296 simulated training seconds</strong>. Add validation and held-out work. Simulated seconds describe traffic exposure. Elapsed time depends on the machine and the workload.</p>
+<p class="warning"><strong>Before extending the demo</strong>, check <strong>Study → Recording</strong>. Its 1,000,000-byte cap applies to each learner’s decision files. Recording can stop training when the next episode would exceed that limit. Models, logs and temporary files use additional space.</p>
+<p>Choose a suitable cap or leave <strong>Recording cap per learner (bytes)</strong> blank to rely on free-space protection. Check both output and temporary drives in advance. See <strong>Settings → Local resources</strong> for the reserve setting. A free-space check cannot guarantee that the study will fit.</p>
+<p>For playback in <strong>Results → Inspector</strong>, choose <strong>research</strong> with native observations. Set <strong>Record every (episodes)</strong> to 1 for every episode or 5 for every fifth episode. <strong>Save every (episodes)</strong> separately sets the requested checkpoint spacing.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="share" tabindex="-1">
+<h2>Reopen or share a draft</h2>
+<p>In <strong>Studies</strong>, find the saved draft by name and open <strong>Edit draft</strong> or <strong>Review</strong>. If the draft came from a run, reopen the original folder in the same workspace. Use <strong>Duplicate</strong> to preserve the original before changing the design. Save the copy under a distinct name.</p>
+<dl>
+<dt>Share a checked study</dt>
+<dd>In <strong>Review &amp; jobs</strong>, choose <strong>Share or import study definition → Export definition</strong>. On the same JunctionRL version, choose <strong>Home → Import definition → Check definition file</strong>. Select <code>junctionrl-definition.json</code>. Verify the ordered variants and seeds, then choose <strong>Open as new draft</strong>. The copy starts with one local worker.</dd>
+<dt>Keep local editing settings</dt>
+<dd>Use <strong>More → Export draft</strong> and <strong>More → Import draft</strong> in Designer. If another tab saved a newer revision, preserve your edits separately and compare the two copies before saving again.</dd>
+<dt>Keep a review record</dt>
+<dd><strong>Download review</strong> gives a readable summary. <strong>Export resolved plan</strong> captures detailed settings. Use the definition file for Home imports. For infrastructure files, <a href="#deploy">prepare a deployment ZIP</a>.</dd>
+</dl>
+<p>In <strong>Proposal</strong>, inspect a change against the current revision. <strong>Accept into draft</strong> edits the settings. Use <strong>Undo</strong> to reverse the edit. If the revision has changed, request a proposal for the current draft.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="run" tabindex="-1">
+<h2>Approve a local run</h2>
+<ol>
+<li>Use a private workspace you trust. Install the experiment dependencies in the environment running the Workbench. If <strong>Run locally</strong> is unavailable, inspect the readiness check. The <code>experiment</code> extra provides the standard CPU tools. Pedestrian networks also need SUMO’s <code>netconvert</code>. Reopen the workspace after installation. Choose CPU for local learning.</li>
+<li>In <strong>Study → Workers</strong>, review the limit. Each worker trains a separate learner. Variants run in order. More workers cannot speed up a single learner by splitting its decisions.</li>
+<li>Choose <strong>Review study</strong>. Check the comparison, ordered seeds, recording, effective workload and references. Use <strong>Edit</strong> beside a setting to correct it.</li>
+<li>Choose <strong>Run locally</strong>. Check each YAML configuration, the worker limit and destination. <strong>Back</strong> returns to review. <strong>Confirm and run</strong> approves one queue entry.</li>
+</ol>
+<p class="example">If the saved draft changed in another tab, reopen the latest revision in <strong>Studies</strong> and review it again. If another tab already confirmed the same review, check the job shown before preparing a repeat. If a reply is lost, check <strong>Execution → Refresh</strong> for the job before considering another submission. A disconnected browser can leave a worker running.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="recover" tabindex="-1">
+<h2>Find or recover a job</h2>
+<p>In <strong>Execution</strong>, match the job and variant. Expand <strong>Job IDs, timestamps and exit code</strong> to check the attempt. A job can have several attempts. Closing a tab leaves running work alone. Reopening the same workspace can dispatch already approved queued work.</p>
+<dl>
+<dt>Progress looks stuck</dt>
+<dd>Compare live activity with saved checkpoints in <strong>Learner progress</strong>. A bar measures training episodes for one learner. Validation, evaluation and reporting take additional time. Choose <strong>Refresh</strong>, check the stage and read <strong>Process logs → Output</strong> and <strong>Errors</strong>. A quiet interval alone cannot establish failure.</dd>
+<dt>The recording cap was reached</dt>
+<dd>Keep the saved evidence. An unchanged recovery can hit the same cap again. Open <strong>Studies</strong>, duplicate the draft, <a href="#budget">review the cap and storage</a>, then approve a fresh run only if intended. The new study starts from the beginning.</dd>
+<dt>The process stopped</dt>
+<dd>Confirm the old attempt stopped and resolve the error first. Free space on both drives if needed. For an eligible local job choose <strong>Recover</strong>, check the job ID and confirm <strong>Start recovery</strong>. Training can repeat work after the last usable checkpoint. A failed later stage can retry in place. For an external study, use the study CLI or Python with the approved study and current attempt IDs.</dd>
+<dt>You need to stop a job</dt>
+<dd>Choose <strong>Cancel job</strong>, verify the exact attempt, then choose <strong>Confirm cancellation</strong>. Wait for a terminal state before taking further action. Work since the last checkpoint may be lost.</dd>
+</dl>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="results" tabindex="-1">
+<h2>Compare results</h2>
+<p>From <strong>Execution</strong>, select the job and choose <strong>Open results</strong>. For a completed run copied from another machine, keep the entire directory together. Use <code>junctionrl-gui runs/lesson</code> with your folder in place of <code>runs/lesson</code>. Reading a saved run requires no simulator.</p>
+<ol>
+<li>In <strong>Results</strong>, search for the folder or learner seed. Check the source and any evidence warnings. Open a learner’s <strong>Overview</strong> and inspect <strong>Recorded software and source</strong>.</li>
+<li>In <strong>Final evaluation</strong>, choose one held-out traffic seed or all draws. Check scheduled, admitted and completed trips over equal observation windows. Fewer admissions can make in-network time loss look better while vehicles wait outside.</li>
+<li>Select two to six learners in the library and choose <strong>Compare</strong>. Check the selected set, including any hidden by filters. Match route digests for each traffic draw. Missing digests limit confidence. Missing draws or conflicting routes prevent pairing.</li>
+<li>Choose a reference and read the units. For time loss, a learner-minus-reference value of −20 means 20 fewer vehicle-seconds lost in the network. Compare each learner with its own reference. Fixed and Queue can give different conclusions.</li>
+</ol>
+<p>Use <strong>Export CSV</strong> for the comparison. Keep the draw, metric, source and reference with any claim. A range over learner seeds describes observed variation. A single trained learner tested on many draws still provides one training outcome.</p>
+<p>For an external study, choose <strong>Execution → Inspect study</strong>. Compare the approved settings with verified measurements and exclusions. Study differences use right variant minus left variant. An external AI client runs separately from the Workbench.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="inspect" tabindex="-1">
+<h2>Trace a decision</h2>
+<ol>
+<li>Open <strong>Results → Plots &amp; reports → Open plots</strong> or the learning curves in <strong>Compare</strong>. Select <strong>Training</strong>. A training point describes one episode. Validation points test checkpoints on reserved traffic.</li>
+<li>Choose <strong>Raw values</strong> or a trailing mean. Narrow the episode range to see a busy stretch. Focus the plot and use the arrow keys to step through points. Press <kbd>Enter</kbd> to select one. Check its exact reading before citing a smoothed trend.</li>
+<li>Open the recorded training episode. For long histories, use the episode number and <strong>Go</strong> to jump to a saved recording. Check the learner, episode and traffic seed. Playback shows training, even if you were just reading a held-out draw. Missing recordings cannot be recreated from summary values. Choose an available episode or inspect the source report.</li>
+<li>In <strong>Training decisions</strong>, focus a decision tile and use the <kbd>Left</kbd> and <kbd>Right</kbd> arrow keys. Focus a signal interval to step through that row instead. Use the <strong>Recorded signals</strong> slider for individual seconds.</li>
+<li>Compare the request with the executed stages under <strong>Signal rules</strong>. Select an approach or expand <strong>All recorded lanes</strong>. The map is schematic. Queues describe decision boundaries. Check <strong>Policy inputs</strong> for the reconstructed encoding and <strong>Measurements</strong> for the reward evidence. Use <strong>Return to chart</strong> to revisit a plotted selection.</li>
+</ol>
+<p class="example"><strong>Example.</strong> A request at 36 s waits through three seconds of green, three of amber and three of all-red. The requested stage first turns green at 45 s, even if the next request has already changed. The signal response took nine seconds. Individual drivers may have waited longer.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="note" tabindex="-1">
+<h2>Cite and correct evidence</h2>
+<p>Choose <strong>Cite interval</strong> at the request and again at the first matching green. Choose <strong>Write note</strong>, enter the question, link a claim to both sources and record any uncertainty. Choose <strong>Save note</strong> before closing the tab. For a question without a recording, use <strong>Notebook → New note</strong>.</p>
+<p>In <strong>Notebook</strong>, reopen the note and choose <strong>View decision</strong> to check a source. If a source is missing or ambiguous, reopen the exact original run once and recheck the citation. If the evidence changed, cite the correct intervals and append an entry explaining the change. <strong>Append entry</strong> preserves earlier claims.</p>
+<p>Refresh before choosing <strong>Export note (JSON)</strong>. Review the names, entry history, claims, recording hashes and source checks before sharing. Keep the original recordings for anyone who needs to replay the evidence.</p>
+<h3>Test a question</h3>
+<p>Choose <strong>Plan investigation</strong> and select a saved CPU draft with one worker, the complete stage plan and at most one alternative decision interval. For signal response, record every training episode with the research profile. For vehicle time loss, check held-out coverage. Enter the reviewer’s name and choose <strong>Preview plan</strong>.</p>
+<ul>
+<li><strong>Propose only</strong> uses fixed rules. Request a coverage clarification, reject the proposal or accept it as a new draft. To change the design, edit and save the study, then preview again.</li>
+<li><strong>Run and report</strong> requires confirmation for one local job. Follow it in <strong>Execution</strong>. Return to the investigation in <strong>Notebook</strong> to read the measurements and coverage. <strong>Retry commentary</strong> reuses saved evidence.</li>
+</ul>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="tempe" tabindex="-1">
+<h2>Check detector failure</h2>
+<p>Choose <strong>Home → Tempe i744</strong>. The preset uses an authored traffic trace with six assigned time windows. Inspect the protected signal stages and the <strong>Benchmark source and traffic coverage</strong> in review. The initial 300-second episodes use only the start of each 1,200-second window.</p>
+<p>Under <strong>Study → Evaluation</strong>, check <strong>Detector dropout</strong>. It replaces one incoming lane’s observed queue with zero for a seeded interval. The simulator still measures actual traffic. Check the selected lane, seed, window and duration before review.</p>
+<p>After reporting, choose <strong>Execution → Inspect study</strong>. Match the route and checkpoint, then read dropout minus clean for the learner, Queue and Max-pressure. Fixed, Webster and Detector-actuated have clean results only. Use the verified comparison CSV or SVG when available. The windows share one source trace.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="deploy" tabindex="-1">
+<h2>Prepare a deployment</h2>
+<p>For an offline bundle, open <strong>Review &amp; jobs → Export deployment plan</strong>. Pick Google Cloud Batch or Slurm and one variant. Choose <strong>Prepare ZIP</strong>, inspect the filenames, then <strong>Download ZIP</strong>. Prepare a new bundle for each variant. This operation submits nothing. Slurm supports export only.</p>
+<h3>Review Google Batch offline</h3>
+<p>Open the workspace with <code>junctionrl-gui --workspace my-study --batch-preview</code>, replacing <code>my-study</code> with the intended location. Choose <strong>Review Batch</strong> in the reviewed draft. Use target identifiers only. Keep credentials out of the form. The Workbench chapter of the software manual provides fictional examples.</p>
+<p>Choose <strong>Prepare review</strong>. Expand <strong>Reviewed YAML and deployment files</strong>. Verify seeds in <code>config.yaml</code> and machine and time limits in <code>job.json</code>. Reopen the saved receipt in <strong>Execution → Batch history</strong>.</p>
+<h3>Recognise live costs</h3>
+<p class="warning"><strong>Settings → Cloud → Allow cloud spending</strong> starts off. This blocks new submissions and retries, including those funded by credits. Existing jobs and storage can still incur charges. Closing a tab or switching spending off does not cancel a job.</p>
+<p>Live Google Batch is experimental and requires <code>--batch-live</code>. Only an authorised operator should save spending permission and a limit. Review gross estimates before credits, previous commitments and remaining allowance. Estimates cannot guarantee the bill. Saving settings grants no job approval.</p>
+<p>Check the exact project, resources and attempt ID before any submission or cancellation. Each retry needs new approval. If a reply is uncertain, use <strong>Refresh status</strong> on that attempt before acting again. Wait for the final state. On success, check the archive name. Retrieval can incur transfer charges even with spending off. Choose <strong>Retrieve and verify</strong> and check the SHA-256 digest and storage generation. Older receipts can show an unknown generation. Check the source before <strong>Import evidence → Trust and import</strong>.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+<section id="help" tabindex="-1">
+<h2>Help and keyboard use</h2>
+<p>Return to the Workbench tab. Open <strong>Field guide</strong> to search for a term or task. Hover over a question mark or focus it with <kbd>Tab</kbd>. Click or press <kbd>Enter</kbd> to keep the explanation open. Use <kbd>Esc</kbd> to dismiss it.</p>
+<p>Outside an editable field or dialog, press <kbd>?</kbd> for help or <kbd>/</kbd> to search when runs are open. Change single-key shortcuts, compact rows and desktop sidebar width in <strong>Settings → Display</strong>. These choices apply in this browser. On a narrow screen, open the navigation menu in the header.</p>
+<p>To search this walkthrough, use your browser’s Find command. The software manual covers installation, methods, report verification, external studies and cloud billing.</p>
+<a class="back" href="#topics">Back to tasks ↑</a>
+</section>
+</main>
+</div>
+</body>
+</html>

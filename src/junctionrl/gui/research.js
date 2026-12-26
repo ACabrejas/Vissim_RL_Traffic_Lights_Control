@@ -11,12 +11,17 @@ window.Research = (() => {
   const pretty = word => word.charAt(0).toUpperCase() + word.slice(1);
   const badge = text => '<span class="rn-tag">' + esc(pretty(text)) + '</span>';
   const fields = {question:'Question', hypothesis:'Hypothesis', intendedTest:'Intended test', uncertainty:'Uncertainty'};
-  const citeName = c => 'Decision ' + c.step + ' · Interval ' + c.interval + ' · ' + c.intervalStartSeconds + ' s';
+  const citeName = c => {
+    const {intervalStartSeconds:start,intervalDurationSeconds:duration} = c;
+    const when = Number.isFinite(duration) ? start + '–' + (start + duration) + ' s' : 'From ' + start + ' s';
+    return when + ' · Decision ' + c.step;
+  };
   const signal = c => Number.isInteger(c.greenStage) ? 'Stage ' + c.greenStage + ' green' :
     /y/i.test(c.signal) ? 'Amber' : /^r+$/i.test(c.signal) ? 'All red' : 'Signal ' + c.signal;
   const pinText = c => `<strong>${esc(citeName(c))}</strong>
     <span>Requested stage ${esc(c.requestedStage)} at ${esc(c.decisionStartSeconds)} s · ${esc(signal(c))}</span>
-    <small>${esc(c.algorithm.toUpperCase())} · Seed ${esc(c.learnerSeed)} · Episode ${esc(c.episode)} · Training draw ${esc(c.trafficSeed)}</small>`;
+    <small>${esc(c.algorithm.toUpperCase())} · Seed ${esc(c.learnerSeed)} · Episode ${esc(c.episode)} · Training draw ${esc(c.trafficSeed)}</small>
+    ${c.sourceHint?'<small>Source '+esc(c.sourceHint.slice(0,12))+(c.job?' · Variant '+esc(c.job.variant)+' · Job '+esc(c.job.jobId.slice(0,12)):'')+'</small>':''}`;
 
   async function post(action, data) {
     let response, result;
@@ -72,7 +77,9 @@ window.Research = (() => {
       alerts.querySelector('.rn-warn')?.remove();
       if (document.querySelector('#view .ji-recorded')) {
         mount(document.querySelector('#view'));
-        document.querySelector('#rnTray')?.scrollIntoView({block:'nearest'});
+        const tray=document.querySelector('#rnTray');
+        tray?.querySelector('#useCitations')?.focus({preventScroll:true});
+        tray?.scrollIntoView({block:'nearest'});
       }
     } catch (e) {
       if (grid?.isConnected) {
@@ -104,7 +111,13 @@ window.Research = (() => {
   }
 
   function library(root, {notes, investigations:rows}) {
-    root.innerHTML = `<div class="rn-columns">
+    root.innerHTML = `<section class="rn-start" aria-label="Notebook tools">
+      <div><strong>From signal to study</strong>
+        <p>Start with a question, or cite a signal in Decisions. A saved note can support a study proposal.</p></div>
+      ${typeof Workbench.results==='function'?'<button id="rnFindRun">Find a recording</button>':''}
+      ${notes.length+rows.length?'<label>Filter notes and investigations<input type="search" id="rnSearch" placeholder="Question, status or ID"></label><span role="status" id="rnCount"></span>':''}
+      </section>
+      <div class="rn-columns">
       <section class="box"><div class="rn-row"><h2>Notes · ${notes.length}</h2>
         <button id="newNote" class="primary">New note</button></div>
         ${pins.size ? '<p class="rn-callout">'+pins.size+' intervals selected. Start a note or open an existing note and append an entry.</p>' : ''}
@@ -117,6 +130,19 @@ window.Research = (() => {
     root.querySelector('#newNote').onclick = () => route('new');
     root.querySelectorAll('[data-note]').forEach(b => b.onclick = () => openNote(notes[+b.dataset.note].noteId));
     investigations(root.querySelector('#rnInvestigations'), rows);
+    const find=root.querySelector('#rnFindRun'),search=root.querySelector('#rnSearch');
+    if(find)find.onclick=()=>Workbench.results();
+    if(search)search.oninput=()=>{
+      const query=search.value.trim().toLocaleLowerCase();
+      let count=0;
+      root.querySelectorAll('.rn-link').forEach(button=>{
+        const row=button.hasAttribute('data-note')?notes[button.dataset.note]:rows[button.dataset.investigation];
+        button.hidden=![row.question,row.status,row.noteId,row.id,button.innerText].some(value=>
+          String(value||'').toLocaleLowerCase().includes(query));
+        if(!button.hidden)count++;
+      });
+      root.querySelector('#rnCount').textContent=query?(count?count+(count===1?' matching record':' matching records'):'No matches. Clear the filter to see all records.'):'';
+    };
   }
 
   const availability = (note, c) => note.checks[c.citationId] || 'missing';
@@ -133,7 +159,8 @@ window.Research = (() => {
       const m = claim.metric;
       return `<article class="rn-claim">
         <div class="rn-row"><strong>${esc(pretty(claim.kind))} · ${esc(claim.role)}</strong>
-        <small>Sources ${refs.map(i => i+1).join(', ')}</small></div>
+        <div class="rn-refs">${refs.map(i=>i<0?'Unknown source':
+          `<button data-source-ref="rn-${number}-${i}">Source ${i+1}</button>`).join(' ')}</div></div>
         ${unresolved ? '<span class="rn-warn">Unresolved evidence · saved statement only</span>' : ''}
         <p>${esc(claim.text)}</p>
         ${m ? '<div class="rn-measure"><small>'+esc(m.name)+' · '+esc(m.definition)+'</small><strong>'+esc(unresolved ? 'Unresolved' : [m.value,m.unit].join(' ').trim())+'</strong></div>' : ''}
@@ -154,30 +181,56 @@ window.Research = (() => {
           const check = availability(note,c);
           const index=note.locations?.[c.citationId];
           const canOpen = check === 'verified' && Number.isSafeInteger(index) && index>=0;
-          return `<div class="rn-source" ${canOpen?'':'data-citation-unavailable tabindex="-1"'}>
+          return `<div class="rn-source" id="rn-${number}-${i}" tabindex="-1" ${canOpen?'':'data-citation-unavailable'}>
             <div class="rn-row"><strong>Source ${i+1}</strong>${check==='verified' ? badge(check) : '<span class="rn-warn">'+esc(check)+'</span>'}</div>
             <div class="rn-pin"><div>${pinText(c)}</div></div>
             <button data-evidence="${esc(c.citationId)}" ${canOpen?'':'disabled'}>View decision →</button>
             ${canOpen?'':`<p>${esc(remedy[check]||remedy.missing)}</p>${typeof Workbench.results==='function'?'<button type="button" data-rn-results>Open Results</button> ':''}<button type="button" data-rn-recheck>Recheck citation</button>`}
-            <details><summary>Recording and citation details</summary><pre tabindex="0">${esc(JSON.stringify(c,null,2))}</pre></details>
+            <details><summary>Recording and citation details</summary><p>The raw interval index starts at 0 within each decision.</p><pre tabindex="0">${esc(JSON.stringify(c,null,2))}</pre></details>
           </div>`;
         }).join('') || '<p>Manual note without recorded evidence.</p>'}
       </section></div>`;
   }
 
+  // Export the entries and verification snapshot shown to the reader. Run indices
+  // are temporary pointers into this server session and have no portable meaning.
+  function exportNote({schemaVersion,noteId,entries,checks},checksReceivedAt) {
+    const artifact = {format:'junctionrl.workbench.note',version:1,schemaVersion,noteId,entries,checks,checksReceivedAt};
+    const url = URL.createObjectURL(new Blob([JSON.stringify(artifact,null,2)],{type:'application/json'}));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'junctionrl-note-' + noteId + '-' + entries.length + '.json';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+
   function thread(ctx, note, records) {
     const {root} = ctx, entries = note.entries, latest = entries.at(-1);
+    const checksReceivedAt = new Date().toISOString();
     const missing = latest.citations.some(c => availability(note,c) !== 'verified');
     root.innerHTML = `<div class="rn-row rn-controls">
+      <button id="rnExport">Export note (JSON) ↓</button>
       <button id="editNote">${pins.size ? 'Append with selected evidence' : 'Append entry'}</button>
       <button class="primary" id="planNote" ${missing?'disabled':''}>Plan investigation →</button></div>
       ${missing ? '<div class="rn-warn"><p>Resolve the cited intervals before using this entry for a study.</p><button type="button" id="rnAffected">Go to affected citation</button></div>' : ''}
+      <p class="rn-fine">Export includes all entries, authors, claims, recording hashes and source checks received at <time datetime="${checksReceivedAt}">${esc(stamp(checksReceivedAt))}</time> (browser time). Recordings stay separate. Refresh to check for changes. Review personal details before sharing.</p>
+      <div class="rn-overview">
+        <strong>Latest entry · ${entries.length} of ${entries.length}</strong>
+        <span>${latest.claims.length} ${latest.claims.length===1?'claim':'claims'} · ${latest.citations.length?
+          'Verified citations '+latest.citations.filter(c=>availability(note,c)==='verified').length+' of '+latest.citations.length:'No citations'}</span>
+        ${latest.citations.length?'<span>Verification checks the recording. You assess the claim.</span>':''}
+      </div>
       ${entryView(latest,note,entries.length)}
       <section class="box"><h2>Earlier entries · ${entries.length-1}</h2>
       ${entries.slice(0,-1).reverse().map((item,i) => `<details>
         <summary>Entry ${entries.length-1-i} · ${esc(item.question)} · ${esc(item.status)}</summary>
         ${entryView(item,note,entries.length-1-i)}</details>`).join('') || '<p>Appending preserves this entry and its evidence.</p>'}</section>
       <section class="box"><h2>Linked investigations</h2><div id="rnLinked"></div></section>`;
+    root.querySelectorAll('[data-source-ref]').forEach(button=>button.onclick=()=>{
+      const source=root.querySelector('#'+button.dataset.sourceRef);
+      source.focus({preventScroll:true});source.scrollIntoView({block:'center'});
+    });
+    root.querySelector('#rnExport').onclick = () => exportNote(note,checksReceivedAt);
     root.querySelector('#editNote').onclick = () => route('append/'+note.noteId);
     root.querySelector('#planNote').onclick = () => route('plan/'+note.noteId);
     const affected=root.querySelector('#rnAffected');
@@ -189,7 +242,7 @@ window.Research = (() => {
         const current = await post('read',{noteId:note.noteId});
         if (!ctx.active()) return;
         const id = button.dataset.evidence;
-        if (current.checks[id] !== 'verified' || !Number.isSafeInteger(current.locations[id]))
+        if (current.checks[id] !== 'verified' || !Number.isSafeInteger(current.locations?.[id]) || current.locations[id]<0)
           throw Error('Evidence changed or unavailable. Reopen the note to check its sources.');
         const c = current.entries.flatMap(e => e.citations).find(c => c.citationId === id);
         evidence(current.locations[id],c);
@@ -221,7 +274,7 @@ window.Research = (() => {
     root.innerHTML = `<form id="rnForm" class="rn-columns">
       <section class="box rn-fields">
         <h2>${prior?'Append entry '+(note.entries.length+1):'New research note'}</h2>
-        <p>${prior?'Previous entries stay intact. Record your correction or new finding here.' :
+        <p>${prior?'Earlier entries keep their claims. This entry starts with the previous text and verified intervals. Add claims for this revision below.' :
             'Keep a local record of your question and how you would test it.'}</p>
         <label>Question<textarea name="question" rows="2" required placeholder="What do you want to find out?">${esc(entry.question)}</textarea></label>
         <div class="rn-pair">
@@ -235,6 +288,7 @@ window.Research = (() => {
       <section class="box rn-fields"><h2>Evidence and claims</h2>
         <p>Tick sources for each claim. All listed intervals are saved with the entry. Remove any you want to exclude.</p>
         <div id="rnPins"></div>
+        <div id="rnClaimStatus" role="status"></div>
         <div id="rnClaims"></div>
         <div id="rnCompose">
         <label>New claim<textarea id="claimText" rows="3" placeholder="What did you observe or reconstruct?">${esc(composing.text)}</textarea></label>
@@ -269,6 +323,9 @@ window.Research = (() => {
 
     function draw() {
       const rows = [...citations.values()];
+      const describe=()=>q('#rnClaimStatus').textContent=rows.length?
+        rows.length+' intervals to save · '+checked.size+' selected for next claim · '+claims.length+' claims added':'';
+      describe();
       q('#rnCompose').hidden = !rows.length && !composing.text;
       q('#rnPins').innerHTML = rows.map((c,i) => {
         const used = claims.some(item => item.citationIds.includes(c.citationId));
@@ -281,12 +338,14 @@ window.Research = (() => {
       root.querySelectorAll('[data-ref]').forEach(box => box.onchange=()=>{
         const id = rows[+box.dataset.ref].citationId;
         if (box.checked) checked.add(id); else checked.delete(id);
+        describe();
         remember();
       });
       root.querySelectorAll('[data-remove]').forEach(button => button.onclick=()=>{
         const id = rows[+button.dataset.remove].citationId;
         checked.delete(id); citations.delete(id); pins.delete(id);
         remember(); draw();
+        (q('[data-remove]:enabled')||q('#saveNote')).focus();
       });
       q('#rnClaims').innerHTML = claims.map((item,i) =>
         `<article class="rn-claim"><div class="rn-row"><strong>${esc(pretty(item.kind))} · ${esc(item.role)}</strong>
@@ -294,7 +353,7 @@ window.Research = (() => {
         <p>${esc(item.text)}</p><small>Sources ${item.citationIds.map(id=>rows.findIndex(c=>c.citationId===id)+1).join(', ')}
         ${item.metric?' · '+esc(item.metric.name)+' '+esc(item.metric.value)+' '+esc(item.metric.unit):''}</small></article>`).join('');
       root.querySelectorAll('[data-remove-claim]').forEach(b=>b.onclick=()=>{
-        claims.splice(+b.dataset.removeClaim,1);remember();draw();
+        claims.splice(+b.dataset.removeClaim,1);remember();draw();q('#claimText').focus();
       });
     }
     draw();
@@ -315,7 +374,9 @@ window.Research = (() => {
       remember();draw();ctx.message('');
       return true;
     }
-    q('#addClaim').onclick = addClaim;
+    q('#addClaim').onclick = () => {
+      if(addClaim())q('#claimText').focus();
+    };
     q('#rnDiscard').onclick = () => {
       pending.delete(key);
       if (prior) openNote(key); else route();
@@ -391,9 +452,13 @@ window.Research = (() => {
       if (page==='append') editor(ctx,note);
       if (page==='plan') await ResearchReview.preview(ctx,note,records.drafts,records.investigations);
     } catch (e) {
-      if (active()) {root.replaceChildren();message(e.message);}
+      if (active()) {
+        root.innerHTML='<section class="box"><h2>Notebook unavailable</h2><p>Check the workspace connection and try reading this page again.</p><button id="rnRetry">Retry</button></section>';
+        root.querySelector('#rnRetry').onclick=()=>show();
+        message(e.message);
+      }
     }
   }
 
-  return {show, mount, cite, forJob:jobId => route('job/'+jobId)};
+  return {show, mount, cite, citeName, forJob:jobId => route('job/'+jobId)};
 })();

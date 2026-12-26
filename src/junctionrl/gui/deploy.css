@@ -17,7 +17,7 @@
 #deploy-dialog section{padding:13px 16px;background:#f1f6f8;border-radius:9px}
 #deploy-dialog :is(code,.deploy-hint,dl,#deploy-config,#deploy-status,li){font-size:14px}
 #deploy-dialog code{color:var(--muted)}
-#deploy-dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 0;border-top:1px solid #d2e2e8;padding-top:10px;max-height:148px;overflow:auto}
+#deploy-dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 0;border-top:1px solid #d2e2e8;padding-top:10px;overflow-wrap:anywhere}
 #deploy-dialog dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}
 #deploy-dialog .deploy-hint{margin:12px 0}
 #deploy-result ul{display:flex;flex-wrap:wrap;gap:5px;list-style:none;margin:7px 0 0;padding:0}
@@ -26,3 +26,10 @@
 #deploy-dialog footer{justify-content:flex-end;margin-top:12px}
 #deploy-dialog footer :is(a,button){padding:9px 15px;font-size:14px}
 @media(max-width:510px){#deploy-dialog .deploy-grid{grid-template-columns:1fr;gap:8px}#deploy-dialog footer :is(a,button){justify-content:center;width:100%}}
+
+#deploy-dialog .deploy-head{margin-bottom:8px;color:var(--ink)}
+#deploy-dialog .deploy-head span{font-size:14px;color:var(--muted)}
+#deploy-dialog .deploy-hint{padding-left:12px;border-left:3px solid #a7c3d3}
+#deploy-dialog #deploy-status:not(:empty){font-weight:600}
+#deploy-dialog #deploy-result{padding:12px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+@media(max-width:390px){#deploy-dialog dl{grid-template-columns:minmax(0,1fr);gap:3px}}

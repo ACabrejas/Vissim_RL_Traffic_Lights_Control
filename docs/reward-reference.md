@@ -2,6 +2,8 @@
 
 Use this catalogue to check how a reward scores one completed signal decision. Each of the 66 base definitions and 16 weight presets has a worked example with the measurements, parameters and resulting score.
 
+**Check the aggregation.** The catalogue scorer for `queue_sum` uses the supplied queue snapshot. Native `queue_sum` in the junction training example scores every second and sums the scores over the decision. For queue totals 2, 3 and 4 in successive seconds, native accumulation gives −9 vehicle-seconds. Scoring only the last snapshot gives −4 vehicles. The separate `queue_pln` catalogue reward divides the negative final queue by the duration, giving −4/3 vehicles per second.
+
 **Check the direction of the incentive.** A controller tries to maximise its return. In all four `modal_average_speed_*` formulas, pedestrian waiting time or queue size adds to the score. At a fixed vehicle speed ratio and fixed positive demand, longer waits or larger queues earn more reward until the pedestrian term reaches its cap. For example, with `max_wait_seconds=10`, increasing pedestrian waiting from 2 to 6 person-seconds raises `modal_average_speed_wait` by 0.4. Check pedestrian outcomes separately when comparing controllers.
 
 ## Notation and timing

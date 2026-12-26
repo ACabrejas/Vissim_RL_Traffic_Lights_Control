@@ -4,6 +4,16 @@ Start with a small experiment that works locally. You can export a bundle and in
 
 **Live Google Batch execution is experimental.** In a new workspace, spending is off and the limit is zero. The Workbench, study CLI and Python operator use the same [workspace spending controls](cloud-budget.md). An exported file carries no approval. Direct provider commands and cluster submissions run outside these controls.
 
+## Choose a Workbench workflow
+
+| Goal | How to start | What changes |
+| --- | --- | --- |
+| Inspect files for Batch or Slurm | In the study review, choose **Export deployment plan**. | Prepare and download a ZIP locally. No scheduler receives a request. |
+| Review a Batch attempt | Launch with `--batch-preview` and choose **Review Batch…**. | Save a receipt and estimate locally. **Batch history** shows saved observations. |
+| Operate an authorised Batch job | Launch with `--batch-live` in the same workspace. | Explicit actions can contact Google Cloud. Each submission requires spending permission, allowance and confirmation. |
+
+Choose at most one Batch flag per launch. **Simulation** appears in tests with a substitute provider. For local training from recorded requests, see [offline learning](batch-learning.md).
+
 ## Prepare a bundle
 
 Install the same JunctionRL release on both machines. The experiment extra supplies PyYAML and the CPU training dependencies. Use the advanced extra on the worker when `plan.json` lists `advanced`. Custom Python registrations must already be available to the worker. The supplied recipes assume built-in methods.
@@ -15,7 +25,7 @@ junctionrl-deploy --config examples/configs/matched-9s.yaml --target batch --out
 junctionrl-deploy --config examples/configs/matched-6s.yaml --target slurm --out review-six
 ```
 
-Use an unused output directory each time. For a local module invocation use `python -m junctionrl.deployment` with the same arguments. In the GUI, export one reviewed variant and extract its ZIP to a new directory. Both interfaces use the same Python function.
+Use an unused output directory each time. For a local module invocation use `python -m junctionrl.deployment` with the same arguments. In the Workbench, select the deployment target and study variant, then choose **Prepare ZIP**. Inspect the file list before choosing **Download ZIP**. Changing the target or variant clears the previous download. Prepare a new ZIP and extract it to a fresh directory. Both interfaces use the same Python function.
 
 ```python
 from pathlib import Path
@@ -59,7 +69,7 @@ JSON sweeps use the core sweep planner, including its count-based seed allocatio
 
 ### What has been tested
 
-The current release uses simulated provider responses to check the spending controls and submission workflow. An earlier Windows build (`856dc61`) ran one live collection in London. It collected four transitions in 12 simulated seconds and verified the downloaded archive after reconnecting. That exercise covered one successful Python submission. Browser submission, cancellation and recovery have only been exercised with simulated responses.
+The automated checks use simulated provider responses for spending controls and submission. They cannot establish live permissions, prices or available credit. An earlier Windows build (`856dc61`) ran one live collection in London. It collected four transitions in 12 simulated seconds and verified the downloaded archive after reconnecting. That exercise covered one successful Python submission. That result covers neither browser submission nor the current training workflow.
 
 ### Choose the operating mode
 
@@ -69,7 +79,7 @@ The ordinary Workbench lets you inspect the workspace spending settings and expo
 junctionrl-gui --workspace my-study --batch-preview
 ```
 
-Choose **Review Batch** for one CPU training variant, then **Prepare review**. Check the ordered seeds, worker identity, image digest, resource request and reviewed files. The journal stays under the workspace's `batch` directory. Preview cannot contact Batch or check permissions, prices or credit balances. For the single 12-second **collection** example, use the [Python operator](#track-a-single-batch-job-from-python). The GUI training variant is a different workload and needs its own approval.
+Choose **Review Batch** for one CPU training variant, then **Prepare review**. Check the ordered seeds, worker identity, image digest, resource request and reviewed files. In `plan.json`, inspect `resources.minimum_free_bytes` and the warnings. Allow room on worker scratch for inputs, results and the compressed archive together. The free-space guard cannot predict final output size. The journal stays under the workspace's `batch` directory. Preview cannot contact Batch or check permissions, prices or credit balances. For the single 12-second **collection** example, use the [Python operator](#track-a-single-batch-job-from-python). The GUI training variant is a different workload and needs its own approval.
 
 For the offline exercise, stop here. The remaining operator instructions apply to separately authorised deployments.
 
@@ -77,11 +87,13 @@ For the offline exercise, stop here. The remaining operator instructions apply t
 
 Check the project, access and costs described below. Use a trusted machine and keep the loopback server private. An authorised operator can start the Workbench with `junctionrl-gui --workspace my-study --batch-live`. This session uses the active Google Cloud CLI account on the server. The flag permits provider commands for this session. It leaves the workspace spending choice unchanged. A session started with `--batch-preview` always stays offline.
 
-Follow the [Workbench approval steps](gui.md#7-use-google-batch-with-explicit-approval). Check the exact target, attempt ID, gross estimate before credits, assumptions and remaining allowance. Only the operator can enable spending and set a positive limit. Every attempt, including a retry, requires separate confirmation. Changing the settings invalidates pending approvals. The operator checks the allowance before staging files and checks permission again before requesting the job.
+1. Open the saved review and check the target, attempt ID, gross estimate before credits, assumptions and remaining allowance. Follow the [spending controls](cloud-budget.md) to save a positive limit and enable spending only when authorised.
+2. Reopen the receipt after saving settings. Choose **Review live submission…**. Verify the resources and charges, enter the full attempt ID including `jr-`, confirm your authority and select **Submit live job**. Each attempt needs separate approval. The operator checks allowance before staging and permission again before requesting the job.
+3. After a disconnect, reopen **Batch history** in the same workspace. Check the attempt ID and time of the last provider observation. Use **Refresh status** on the original attempt. Never resubmit to resolve an uncertain status.
 
-Turning spending off blocks new submissions. It leaves existing jobs, stored files and charges in place. To stop a job, use the cancellation control and check the scheduler response. After a disconnect, reopen **Batch history** in the same workspace and explicitly refresh the original attempt. Never resubmit to resolve an uncertain status.
+Turning spending off blocks new submissions and retries. Existing jobs and stored files can still incur charges. To stop active work, choose **Cancel attempt…**, enter the exact attempt ID, acknowledge the risk of losing work and confirm cancellation. Refresh until the scheduler reports a terminal state. See [recovery by receipt state](cloud-budget.md#approval-and-recovery) before preparing a replacement.
 
-After `SUCCEEDED`, find the exact `artifacts-<32 lowercase hex digits>.tar.gz` basename in that attempt's logs. The suffix is independent of the job ID. **Retrieve and verify** transfers the archive to the server workspace and can incur charges. **Import evidence** is a separate trust decision for training results. It leaves models unopened. Check collection sweeps directly using the [cleanup checklist](#clean-up-one-attempt).
+After `SUCCEEDED`, find the exact `artifacts-<32 lowercase hex digits>.tar.gz` basename in that attempt's logs. The suffix is independent of the job ID. **Retrieve and verify** transfers the archive to the server workspace and can incur charges. Once the archive is verified locally, save your draft before choosing **Import evidence…**. Choose **Trust and import** only if you trust the source. It leaves models unopened. Check collection sweeps directly using the [cleanup checklist](#clean-up-one-attempt).
 
 ### Check your access before staging files
 
@@ -144,7 +156,7 @@ Use the same workspace for every variant and keep a separate journal for each lo
 | What happened before I closed Python? | Reopen `BatchOperator(workspace / "trial.sqlite", workspace=workspace)` and call `current()` for the last stored state and UTC timestamp. Use `history()` to inspect prior attempts. Both read local records only. |
 | Did a timed-out submission start? | Call `refresh()` to query the recorded project, region and attempt. A failed query leaves the last observation unchanged. If `SUBMISSION_UNKNOWN` persists, reconcile with the operator of the project before taking any other action. |
 | Can I stop the current task? | Check the latest state and call `cancel(attempt)` with the reviewed attempt ID. Poll until the scheduler confirms the outcome. Cancellation may destroy checkpoints on scratch storage. |
-| Can I repeat an interrupted job? | After failure, cancellation or interrupted staging, `retry(attempt)` prepares a successor if spending is enabled, the limit is positive and the prior commitment is known. It needs a fresh estimate and approval and starts from the beginning. For checkpoint recovery use the downloaded training directory as described below. |
+| Can I repeat an interrupted job? | After failure, cancellation or interrupted staging, `retry(attempt)` prepares a successor if spending is enabled, the remaining allowance is positive and prior commitments are known. It needs a fresh estimate and approval and starts from the beginning. For checkpoint recovery use the downloaded training directory as described below. |
 | How do I retrieve a successful result? | Call `retrieve(attempt, archive, destination)` with the exact archive basename from the logs and a new directory. The operator checks the attempt ID, reviewed files, zero exit code and gzip integrity. It records the SHA-256 digest and leaves the archive compressed. |
 
 Here `attempt` is the value of `receipt["review"]["attempt"]`. On Windows, make sure `gcloud.cmd` is on PATH. Keep the journal with the operator. Duplicate prevention applies within that journal. Starting a new journal or copying an earlier version of one can bypass those checks. A successful scheduler state alone gives no assurance about scientific completeness.
@@ -162,6 +174,8 @@ Keep one journal per logical job on a local disk. A second operator can read a j
 ### Check the downloaded results before cleanup
 
 A complete report can still be missing the model required to reproduce it. The operator checks that each learner has a checkpoint pointer, model and state. If you requested training recordings, it also checks for the expected recording files. For a sweep, the operator checks the plan, task receipts, collection episodes and evaluation reports. For a single training job it checks the validation files and report checksums, compares the manifest with the reviewed configuration and checks the held-out learners, reference controllers, traffic seed order and scheduled demand.
+
+After verification, reopen the receipt and match the bucket, attempt, `archive`, `archive_generation` and `archive_sha256`. The generation is a decimal string. Keep every digit. An absent or null generation means unknown for older receipts or unversioned test transports. A digest alone cannot identify which object version supplied the bytes. Once a generation is recorded, retrieving a different object or generation for that attempt is blocked.
 
 The operator requires a known object size and generation before downloading. It checks free space, pins that generation and verifies the received length. It accepts up to 1 GB compressed and 4 GB expanded per archive, with at most 100,000 members and 64 MiB of parsed result metadata. The expanded limit includes tar headers and padding. Plan space for the archive and the evidence you intend to open. Track the total across jobs separately. If a job will exceed these limits, split the study before submission or arrange a separate reviewed transfer.
 

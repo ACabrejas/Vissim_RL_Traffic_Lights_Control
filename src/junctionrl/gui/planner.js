@@ -18,6 +18,8 @@ window.Planner=(()=>{
   const line=(label,amount)=>'<div class="d-line"><span>'+esc(label)+'</span><b>'+esc(amount)+'</b></div>';
   const referenceNames={fixed:'Fixed',queue:'Queue',webster:'Webster',
     detector_actuated:'Detector-actuated',max_pressure:'Max-pressure'};
+  const inputName=id=>id==='traffic_v1'?'Scaled traffic and stage indicators (traffic_v1)':id==='raw'?'Raw observation (raw)':id;
+  const rewardName=id=>id==='queue_sum'?'Negative accumulated queue (queue_sum)':id==='queue_squared'?'Negative accumulated squared queues (queue_squared)':id?.replaceAll('_',' ');
   const referenceName=id=>referenceNames[id]??id;
   const dropoutFields={lane_id:'Incoming queue lane',seed:'Fault seed',start_s:'Window start (s)',
     end_s:'Window end (s)',duration_s:'Dropout duration (s)'};
@@ -38,24 +40,28 @@ window.Planner=(()=>{
     const defaults=sameBenchmark?preset.evaluation.reference_controllers??{}:{};
     const references=Object.entries(catalogue.referenceControllers??{}).map(([id,info])=>{
       const available=Object.hasOwn(selected,id)||Object.hasOwn(defaults,id)||info.defaults||api.restoreEvaluation('reference:'+id);
-      return `<label><input type="checkbox" data-reference="${esc(id)}" ${Object.hasOwn(selected,id)?'checked':''}
+      return `<label><input type="checkbox" data-reference="${esc(id)}" data-field="evaluation.reference_controllers.${esc(id)}" ${Object.hasOwn(selected,id)?'checked':''}
         ${available?'':'disabled'}> ${esc(info.label??referenceName(id))}
         <small>${esc(available?info.description:'Select the benchmark preset for its reviewed geometry and settings.')}</small></label>`;
     }).join('');
     const fault=evaluation.detector_dropout;
+    const lanes=api.caps.scenarios[environment.scenario]?.incoming_lanes;
     const controls=fault?`<div class="d-pair">${Object.entries(dropoutFields).map(([key,label])=>
       `<div><label for="dropout-${key}">${esc(label)}</label> ${help(dropoutHelp[key])}
-        <input id="dropout-${key}" data-dropout="${key}" data-field="evaluation.detector_dropout.${key}"
+        ${key==='lane_id'&&lanes?.length?`<select id="dropout-lane_id" data-dropout="lane_id" data-field="evaluation.detector_dropout.lane_id">
+          <option value="">Choose a lane…</option>
+          ${[...new Set([...lanes,...(fault.lane_id?[fault.lane_id]:[])])].map(lane=>`<option ${lane===fault.lane_id?'selected':''} value="${esc(lane)}">${esc(lane)}</option>`).join('')}</select>`:
+        `<input id="dropout-${key}" data-dropout="${key}" data-field="evaluation.detector_dropout.${key}"
         ${key==='lane_id'?'type="text"':'type="number" step="1" min="'+(['duration_s','end_s'].includes(key)?1:0)+'"'}
-        value="${esc(fault[key])}"></div>`).join('')}</div>`:'';
+        value="${esc(fault[key])}">`}</div>`).join('')}</div>`:'';
     return `<div class="d-block box"><h2>Held-out evaluation ${help('Tests the finished controller on traffic it did not train on. The clean run and the sensor fault run use the same saved controller and traffic.')}</h2>
       <fieldset class="d-evaluation-options" data-field="evaluation.reference_controllers" tabindex="-1">
-        <legend>Reference controllers</legend><p class="sub">Fixed and Queue are included in every evaluation.</p>${references}
+        <legend>Reference controllers</legend><p class="sub">Fixed and Queue are included in every evaluation. Additional references require vehicle-only traffic, one-second decisions in every variant and a finite maximum green.</p>${references}
       </fieldset>
       <fieldset data-field="evaluation.detector_dropout" tabindex="-1"><legend>Observation stress test</legend>
         <label><input type="checkbox" id="detectorDropout" ${fault?'checked':''}> ${esc(catalogue.detectorDropout?.label??'Detector dropout')}</label>
         <p class="sub">${esc(catalogue.detectorDropout?.description??'Replay a seeded dropout of one incoming-lane queue observation, paired with a clean evaluation.')}</p>
-        ${controls}${fault?'<p class="sub">Times are relative to episode start. The seed determines where the dropout begins inside the window. The affected queue observation receives 0.</p>':''}
+        ${controls}${fault?'<p class="sub">Times start at zero. The window includes the start and excludes the end. The seed determines where the dropout begins inside the window. The affected queue observation receives 0.</p>':''}
       </fieldset><div id="d-evaluation-preview" aria-live="polite"></div></div>`;
   }
   function bindEvaluation(container,api,rerender){
@@ -91,7 +97,7 @@ window.Planner=(()=>{
       rerender('#detectorDropout');
     };
     for(const input of container.querySelectorAll('[data-dropout]')){
-      input.oninput=()=>api.change(input.dataset.field,input.type==='text'?input.value:
+      input.oninput=()=>api.change(input.dataset.field,input.type!=='number'?input.value:
         Number.isFinite(input.valueAsNumber)?input.valueAsNumber:null);
     }
   }
@@ -111,22 +117,30 @@ window.Planner=(()=>{
     const choices={'environment.reward':api.caps.rewards,'environment.demand':demandOptions,'algorithm.inputs':api.caps.inputs};
     const {path,values}=d.comparison,base=path?at(config,path):null;
     const options=choices[path];
-    container.innerHTML=`<div class="d-block box">
+    container.innerHTML=`<nav class="d-jump" aria-label="Study settings">
+      <button data-edit="comparison.path">Alternatives</button>
+      <button data-edit="training.policy_seeds">Seeds</button>
+      ${api.caps.evaluationControls?'<button data-edit="evaluation.reference_controllers">Evaluation</button>':''}
+      <button data-edit="training.episodes">Budget</button>
+      <button data-edit="training.recording.profile">Recording</button>
+      <button data-edit="workers">Workers</button>
+    </nav><div class="d-block box">
       <div class="head"><h2>Compare one factor ${help('Try different values for one setting. The rest of the draft stays the same, including the traffic and learner seeds.')}</h2>
       <span class="tag" id="variantCount"></span></div>
+      <p class="sub">Leave alternatives empty for a single study. Changing the setting clears its alternatives.</p>
       <div class="d-pair">
         <div><label for="factor">Setting to compare</label> ${help('Pick the one setting you want to change between runs.')}
           <select id="factor" data-field="comparison.path">${Object.entries(factors).filter(([k])=>!onBenchmark||k!=='environment.demand'||k===path).map(([k,v])=>'<option value="'+k+'" '+(path===k?'selected':'')+'>'+v+'</option>').join('')}</select></div>
         <div><b>Baseline</b><div class="d-static">${esc(value(base))}</div></div>
       </div>
-      ${options?`<fieldset class="d-options" data-field="comparison.values" tabindex="-1"><legend>Alternatives</legend>${options.filter(v=>v!==base).map(v=>`<label><input type="checkbox" value="${esc(v)}" ${values.includes(v)?'checked':''}> ${esc(v)}</label>`).join('')}</fieldset>`:
+      ${options?`<fieldset class="d-options" data-field="comparison.values" tabindex="-1"><legend>Alternatives</legend>${[...new Set([...options,...values])].filter(v=>v!==base||values.includes(v)).map(v=>`<label><input type="checkbox" value="${esc(v)}" ${values.includes(v)?'checked':''}> ${esc(v)}${v===base?' (now the baseline)':''}</label>`).join('')}</fieldset>`:
         `<div class="d-alt"><label for="alternatives">Alternative values for ${esc(factors[path]??'selected setting')}</label>
           <p class="d-field-hint" id="hint-alternatives">Enter up to five different whole numbers separated by commas. Each value adds a variant with the same seeds.</p>
           <input data-field="comparison.values" id="alternatives" aria-describedby="hint-alternatives" placeholder="${path==='environment.decision_s'?'e.g. 6, 12':'Enter values'}" value="${esc(values.join(', '))}"></div>`}
       <div id="matrix"></div>
       </div>
       <div class="d-block box"><h2>Learners and traffic ${help('Learner seeds start separate training runs. Traffic seeds pick repeatable arrival schedules. Use different traffic seeds for training, validation and final testing.')}</h2>
-      <p id="d-seed-format" class="sub">Use distinct whole numbers of 0 or more separated by commas. Training, validation and held-out traffic must use different numbers. Each variant shares the same seeds in the same order.</p>
+      <p id="d-seed-format" class="sub">A seed is a repeatable starting value. For example, learner seed 11 starts one learner. Use distinct whole numbers of 0 or more separated by commas. Training, validation and held-out traffic must use different numbers. Each variant shares the same seeds in the same order.</p>
       <div class="d-pair">
         ${field('training.policy_seeds','Learner seeds',true,'Enter one seed per independently trained learner. Use more than one to see how sensitive training is to the starting choices.')}
         ${field('training.traffic_seeds','Training traffic',true,'Arrival schedules the learner trains on, in order. The list starts over if you run more episodes than you have seeds.')}
@@ -140,7 +154,7 @@ window.Planner=(()=>{
         ${field('training.checkpoint_every_episodes','Save every (episodes)',false,'How often to save the learner. Each save waits for the current group of training decisions to finish.')}
         <div><label for="profile">Recording detail</label> ${help('Off skips decision recordings. Minimal saves actions and signals. Research adds measurements for the Inspector. Diagnostic saves more detail and takes more space.')}
           <select data-field="training.recording.profile" id="profile">${['off','minimal','research','diagnostic'].map(v=>'<option '+((rec?(rec.profile??'research'):'off')===v?'selected':'')+'>'+v+'</option>').join('')}</select></div>
-        ${rec?field('training.recording.every_episodes','Record every (episodes)',false,'Use 1 to record every episode, or 5 to record every fifth episode.')+field('training.recording.byte_limit','Recording cap per learner (bytes)',false,'An optional cap for decision recordings. Training stops if a recording would exceed it. Leave blank to rely on free-space protection.',65536):''}
+        ${rec?field('training.recording.every_episodes','Record every (episodes)',false,'Use 1 to record every episode, or 5 to record every fifth episode. Inspector needs the research profile and native observations.')+field('training.recording.byte_limit','Recording cap per learner (bytes)',false,'An optional cap for decision recordings. Training stops if a recording would exceed it. Enter at least 65,536 bytes or leave blank for free-space protection only.',65536):''}
       </div></div>
       <div class="d-block box"><h2>Local execution</h2>
       <div class="d-pair">${field('workers','Worker limit',false,'Maximum number of learners to run at once on this computer. Each variant finishes before the next starts. Start with 1 if memory is tight.')}
@@ -164,7 +178,7 @@ window.Planner=(()=>{
     container.querySelectorAll('.d-options input').forEach(input=>input.onchange=()=>{
       api.change('comparison.values',[...container.querySelectorAll('.d-options input:checked')].map(el=>el.value));
     });
-    container.querySelectorAll('input[data-field]:not([data-dropout])').forEach(input=>input.oninput=()=>{
+    container.querySelectorAll('input[data-field]:not([data-dropout],[data-reference])').forEach(input=>input.oninput=()=>{
       const key=input.dataset.field;
       const v=input.type==='number'?
         input.value===''&&key.endsWith('.byte_limit')&&!input.validity.badInput?undefined:
@@ -190,7 +204,7 @@ window.Planner=(()=>{
     const path=d.comparison.path;
     const peak=Math.max(...summary.rows.map(row=>row.steps));
     const showBars=variants.length>1&&summary.rows.every(row=>Number.isFinite(row.steps))&&new Set(summary.rows.map(row=>row.steps)).size>1;
-    return `<div class="scroll"><table class="results d-table d-wide" ><thead><tr><th>Variant</th><th>${esc(factors[path])}</th><th>Decisions / ep.</th><th>Runs</th><th>Training (s)</th>${timing?'<th>Discount half-life</th><th>Reference interval</th>':''}</tr></thead>
+    return `<div class="scroll" role="region" aria-label="Variant comparison" tabindex="0"><table class="results d-table d-wide"><thead><tr><th>Variant</th><th>${esc(factors[path])}</th><th>Decisions / ep.</th><th>Runs</th><th>Training (s)</th>${timing?'<th>Discount half-life</th><th>Reference interval</th>':''}</tr></thead>
     <tbody>${variants.map((v,i)=>{
       const r=summary.rows[i];
       return `<tr><td>${esc(v.label)}</td><td><span class="${i?'d-changed':''}">${esc(value(at(v.config,path)))}</span></td><td>${showBars?'<span class="d-meter" aria-hidden="true"><i style="width:'+100*r.steps/peak+'%"></i></span>':''}${num(r.steps)}</td><td>${num(r.runs)}</td><td>${num(r.seconds)}</td>${clocks(i)}</tr>`;
@@ -223,7 +237,7 @@ window.Planner=(()=>{
   }
   function changes(diff){
     return diff.length?`<div class="scroll"><table class="results d-table d-diff"><thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead>
-      <tbody>${diff.map(r=>'<tr><td>'+esc(r.path)+'</td><td>'+esc(value(r.before))+'</td><td><span class="d-changed">'+esc(value(r.after))+'</span></td></tr>').join('')}</tbody></table></div>`:'<p class="sub d-pad">The baseline matches the source configuration.</p>';
+      <tbody>${diff.map(r=>'<tr><td>'+esc(r.path)+'</td><td>'+esc(value(r.before))+'</td><td><span class="d-changed">'+esc(value(r.after))+'</span></td></tr>').join('')}</tbody></table></div>`:'<p class="sub d-pad">The baseline matches the starting settings.</p>';
   }
   function portablePanel(d,result){
     const ready=!result.errors.length&&result.summary, variants=result.variants;
@@ -234,13 +248,14 @@ window.Planner=(()=>{
     return `<section class="box d-block port-panel" aria-labelledby="port-title">
       <div class="head"><h2 id="port-title">Portable study ${help('The ID follows the validated configurations, ordered seeds and package version. It excludes draft names, source locations and workers. Check a definition on another machine before restoring it.')}</h2>
         <span class="tag" id="definitionId">${ready?'Checking ID…':'Resolve settings'}</span></div>
-      ${ready?`<p class="sub">${variants.length>1?'Matched across '+variants.length+' variants':'Explicit seeds'} · Order preserved</p>
+      ${ready?`<p class="sub">${variants.length>1?'Identical ordered seeds across '+variants.length+' variants':'Explicit seeds · Order preserved'}</p>
+      <dl class="port-shared">${Portable.fields.map(([path,label])=>`<div><dt>${esc(label)}</dt><dd>${list(Portable.at(variants[0].config,path))}</dd></div>`).join('')}</dl>
       <div class="scroll" tabindex="0" role="region" aria-label="Seed lists by variant">
         <table id="seedMatrix" class="results d-table"><thead><tr><th scope="col">Seed group</th>${variants.map(v=>'<th scope="col">'+esc(v.label)+'</th>').join('')}</tr></thead>
         <tbody>${Portable.fields.map(([path,label])=>'<tr><th scope="row">'+label+'</th>'+variants.map(v=>'<td>'+list(Portable.at(v.config,path))+'</td>').join('')+'</tr>').join('')}</tbody></table>
       </div>`:''}
       <div class="port-pref"><b>Execution preferences</b> <span>Worker limit ${esc(d.workers)} · Local CPU</span></div>
-      <p class="sub d-pad">Transfer the exact settings and ordered seeds. The imported draft starts with a worker limit of 1. Format v1 is for planning only.</p>
+      <p class="sub d-pad">Export definition creates <b>junctionrl-definition.json</b> for Home → Import definition. It includes validated settings and ordered seeds. Opening it creates a separate draft with one worker. It does not start training.</p>
       ${definitionImport(true)}
     </section>`;
   }
@@ -251,19 +266,23 @@ window.Planner=(()=>{
       <button id="restoreDefinition" hidden>Open as new draft</button>`;
   }
 
+  function displayReward(env,name){
+    return env?.interval_reward?'Time-linked '+env.interval_reward.objective:rewardName(name);
+  }
   function reviewedControls(plan,i){
     const inputs=plan.observationControls?.[i],reward=plan.rewardControls?.[i],reference=plan.referenceControls?.[i];
     if(!inputs&&!reward&&!reference)return '';
     const profile=inputs?.profile, weighted=reward?.combination, timing=reference?.signalTiming;
     const words=value=>typeof value==='string'?value.replaceAll('_',' '):'Unavailable';
     const seconds=value=>Number.isFinite(value)?num(value)+' s':'Unavailable';
+    const omitted=profile?.fields?['queues','stage','green_age','clearance_remaining','target_stage','remaining_time'].filter(name=>!profile.fields.includes(name)):[];
     const fields=profile?.fields?.map(name=>words(name)+' ('+words(profile.units?.[name])+')').join(' → ');
     const rows=[
-      ...(inputs?[['Observation encoding',profile?'Custom '+inputs.encoding:inputs.encoding]]:[]),
-      ...(profile?[['Fields in order',fields],['History',num(profile.history)+' frames, '+words(profile.frameOrder)],
+      ...(inputs?[['Observation encoding',profile?'Custom '+inputs.encoding:inputName(inputs.encoding)]]:[]),
+      ...(profile?[['Fields in order',fields],['Omitted fields',omitted.map(words).join(', ')||'None'],['History',num(profile.history)+' frames, '+words(profile.frameOrder)],
         ['Frame width',num(profile.frameWidth)],['Effective stacked width',num(profile.observationWidth)],
         ['Reset padding',words(profile.resetPadding)]]:[]),
-      ...(reward?[['Reward',weighted?'Weighted combination':words(reward.name)]]:[]),
+      ...(reward?[['Reward',weighted?'Weighted combination':displayReward(plan.variants?.[i]?.config?.environment,reward.name)]]:[]),
       ...(reference?[['Fixed-reference green threshold',seconds(reference.fixedGreenSeconds)],
         ['Reference request interval',seconds(reference.requestSeconds)]]:[]),
       ...(timing?[['Minimum green',seconds(timing.minimum_green_s)],['Maximum green',
@@ -320,6 +339,10 @@ window.Planner=(()=>{
       }).join('')}</div>
       ${detectorDropout?`<details class="d-evaluation-detail" open><summary>Detector dropout settings</summary>
         <p class="sub">The affected observation is the incoming-lane halting count used by the learner, Queue and any selected Max-pressure reference. Fixed, Webster and Detector-actuated are evaluated in the clean condition.</p>
+        <p class="sub">The window limits where the outage can fall. Each route has one outage lasting ${num(detectorDropout.duration_s)} s. Only requests at or after its start and strictly before its end receive the replacement reading.</p>
+        ${protocol.detectorIntervals?.length?`<ul>${protocol.detectorIntervals.slice(0,20).map(row=>
+          `<li>Route ${num(row.traffic_seed)} · outage starts at ${num(row.start_s)} s · restored at ${num(row.end_s)} s</li>`).join('')}</ul>
+          ${protocol.detectorIntervals.length>20?'<p>Showing the first 20 routes.</p>':''}`:''}
         ${inspectedSettings(detectorDropout)}</details>`:''}</section>`;
   }
   function evaluationPreview(plan){
@@ -352,7 +375,7 @@ window.Planner=(()=>{
           ['Validation · checkpoint / final',nullable(validation.retained_checkpoints.episodes)+' / '+nullable(validation.final.episodes)],
           ['Held-out · learners / references',nullable(evaluation.learned.episodes)+' / '+nullable(evaluation.total.episodes-evaluation.learned.episodes)],
           ['Reward units',reward.decision_reward_units?.replaceAll('_',' ')||'Unavailable'],
-          ['Effective inputs',result.observationControls?.[i]?.profile?'Custom raw profile':variants[i]?.config.algorithm.inputs||'raw'],
+          ['Effective inputs',result.observationControls?.[i]?.profile?'Custom raw profile':inputName(variants[i]?.config.algorithm.inputs||'raw')],
           ['Gamma per full hold',nullable(discount.gamma_per_decision)],['Discount half-life',half]
         ];
         const checkpointsText=checkpoints.boundaries?.map(row=>num(row.completed_episodes)+' ep'+
@@ -363,10 +386,31 @@ window.Planner=(()=>{
           <p class="sub">${esc(reward.decision_reward_aggregation||'Reward formula unavailable in preview.')}</p>${reviewedControls(result,i)}</details>`;
       }).join('')+'</section>';
   }
+  function recap(d,config){
+    const {environment:env,algorithm:algo,training,evaluation}=config;
+    const demand=typeof env.demand==='object'?'Custom demand':env.demand??'balanced';
+    const reward=env.reward_combination?'Weighted reward':displayReward(env,env.reward??'queue_sum');
+    const count=(n,label)=>num(n)+' '+label+(n===1?'':'s');
+    const row=(label,description,path)=>`<div><dt>${esc(label)}</dt><dd>${esc(description)}</dd>
+      <dd><button type="button" data-edit="${path}" aria-label="Edit ${esc(label)}">Edit</button></dd></div>`;
+    return `<dl class="d-recap">
+      ${row('Junction',env.scenario+' · '+demand,'environment.scenario')}
+      ${row('Decision clock',num(env.duration_s)+' s per episode · every '+num(env.decision_s??3)+' s','environment.decision_s')}
+      ${row('Controller',algo.name.toUpperCase()+' · '+(env.observation_profile?'Custom inputs':inputName(algo.inputs??'raw')),'algorithm.name')}
+      ${row('Reward',reward,env.interval_reward?'environment.interval_reward.objective':'environment.reward')}
+      ${row('Alternatives',d.comparison.values.length?factors[d.comparison.path]+' · '+d.comparison.values.join(', '):'Baseline only','comparison.path')}
+      ${row('Replication',count(training.policy_seeds.length,'learner seed')+' · '+count(evaluation.traffic_seeds.length,'held-out traffic seed'),'training.policy_seeds')}
+      ${row('Training',count(training.episodes,'episode')+' requested per learner · save every '+num(training.checkpoint_every_episodes),'training.episodes')}
+      ${row('Recording',training.recording?(training.recording.profile??'research')+' · '+((training.recording.every_episodes??1)===1?'every episode':'every '+num(training.recording.every_episodes)+' episodes'):'Off','training.recording.profile')}
+    </dl>`;
+  }
   function review(d,source,result){
     const {summary:s,variants}=result;
     return `<div class="box d-block"><div class="head"><h2>Study review</h2><span class="tag">Before launch</span></div>
       <p class="sub" id="reviewDraftLabel">Revision ${d.revision} · ${esc(d.name)}</p>
+      ${s&&window.Portable?`<div class="d-share"><button type="button" id="jumpPortable">Share or import study definition</button>
+        <p class="sub">Home → Import definition opens <b>junctionrl-definition.json</b>. Use the other downloads for planning or deployment.</p></div>`:''}
+      ${s?recap(d,variants[0].config):''}
       ${matrix(d,variants,s,result)}
       </div>
       ${exposureSummary(result)}
@@ -375,7 +419,8 @@ window.Planner=(()=>{
         ${line('Effective learner concurrency',num(result.effectiveWorkers))}
         ${line('Volume reserve',result.storage?.ready===true?'Headroom check passed':result.storage?.ready===false?'Insufficient or unavailable':'Check at local review')}
         ${line('Admission to queue','After explicit approval')}</div><p class="sub">Headroom is sampled. Queueing does not guarantee future free space or reserve disk capacity.</p></section>`:''}
-      <div class="box d-block"><h2>Source → baseline</h2>${changes(Study.diff(source.config,d.config))}</div>
+      <div class="box d-block"><h2>${source.template?'Demonstration settings':'Source run'} → baseline</h2>
+      <p class="sub">${source.template?'The demonstration is the local starting point for comparison.':'The selected run provides the original settings.'} The baseline is your draft before alternatives are applied.</p>${changes(Study.diff(source.config,d.config))}</div>
       ${s?`<div class="box d-block"><h2>Planned learner runs ${help('One entry per variant and learner. A scheduler may group several learners in one job. The monitor shows actual execution state.')}</h2>
       <div class="scroll"><table class="results d-table d-wide"><thead><tr><th>Variant</th><th>Learner seed</th><th>Episodes</th><th>Decisions</th><th>Training (s)</th><th>State</th></tr></thead><tbody>
       ${s.jobs.map(j=>`<tr><td>${esc(j.variant)}</td><td>${num(j.seed)}</td><td>${num(j.episodes)}</td><td>${num(j.decisions)}</td><td>${num(j.seconds)}</td><td>Planned</td></tr>`).join('')}</tbody></table></div>
@@ -389,16 +434,16 @@ window.Planner=(()=>{
     const c=r.variants[0].config;
     const parts=[s.seconds,s.validationSeconds,s.finalValidationSeconds,s.evaluationSeconds,s.referenceSeconds];
     const total=parts.every(Number.isFinite)?parts.reduce((a,b)=>a+b,0):null;
-    return ['JunctionRL study review',d.name+' · revision '+d.revision,'Source '+d.source,'Package '+caps.version,
+    return ['JunctionRL study review',d.name+' · revision '+d.revision,source.template?'Local reference · demonstration settings':'Source '+d.source,'Package '+caps.version,
     'Plan snapshot. Local CPU learner worker limit '+d.workers,
-    'Source learner '+source.learner.algorithm.toUpperCase()+' · seed '+source.learner.seed+' · '+source.learner.checkpoint,
+    ...(source.template?[]:['Source learner '+source.learner.algorithm.toUpperCase()+' · seed '+source.learner.seed+' · '+source.learner.checkpoint]),
     '', 'Baseline settings',c.environment.scenario+' · '+value(c.environment.demand)+' demand · '+c.environment.duration_s+' s per episode',
-    c.algorithm.name.toUpperCase()+' · '+c.algorithm.inputs+' inputs · '+c.environment.reward+' reward',
+    c.algorithm.name.toUpperCase()+' · '+(c.environment.observation_profile?'Custom raw profile':inputName(c.algorithm.inputs))+' · '+displayReward(c.environment,c.environment.reward)+' reward',
     'Learner seeds '+c.training.policy_seeds.join(', '),
     'Training traffic '+c.training.traffic_seeds.join(', '),
     'Validation traffic '+c.validation.traffic_seeds.join(', '),
     'Held-out traffic '+c.evaluation.traffic_seeds.join(', '),
-    '', 'Source to baseline', ...Study.diff(source.config,d.config).map(c=>c.path+'  '+value(c.before)+' → '+value(c.after)),
+    '', source.template?'Demonstration settings to baseline':'Source to baseline', ...Study.diff(source.config,d.config).map(c=>c.path+'  '+value(c.before)+' → '+value(c.after)),
     '', 'Workload',num(s.runs)+' learner runs · '+num(s.episodes)+' training episodes · '+num(s.seconds)+' simulated training seconds',
     num(s.validationSeconds)+' checkpoint validation seconds · '+num(s.finalValidationSeconds)+' final validation seconds',
     num(s.evaluationSeconds)+' held-out learner seconds · '+num(s.referenceSeconds)+' held-out reference seconds',

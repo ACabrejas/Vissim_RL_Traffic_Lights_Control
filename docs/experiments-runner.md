@@ -20,6 +20,26 @@ The three sample configurations in the table below each request 1,500 completed 
 | [Protected Cross](../examples/configs/protected-cross.yaml) | `junction` (`urban_t`, `arterial_cross`, `protected_cross`, `skewed_arterial`, `five_leg`) with a discrete choice among permitted green stages | [13 online methods](methods.md) |
 | [Corridor](../examples/configs/corridor.yaml) | `corridor` (`tee`, `pair`, `arterial3`, `short_pair`) with one stage request per junction | `ppo`, `a2c`, `recurrent_ppo`, `maskable_ppo` and `trpo` |
 
+### Check a long five-leg PPO run before starting
+
+For JunctionRL 0.6.0, save the reviewed variant YAML and run `junctionrl check-config --config five-leg.yaml --preview`. Compare its `config` with the reviewed variant, including ordered seed lists, demand, signal timing, observation inputs, reward, discount, recording and PPO parameters. The Workbench checks the saved YAML digest and compares its resolved configuration with `manifest.json` when continuing a job. Use the same package version throughout.
+
+For example, assume one learner, `junction` / `five_leg`, 1,500 episodes of 3,600 seconds, a nine-second decision interval and PPO with `n_steps: 128` and `batch_size: 32`. These are example settings. Read the actual values from your preview.
+
+| Preview field under `exposure` | Expected value for this example |
+| --- | --- |
+| `episode.decisions` | 400 requests per episode |
+| `training.requested_simulated_s_per_learner` | 5,400,000 simulated seconds |
+| `training.requested_decisions_per_learner` | 600,000 decisions |
+| `learning.training_calls_per_learner` | 4,688 complete rollouts followed by updates |
+| `training.overshoot_decisions_per_learner` | 64 additional decisions, or 576 simulated seconds in the next episode |
+
+The estimate assumes uninterrupted training. Check the last entry of `exposure.checkpoints.boundaries` against the published state after training. Budget separately for final validation, validation of **every** retained checkpoint including the final one, and held-out evaluation. With 15 checkpoints and four validation seeds, the four-command sequence below runs 4 + 60 validation episodes per learner.
+
+Changing only the scenario, duration and episode count in the demo leaves six training traffic seeds cycling in order, a save threshold every two episodes and a 1,000,000-byte recording cap per learner. Review `training.repeated_requested_episodes_per_learner` under `exposure`. To disable experience recording, omit `training.recording`. To keep recording without an explicit cap, omit only its `byte_limit`. An exhausted cap requires a fresh reviewed definition to change it. Preserve the original run. See [disk and progress diagnostics](diagnostics.md#budget-time-memory-and-disk-space).
+
+### Run the protected-cross example
+
 Run a saved experiment with these four commands. If you omit `--run` on `train`, the runner defaults to `runs/<configuration filename stem>`, so passing `examples/configs/protected-cross.yaml` would write to `runs/protected-cross`.
 
 ```sh
@@ -92,18 +112,18 @@ The fixed controller decides whether to extend green at each decision boundary. 
 
 ## Read the saved files and check storage
 
-Every completed run directory contains the files listed below. Paths under `policies/<policy seed>/` repeat once per learner seed in `training.policy_seeds`.
+The four commands above produce the following files. Paths under `policies/<policy seed>/` repeat once per learner seed in `training.policy_seeds`.
 
 | Path inside the run directory | Purpose |
 | --- | --- |
 | `manifest.json` | Stores schema version 1, UTC start time, resolved configuration, simulator backend, installed package versions and Git revision when available. |
 | `policies/<policy seed>/latest.json` | Points to the active published checkpoint directory under `checkpoints/`. |
 | `policies/<policy seed>/checkpoints/episode-*/` | Holds `model.zip`, `state.json` and, for off-policy methods, a gzip-compressed `replay.pkl.gz`. |
-| `policies/<policy seed>/diagnostics.jsonl` | Records one JSON object per native optimiser update with decision counts, elapsed attempt time, resource readings and scalar metrics. |
+| `policies/<policy seed>/diagnostics.jsonl` | Records a row when the sampled optimiser counter advances. One row can cover several epochs. See [diagnostics](diagnostics.md). |
 | `policies/<policy seed>/experience/` | Optional directory of compressed training episodes written when `training.recording` is enabled. See [recording options](runner-reference.md#record-training-experience). |
 | `validation.json` | Raw traffic metrics for each learner's final checkpoint on `validation.traffic_seeds`. |
 | `checkpoint-validation.json` | Traffic metrics for every retained coherent checkpoint on `validation.traffic_seeds`, written by `validate-checkpoints`. |
-| `evaluation.json` | Paired held-out measurements by traffic seed for each final policy and both baselines, along with the exact checkpoint directory names used. |
+| `evaluation.json` | Paired held-out measurements by traffic seed for each final policy and the configured references, along with the exact checkpoint directory names used. |
 | `report.html`, `report.csv` and `summary.md` | Self-contained interactive report, tabular paired differences and Markdown summary generated by `report`. |
 | `report.json` | Machine-readable policy-minus-baseline summaries (`mean_delta`, `min_delta`, `max_delta` and `pairs`) per learner seed and metric, plus `all_policies_at_least_1500_episodes`. |
 
@@ -117,7 +137,7 @@ In `training`, `episodes` and `checkpoint_every_episodes` define episode thresho
 
 When you call `junctionrl resume --run runs/protected-cross`, the runner loads `latest.json`, restores the saved weights, optimiser state, counters and any off-policy replay buffer, and restarts the first unfinished SUMO episode from that episode's original traffic seed. It adds `partial_episode_decisions` to `discarded_decisions_on_resume` so you can audit how many transitions were replayed. For off-policy algorithms, when `partial_episode_decisions` is non-zero, the runner marks the last stored replay slot with `dones = 1` and `timeouts = 1` so n-step replay does not concatenate rewards from the interrupted prefix with the newly reset episode.
 
-Recovery preserves published progress and prevents corrupt files, though it cannot replay the exact random trajectory of an uninterrupted job. The saved learner may already have updated its weights using transitions from the interrupted prefix, and loading reinitialises the learner's random generators so subsequent choices can diverge even after a clean completed-episode boundary. Treat checkpoints as trusted local files only, because Stable-Baselines3 models and replay buffers contain serialised Python objects.
+Recovery uses published progress. It cannot replay the exact random trajectory of an uninterrupted job. The saved learner may already have updated its weights using transitions from the interrupted prefix, and loading reinitialises the learner's random generators so subsequent choices can diverge even after a clean completed-episode boundary. Treat checkpoints as trusted local files only, because Stable-Baselines3 models and replay buffers contain serialised Python objects.
 
 Setting `training.tensorboard: true` writes TensorBoard event files under `policies/<policy seed>/tensorboard/attempt-*`, one new directory per training attempt. A resumed attempt can emit decision steps that also appeared in the interrupted attempt, so rely on `state.json` episode records for exact completed progress. Start TensorBoard on the run with `tensorboard --logdir runs/protected-cross/policies`.
 

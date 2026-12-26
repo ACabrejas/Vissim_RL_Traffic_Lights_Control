@@ -96,7 +96,7 @@ def validated(doc):
     return configs, texts, digest
 
 
-def prepare(server, configs, texts, digest, *, workers=1):
+def prepare(server, configs, texts, digest, *, workers=1, draft=None):
     from junctionrl.experiments.config import reference_controls
     from junctionrl.experiments.exposure import exposure
     from junctionrl.experiments.local_storage import check_run_headroom
@@ -119,7 +119,7 @@ def prepare(server, configs, texts, digest, *, workers=1):
         while len(server.pending) >= 64:
             server.pending.pop(next(iter(server.pending)))
         if not reason:
-            server.pending[job_id] = (digest, workers)
+            server.pending[job_id] = dict(digest=digest, workers=workers, draft=draft, submitted=None)
     return dict(jobId=job_id, definitionId=digest, yaml=texts, exposure=scientific_exposure,
                 observationControls=[observation_review(config) for config in configs],
                 rewardControls=[reward_review(config) for config in configs],

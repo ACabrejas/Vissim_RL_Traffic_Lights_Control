@@ -38,7 +38,8 @@ window.Workbench=(()=>{
   const tag=(v,t='')=>`<span class="wb-tag ${t}">${esc(v)}</span>`;
   const short=r=>r.source.slice(0,16);
   let items=[],chosen=[],current=0,section='',request=0,toastTimer,reader=0,packageVersion='';
-  let filter={text:'',status:'',reward:'',demand:'',scenario:'',sort:'default',pinned:false,page:0};
+  const blankFilters=()=>({text:'',status:'',reward:'',demand:'',scenario:'',sort:'default',pinned:false,page:0});
+  let filter=blankFilters();
   const stars=new Set(read('stars',[]));
   const usable=r=>r?.config?.environment&&r.learner?.algorithm;
   const comparable=r=>usable(r)&&!r.template;
@@ -84,11 +85,24 @@ window.Workbench=(()=>{
     return url;
   }
   function navigate(key,i=current){
-    if(key==='compare'&&section==='compare')return;
-    if(key==='design'&&section==='design')return;
+    if(key==='compare'&&section==='compare'){
+      document.body.classList.remove('menu-open');
+      $('#menu')?.setAttribute('aria-expanded','false');
+      view.focus();return;
+    }
+    if(key==='design'&&section==='design'&&view.querySelector('#studio')){
+      document.body.classList.remove('menu-open');
+      $('#menu')?.setAttribute('aria-expanded','false');
+      $('#designer-title')?.focus();
+      return;
+    }
     if(key==='compare'&&chosen.length<2){
       if(section!=='library')navigate('library');
-      toast('Select two to six experiments to compare.');return;
+      const first=$('[data-pick]:not(:checked):enabled');
+      if(first){first.focus();toast('Select two to six runs. The same traffic draws are needed for paired differences.')}
+      else if($('#wb-all-runs')){$('#wb-all-runs').focus();toast('This job has too few runs. Show the entire library to choose another.')}
+      else toast('Open two or more run folders in the same workspace to compare them.');
+      return;
     }
     if(tabsByName.includes(key)&&!usable(items[i])){
       navigate('library');toast('Open an experiment with a readable manifest first.');return;
@@ -114,6 +128,8 @@ window.Workbench=(()=>{
       <button id="home">Workspace</button><span class="wb-slash">/</span><b>${nav[key]}</b></div>
       <div><span class="wb-local"><i></i>Local<span>${items.some(r=>!r.template)?' · Source runs read only':' workspace'}</span></span><button data-manual aria-label="Help and shortcuts" data-tip="Field guide and shortcuts (?)">${icon('info',20)}</button></div>`;
     $('#home').onclick=()=>navigate('dashboard');
+    $('#crumb').querySelector('[data-manual]').setAttribute('aria-label','Help and shortcuts');
+    document.querySelector('main').setAttribute('aria-label',nav[key]);
     $('#menu').onclick=()=>{
       const opened=document.body.classList.toggle('menu-open');
       $('#menu').setAttribute('aria-expanded',String(opened));
@@ -126,6 +142,7 @@ window.Workbench=(()=>{
   function resetView(key){
     window.Designer?.leave();reader++;request++;
     $('#toolbar').classList.remove('in-design','starter');$('#toolbar').replaceChildren();
+    if($('#manual').open)$('#manual').close();
     $('#alerts').replaceChildren();view.replaceChildren();releaseHelp();
     if(section){
       $('#toast').hidden=true;
@@ -181,12 +198,12 @@ window.Workbench=(()=>{
       chosen=chosen.filter(i=>jobRows.has(i));
       if(!jobRows.has(current))current=items.find(r=>jobRows.has(r.index)&&usable(r))?.index??current;
     }
-    const page=tabHash.includes(key)?tabsByName[tabHash.indexOf(key)]:['compare','report','data','studies','library','jobs'].includes(key)?key:items.length===1?(items[0].template?'design':'inspect'):'library';
+    const page=tabHash.includes(key)?tabsByName[tabHash.indexOf(key)]:['compare','report','data','studies','library','jobs'].includes(key)?key:query.has('run')?(byKey(query.get('run'))?.template?'design':'inspect'):'library';
     if(page==='compare'&&query.has('set')){
       const keys=query.get('set').split(',');
       const refs=keys.map(byKey);
       if(keys.length<2||keys.length>6||new Set(keys).size!==keys.length||refs.some(r=>!comparable(r))){
-        library();toast('The linked comparison is incomplete. Select the runs again.');return;
+        chosen=[];library();toast('The linked comparison is incomplete. Reopen the original result folders and select the runs again.');return;
       }
 
       chosen=refs.map(r=>r.index);persist('selection',slugList());
@@ -200,16 +217,30 @@ window.Workbench=(()=>{
     if(page==='data'||page==='report')return resources(page);
     if(page==='compare')return chosen.length>=2?comparison():library();
     const ref=query.get('run');
-    const fresh=['#designer/new-demo','#designer/new-research','#review/import'].includes(location.hash);
-    const source=ref!==null?byKey(ref):fresh?items.find(r=>r.template&&usable(r))||items.find(usable):items[current];
-    if(!source||!usable(source)){library();toast('This link does not identify one readable run. Reopen the original results and select a run.');return}
+    const fresh=['#designer/new-demo','#designer/new-research','#designer/new-tempe_i744','#review/import'].includes(location.hash);
+    const source=ref!==null?byKey(ref):fresh?items.find(r=>r.template&&usable(r)):items[current];
+    if(!source||!usable(source)){
+      library();
+      $('#alerts').insertAdjacentHTML('afterbegin','<section class="notice" role="alert"><b>Source unavailable</b><p>This link does not identify a single readable run. Open the original job or select its result folder. Your draft and evidence are unchanged.</p><button id="locate-job">Find job</button> <button id="locate-draft">Find saved draft</button></section>');
+      $('#locate-job').onclick=()=>jobs(jobRows?loadedJob:null);
+      $('#locate-draft').onclick=()=>navigate('studies');return;
+    }
     if(!ref){
       const url=new URL(location.href);
       url.searchParams.set('run',short(source));
       if(!url.hash)url.hash=source.template?'designer':'overview';
       history.replaceState(null,'',url);
     }
-    try{await openRun(source.index)}catch(e){failed(e)}
+    try{
+      if(await openRun(source.index) && section==='inspect' && history.state?.fromComparison){
+        const target=$('#final h2');
+        if(target){
+          target.tabIndex=-1;
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'center'});
+        }
+      }
+    }catch(e){failed(e)}
   }
   let jobRows=null,jobSummary='',loadedJob='',loadedRows=null;
   async function start(){
@@ -221,7 +252,7 @@ window.Workbench=(()=>{
         if(res.ok&&Array.isArray(info.indices)&&info.indices.length&&info.indices.every(i=>Number.isSafeInteger(i)&&i>=0)){
           loadedJob=jobId;
           jobRows=loadedRows=new Set(info.indices);
-          jobSummary='Job '+jobId.slice(0,12)+' · '+info.available+' of '+info.total+' variants available';
+          jobSummary='Job '+jobId.slice(0,12)+' · '+info.available+' of '+info.total+(info.total===1?' variant available':' variants available');
         }else{
           history.replaceState(null,'','/?monitor='+encodeURIComponent(jobId)+'#jobs');
           toast((info.error||'No readable results were returned.')+' Check this job’s stage and output folder, then retry Open results.');
@@ -249,6 +280,12 @@ window.Workbench=(()=>{
         jobRows=loadedRows=null;
         toast('The job list changed. Check this job and open its results again.');
       }
+      if(!items.some(r=>r.template)){
+        // A preset created while inspecting results must remain available without those folders.
+        const starter=await api('/starter');
+        items.push({...starter,index:items.length});
+        names.push(starter.name);
+      }
       current=(byKey(read('active',''))||items.find(usable)||items[0]).index;
       const saved=read('selection',null);
       chosen=(saved||[]).map(byKey).filter(comparable).map(r=>r.index).slice(0,6);
@@ -262,7 +299,49 @@ window.Workbench=(()=>{
         chosen=valid.length<=6?valid.map(r=>r.index):[];
       }
       applyLayout();
+      window.addEventListener('storage',event=>{
+        if(!['jr:compact','jr:rail-width','jr:shortcuts','jr:stars',null].includes(event.key))return;
+        applyLayout();
+        const settings=layout(),compact=$('#cs-compact'),rail=$('#cs-rail');
+        if(compact)compact.checked=settings.compact;
+        if(rail&&document.activeElement!==rail){
+          rail.value=settings.width;
+          $('#cs-rail-width').value=settings.width+' px';
+        }
+        if($('#cs-keys'))$('#cs-keys').checked=read('shortcuts',true);
+        $('#density')?.setAttribute('aria-pressed',String(settings.compact));
+        if(event.key==='jr:stars'||!event.key){
+          stars.clear();for(const source of read('stars',[]))stars.add(source);
+          if(section==='library'&&$('#wb-rows')){
+            const focused=document.activeElement;
+            const slot=focused.dataset.star;
+            rows();
+            if(slot!=null)($('[data-star="'+slot+'"]')||$('#wb-pinned')).focus({preventScroll:true});
+          }
+        }
+      });
+      document.querySelector('main').addEventListener('click',event=>{
+        const b=event.target.closest('[data-skip-to]');
+        if(!b)return;
+        const target=view.querySelector(b.dataset.skipTo);
+        if(target){
+          target.focus({preventScroll:true});
+          target.scrollIntoView({block:'center',inline:'nearest'});
+        }else view.focus();
+      });
       $('.wb-skip').onclick=e=>{e.preventDefault();view.focus();view.scrollIntoView({block:'start'})}; window.addEventListener('popstate',dispatch);
+      // Browsers can leave part of a text field below the viewport on Tab,
+      // particularly at large zoom. Leave fully visible controls in place.
+      document.addEventListener('focusin',e=>{
+        const field=e.target;
+        if(!field.matches('textarea,input,select')||!field.matches(':focus-visible'))return;
+        requestAnimationFrame(()=>{
+          if(field!==document.activeElement)return;
+          const bounds=field.getBoundingClientRect();
+          if(bounds.top<4||bounds.bottom>innerHeight-4)
+            field.scrollIntoView({block:'center',inline:'nearest'});
+        });
+      });
       document.addEventListener('keydown',e=>{
         if(e.key==='Tab'&&!$('#manual').open&&document.body.classList.contains('menu-open')){
           const buttons=$('#rail').querySelectorAll('button');
@@ -373,7 +452,7 @@ window.Workbench=(()=>{
     host.innerHTML=(resume?card('wb-resume','Last comparison',description,'Resume comparison'):'')+
       (latest?card('wb-recent','Latest saved study',latest.name+' · Rev '+latest.revision,'Review study'):failed?card('wb-recent','Saved studies','Index unavailable','Retry in studies'):'')+
       (issues.length?card('wb-attention','Needs review',alg(issues[0])+' · '+(issues[0].errors[0]||'No verified evaluation'),'Inspect '+issues.length+' affected'):'');
-    if($('#wb-attention'))$('#wb-attention').onclick=()=>{filter={text:'',sort:'default',page:0,status:'issues',pinned:false};library();$('#wb-search').focus()};
+    if($('#wb-attention'))$('#wb-attention').onclick=()=>{filter={...blankFilters(),status:'issues'};history.replaceState({...history.state,libraryFilters:filter},'',location.href);library();$('#wb-search').focus()};
     if($('#wb-resume'))$('#wb-resume').onclick=()=>{
       const dest=routeUrl('compare');url.delete('job');if(jobRows)url.set('job',loadedJob);dest.search=url.toString();dest.searchParams.set('set',saved.keys.join(','));
       history.pushState(null,'',dest);dispatch();
@@ -393,8 +472,13 @@ window.Workbench=(()=>{
       $('#reconnect').onclick=()=>navigate('jobs');return;
     }
     const scoped=items.filter(r=>!r.template&&(!jobRows||jobRows.has(r.index)));
+    const saved=history.state?.libraryFilters;
+    if(saved)filter={...blankFilters(),...saved};
+    for(const key of ['scenario','reward','demand']){
+      if(filter[key]&&!scoped.some(r=>env(r)[key]===filter[key]))filter[key]='';
+    }
     const n=scoped.length,ready=scoped.filter(complete).length,recorded=scoped.filter(r=>r.recording?.available).length;
-    top('Experiment library','Browse saved runs. Check independent learners, matched demand and held-out coverage before comparing.',
+    top('Run library','Open a learner to inspect it, or select two to six runs. Check that their traffic and measurement windows match.',
       `<button id="density" aria-pressed="${document.body.classList.contains('wb-compact')}">${icon('menu',16)}Compact</button>
       <button class="primary" id="wb-compare">Compare runs ${icon('arrow')}</button>`);
     if(jobRows){
@@ -413,16 +497,24 @@ window.Workbench=(()=>{
     const select=(label,key,list)=>`<select aria-label="${label}" id="wb-${key}"><option value="">${label}</option>${unique(list.filter(v=>typeof v==='string')).map(v=>'<option value="'+esc(v)+'" '+(filter[key]===v?'selected':'')+'>'+esc(pretty(v))+'</option>').join('')}</select>`;
     view.innerHTML=`<div class="wb-stats">${counters.map(([key,id,label,v])=>`<button data-status="${key}"><span>${icon(id,21)}</span><div><small>${label}</small><b>${v}</b></div></button>`).join('')}</div>
     <div id="wb-continuity"></div><section class="wb-library">
-      <div class="wb-filters"><label>${icon('inspect',17)}<input type="search" placeholder="Search runs, methods, seeds…" aria-label="Search experiments" id="wb-search" value="${esc(filter.text)}"><kbd>/</kbd></label>
-        ${select('All junctions','scenario',items.map(r=>env(r).scenario))}
-        ${select('All rewards','reward',items.map(r=>env(r).reward))}
-        ${select('All demand','demand',items.map(r=>env(r).demand))}
-        <button id="wb-pinned" data-tip="Show bookmarked runs" aria-label="Bookmarked only" aria-pressed="${filter.pinned}">${icon('bookmark')}</button></div>
+      <div class="wb-filters"><label>${icon('inspect',17)}<input type="search" placeholder="Search runs, methods, seeds…" aria-label="Search experiments" id="wb-search" value="${esc(filter.text)}">${read('shortcuts',true)?'<kbd>/</kbd>':''}</label>
+        ${select('All junctions','scenario',scoped.map(r=>env(r).scenario))}
+        ${select('All rewards','reward',scoped.map(r=>env(r).reward))}
+        ${select('All demand','demand',scoped.map(r=>env(r).demand))}
+        <button id="wb-pinned" data-tip="Show bookmarked runs" aria-label="Bookmarked only" aria-pressed="${filter.pinned}">${icon('bookmark')}</button>
+        <button id="reset-library">Clear filters</button></div>
       <div id="wb-tray"></div>
+      <p id="wb-subset" role="status" class="wb-filter-note"></p>
       <div id="wb-rows" tabindex="-1" role="region" aria-label="Filtered runs"></div>
       <div id="wb-foot"></div>
     </section><p class="wb-fine">Training traces use independent scales. Held-out metrics describe saved draws. Check replication and matched demand before interpreting differences.</p>`;
     continuity();
+    function clearFilters(){
+      filter=blankFilters();
+      history.replaceState({...history.state,libraryFilters:filter},'',location.href);
+      library();$('#wb-search').focus();
+    }
+    $('#reset-library').onclick=clearFilters;
     $('#wb-search').oninput=e=>{filter.text=e.target.value;filter.page=0;rows()};
     for(const k of ['scenario','reward','demand'])$('#wb-'+k).onchange=e=>{filter[k]=e.target.value;filter.page=0;rows()};
     document.querySelectorAll('[data-status]').forEach(b=>b.onclick=()=>{filter.status=b.dataset.status;filter.page=0;rows()});
@@ -450,14 +542,24 @@ window.Workbench=(()=>{
     const sorters={name:(a,b)=>alg(a).localeCompare(alg(b)),loss:(a,b)=>(loss(a)??Infinity)-(loss(b)??Infinity),date:(a,b)=>String(b.started_at).localeCompare(String(a.started_at))};
     const sorter=sorters[filter.sort.replace('-','')];
     if(sorter)matchesList.sort((a,b)=>(filter.sort.startsWith('-')?-1:1)*sorter(a,b));
-    const count=matchesList.length, start=filter.page*25, list=matchesList.slice(start,start+25);
+    const count=matchesList.length;
+    filter.page=Math.max(0,Math.min(filter.page,Math.ceil(count/25)-1));
+    const start=filter.page*25, list=matchesList.slice(start,start+25);
+    if(section==='library')history.replaceState({...history.state,libraryFilters:filter},'',location.href);
+    const outside=chosen.filter(i=>!matchesList.includes(items[i])).length;
+    $('#wb-subset').textContent=(count===1?'1 matching run':count+' matching runs')+
+      (outside?' · '+outside+' selected outside these filters. Clear filters to see them.':'');
+    $('#reset-library').disabled=Object.keys(blankFilters()).every(key=>filter[key]===blankFilters()[key]);
     document.querySelectorAll('[data-status]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.status===filter.status));
     $('#wb-compare').disabled=chosen.length<2;
     $('#wb-compare').innerHTML='Compare'+(chosen.length>1?' '+chosen.length:' runs')+' '+icon('arrow');
     $('.wb-count').textContent=chosen.length;
-    $('#wb-tray').innerHTML=`<b>${chosen.length} of 6 selected</b>${chosen.length===1?'<span>Select one more run to compare.</span>':''}${chosen.map(i=>`<button data-drop="${i}" aria-label="${esc(alg(items[i]))}${items[i].learnerCount>1?' · '+esc(items[i].learner.seed):''} × Remove ${esc(items[i].name)} from comparison">${esc(alg(items[i]))}${items[i].learnerCount>1?' · '+esc(items[i].learner.seed):''} <span>×</span></button>`).join('')}${chosen.length?'<button id="clear">Clear</button>':'<span>Select at least two runs to compare.</span>'}<small>${count} of ${jobRows?.size??items.filter(r=>!r.template).length} runs</small>`;
-    if($('#clear'))$('#clear').onclick=()=>{chosen=[];persist('selection',[]);rows()};
-    document.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>toggle(+b.dataset.drop));
+    $('#wb-tray').innerHTML=`<b>${chosen.length} of 6 selected</b>${chosen.length===1?'<span>Select one more run to compare.</span>':''}${chosen.map(i=>`<button data-drop="${i}" aria-label="${esc(items[i].name)} · ${esc(alg(items[i]))} · Seed ${esc(items[i].learner.seed??'—')} × Remove from comparison">${esc(items[i].name)} · ${esc(alg(items[i]))} · Seed ${esc(items[i].learner.seed??'—')} <span>×</span></button>`).join('')}${chosen.length?'<button id="clear">Clear</button>':'<span>Select at least two runs to compare.</span>'}<small>${count} of ${jobRows?.size??items.filter(r=>!r.template).length} runs</small>`;
+    if($('#clear'))$('#clear').onclick=()=>{chosen=[];persist('selection',[]);rows();$('#wb-search').focus()};
+    document.querySelectorAll('[data-drop]').forEach(b=>b.onclick=()=>{
+      toggle(+b.dataset.drop);
+      ($('[data-pick="'+b.dataset.drop+'"]')||$('#wb-search')).focus({preventScroll:true});
+    });
     const sort=(name,label)=>`<button data-sort="${name}">${label} ${filter.sort===name?'↑':filter.sort==='-'+name?'↓':'↕'}</button>`;
     $('#wb-rows').innerHTML=count?`<table class="wb-table"><thead><tr><th aria-label="Selected"></th><th>${sort('name','Experiment')}</th><th>Junction & demand</th><th>Episodes</th><th>Queue · veh ${help('Training mean queue in vehicles. Each miniature chart uses its own scale. Open Compare for a common axis.')}</th><th>${sort('loss','Held-out loss')} ${help('Mean held-out time loss across saved traffic draws, in vehicle-seconds. This is descriptive, not a ranking.')}</th><th>Evidence</th><th aria-label="Actions"></th></tr></thead><tbody>
       ${list.map(r=>{
@@ -465,7 +567,7 @@ window.Workbench=(()=>{
         const status=complete(r)?tag('Ready'):tag('Review','warning');
         return `<tr class="${chosen.includes(i)?'wb-chosen':''}">
         <td><input type="checkbox" data-pick="${i}" aria-label="Compare ${esc(r.name)}, learner ${esc(r.learner.seed)}" ${chosen.includes(i)?'checked':''} ${ok?'':'disabled'}></td>
-        <td><button class="wb-link" data-open="${i}">${esc(alg(r))}</button><small>${esc(r.name)} · Seed ${esc(r.learner.seed??'—')}</small></td>
+        <td><button class="wb-link" data-open="${i}">${esc(alg(r))}<small>${esc(r.name)} · Seed ${esc(r.learner.seed??'—')}</small></button></td>
         <td>${esc(pretty(e.scenario))}<small>${esc(pretty(e.demand))} · ${esc(e.duration_s??'—')} s</small></td>
         <td>${esc(r.trainingCount??'—')}<small>${esc(e.decision_s??3)} s clock</small></td>
         <td>${spark(r)}</td><td>${format(loss(r))}<small>veh·s</small></td>
@@ -477,7 +579,7 @@ window.Workbench=(()=>{
       $('#previous').disabled=start===0;$('#next').disabled=start+25>=count;
       $('#previous').onclick=()=>{filter.page--;rows();$('#wb-rows').focus()};$('#next').onclick=()=>{filter.page++;rows();$('#wb-rows').focus()};
     }
-    if($('#resetFilters'))$('#resetFilters').onclick=()=>{filter={text:'',sort:'default',page:0,status:'',pinned:false};library();$('#wb-search').focus()};
+    if($('#resetFilters'))$('#resetFilters').onclick=()=>$('#reset-library').click();
     view.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{filter.sort=filter.sort===b.dataset.sort?'-'+b.dataset.sort:b.dataset.sort;rows();$('[data-sort="'+b.dataset.sort+'"]').focus()});
     view.querySelectorAll('[data-pick]').forEach(b=>b.onchange=()=>{toggle(+b.dataset.pick);$('[data-pick="'+b.dataset.pick+'"]')?.focus({preventScroll:true})});
     function explain(i){
@@ -518,9 +620,19 @@ window.Workbench=(()=>{
       if(data.some(r=>r.source!==items[r.index].source))throw Error('A checkpoint changed. Reload the library before comparing.');
       const frame=document.createElement('section');
       view.replaceChildren(frame);
-      renderComparison(frame,data,i=>navigate('inspect',i));
+      renderComparison(frame,data,(i,draw)=>{
+        const url=routeUrl('inspect',i);
+        if(draw && draw!=='all')url.searchParams.set('draw',draw);
+        history.pushState({fromComparison:true},'',url);
+        dispatch();
+      });
       bindComparisonURL(frame);
-    }catch(e){if(ticket===request)view.textContent=e.message}
+    }catch(e){
+      if(ticket!==request)return;
+      view.innerHTML='<section class="box" role="alert"><h2>Comparison unavailable</h2><p>'+esc(e.message)+'</p><p>Reload the original run folders and check the selection before interpreting the results.</p><button id="change-runs">Edit selection</button> <button id="reload-runs">Reload sources</button></section>';
+      $('#change-runs').onclick=()=>navigate('library');
+      $('#reload-runs').onclick=()=>location.reload();
+    }
   }
   function bindComparisonURL(frame,single=false){
     const query=fromQuery();
@@ -548,7 +660,8 @@ window.Workbench=(()=>{
     if(Number.isInteger(returning)){
       history.replaceState(null,'',location.href);
       requestAnimationFrame(()=>{
-        const link=frame.querySelector('[data-cr-episode="'+returning+'"]');
+        const link=frame.querySelector('[data-cr-episode="'+returning+'"]:enabled')
+          ||frame.querySelector('.cr-pinned:not([hidden]) [data-action=unpin]')||frame.querySelector('.cr-plot');
         if(!link?.isConnected)return;
         link.focus({preventScroll:true});
         link.scrollIntoView({block:'center'});
@@ -573,7 +686,7 @@ window.Workbench=(()=>{
         url.searchParams.set('y',frame.querySelector('[data-trade-y]').value);
       }
       chart?.writeView?.(url.searchParams);
-      history.replaceState(null,'',url);
+      history.replaceState(history.state,'',url);
       if(!single)saveComparison(url);
     }
     if(!single)saveComparison(new URL(location.href));
@@ -601,12 +714,17 @@ window.Workbench=(()=>{
     return openStudy({...entry,run});
   }
   function starters(){
+    const choices=[
+      ['demo','decisions','Start with demo','6 short episodes','Learn the controls at a protected crossing. Check queues and completed trips.'],
+      ['research','design','Research preset','3 learner seeds','Compare settings across independent training runs. Set your own recording limit.'],
+      ['tempe_i744','data','Tempe i744','Public benchmark','Inspect a real junction layout with recorded demand and a detector outage.'],
+      ['import','open','Import definition','Portable file','Verify an experiment and its ordered seeds before opening a separate draft.']
+    ];
     return `<section class="wb-start" aria-label="New study">
-      <div><h2>Design a study</h2><p>Explore traffic signal control. You can edit every starting point before you approve a run.</p></div>
-      <div class="wb-options">
-        <button data-new-study="demo">${icon('decisions',24)}<b>Start with demo</b><span>Compare time loss, queues and completed trips in six short episodes.</span></button>
-        <button data-new-study="research">${icon('design',24)}<b>Research preset</b><span>Plan a larger study. Review traffic seeds, training and resources.</span></button>
-        <button data-new-study="import">${icon('open',24)}<b>Import definition</b><span>Check a portable experiment file and open it as a new draft.</span></button>
+      <div class="wb-start-head"><div><h2>Design a study</h2><p>Choose a starting point. Nothing runs until you review and confirm.</p></div>
+      <button type="button" id="wb-tour">${icon('info')} First study walkthrough</button></div>
+      <div class="wb-options">${choices.map(([key,symbol,label,scope,body])=>`
+        <button data-new-study="${key}">${icon(symbol,23)}<b>${label}</b><small>${scope}</small><span>${body}</span></button>`).join('')}
       </div></section>`;
   }
   function bindStarters(){
@@ -615,34 +733,70 @@ window.Workbench=(()=>{
       history.pushState(null,'',choice==='import'?'/#review/import':'/#designer/new-'+choice);
       dispatch();
     });
+    $('#wb-tour').onclick=walkthrough;
+  }
+  function walkthrough(){
+    const dialog=$('#manual');
+    dialog.innerHTML=`<div class="wb-help-top"><h2 id="help-heading">Your first study</h2><button id="dismiss" aria-label="Close walkthrough">×</button></div>
+      <p>What changes if a signal controller can request a stage every six seconds instead of nine?</p>
+      <ol class="wb-walk">
+        <li><b>Choose a starting point</b><p>Open the demo and name the draft. In Scenario, keep the 108-second episode. The clock shows 12 scheduled requests.</p></li>
+        <li><b>Change one setting</b><p>In Study, enter 6 as an alternative decision interval. Expect 18 requests per episode. Keep the same traffic and learner seeds so both variants see matched demand.</p></li>
+        <li><b>Save and review</b><p>Save draft lets you resume in Studies. Review study shows both variants, timing and storage. You can finish this lesson without launching a job.</p></li>
+        <li><b>Follow an approved run</b><p>Local training requires the experiment dependencies. After you confirm, open Execution. Saved checkpoints show what can be recovered.</p></li>
+        <li><b>Check the outcome</b><p>Open results and compare completed trips before interpreting delay. Use Inspector to trace a signal. Cite a recorded interval in Notebook to support a claim.</p></li>
+      </ol><div class="flex"><button id="walk-demo" class="primary">Start with demo</button><a class="action" target="_blank" rel="noopener" href="/guide">Read operator guide ↗</a></div>`;
+    $('#dismiss').onclick=()=>dialog.close();
+    $('#walk-demo').onclick=()=>{dialog.close();view.querySelector('[data-new-study="demo"]').click()};
+    dialog.showModal();dialog.scrollTop=0;
   }
   async function studies(){
     resetView('studies');
     const ticket=request;
     top('Studies','Save a draft to return to it in this workspace. Source runs stay unchanged.',
-      comparable(items[current])?'<button id="wb-new">Fork '+esc(items[current].name)+' '+icon('arrow')+'</button>':'');
-    if($('#wb-new'))
-    $('#wb-new').onclick=async()=>{
+      '<button id="jump-start" class="primary">New study…</button>'+
+      (comparable(items[current])?'<button id="wb-new">Fork '+esc(items[current].name)+' '+icon('arrow')+'</button>':''));
+    $('#jump-start').onclick=()=>{
+      const start=view.querySelector('.wb-start h2');
+      start.tabIndex=-1;
+      start.focus({preventScroll:true});
+      start.closest('section').scrollIntoView({block:'start'});
+    };
+    if($('#wb-new'))$('#wb-new').onclick=async()=>{
       if(!usable(items[current]))return navigate('library');
       history.pushState(null,'',routeUrl('inspect'));
       try{
         if(await openRun(current)&&section==='inspect')await Designer.fork();
       }catch(error){failed(error)}
     };
-    view.innerHTML=starters()+'<section id="saved"><h2>Saved drafts</h2><div role="status">Reading drafts…</div></section>';
+    view.innerHTML='<section id="saved"><h2>Saved drafts</h2><div role="status">Reading drafts…</div></section>'+starters();
     bindStarters();
     const list=$('#saved');
     try{
       const records=await api('/studies');
       if(ticket!==request)return;
       const entries=records.map(entry=>({...entry,run:items.find(r=>r.source===entry.source&&usable(r))}));
-      list.innerHTML='<h2>Saved drafts</h2>'+(entries.length?'':'<p>No saved studies yet. Choose a starting point above, then use Save draft.</p>')+'<div class="wb-files">'+entries.map((e,i)=>`<article class="box">
-        <div class="wb-file-title">${icon('studies',20)}<b>${esc(e.name)}</b></div>
+      list.innerHTML='<div class="wb-saved-head"><h2>Saved drafts</h2>'+(entries.length?'<input id="find-draft" aria-label="Search saved drafts" type="search" placeholder="Search drafts"><span id="draft-count" role="status"></span>':'')+'</div>'+(entries.length?'':'<p>No saved studies yet. Choose a starting point below, then use Save draft.</p>')+'<div class="wb-files">'+entries.map((e,i)=>`<article class="box">
+        <div class="wb-file-title">${icon('studies',20)}<h3>${esc(e.name)}</h3></div>
         <p class="sub">Revision ${esc(e.revision)} · ${esc(new Date(e.savedAt).toLocaleString())}</p>
-        <p>${e.run?esc(e.run.template?'Starter template':e.run.name)+' · '+esc(alg(e.run))+' · Seed '+esc(e.run.learner.seed):'Source unavailable. Open the original job results in Execution or relaunch with the original run folder.'}</p>
+        <p>${e.run?(e.run.template?'Independent draft':'Source · '+esc(e.run.name)+' · '+esc(alg(e.run))+' · Seed '+esc(e.run.learner.seed)):'Source unavailable. Open the original job results in Execution or relaunch with the original run folder.'}</p>
         <p>${esc(e.method.toUpperCase())} · ${esc(pretty(e.scenario))} · ${esc(e.variants)} variant${e.variants===1?'':'s'}</p>
         <div>${e.run?`<button data-edit="${i}" class="primary">Edit draft</button><button data-study="${i}">Review</button>`:'<button data-find-source>Open Execution</button>'}</div>
       </article>`).join('')+'</div><p class="wb-fine">If this tab has newer unsaved edits, opening the study preserves those changes.</p>';
+      const find=$('#find-draft');
+      if(find){
+        const cards=list.querySelectorAll('article');
+        find.oninput=()=>{
+          let shown=0;
+          const term=find.value.trim().toLowerCase().replaceAll('_',' ');
+          cards.forEach(card=>{
+            card.hidden=!card.textContent.toLowerCase().replaceAll('_',' ').includes(term);
+            if(!card.hidden)shown++;
+          });
+          $('#draft-count').textContent=shown?shown+' of '+entries.length:'No matches. Clear the search to see all drafts.';
+        };
+        find.oninput();
+      }
       list.querySelectorAll('[data-find-source]').forEach(b=>b.onclick=()=>jobs());
       view.querySelectorAll('[data-study],[data-edit]').forEach(button=>button.onclick=()=>{
         const entry=entries[+(button.dataset.study??button.dataset.edit)];
@@ -655,7 +809,10 @@ window.Workbench=(()=>{
   function dashboard(){
     resetView('dashboard');
     const recent=items.filter(complete).sort((a,b)=>(Date.parse(b.started_at)||0)-(Date.parse(a.started_at)||0));
-    top('Home','Traffic signal research workspace','<a class="action" href="/guide" target="_blank" rel="noopener">How it works ↗</a>');
+    top('Home','Plan a signal experiment, follow the run and inspect the evidence.',
+      '<button id="resume-saved">'+icon('studies')+' Saved drafts</button><button id="resume-job">'+icon('jobs')+' Monitor jobs</button>');
+    $('#resume-saved').onclick=()=>navigate('studies');
+    $('#resume-job').onclick=()=>jobs();
     view.innerHTML=starters()+`<div class="wb-dashboard">
       <section class="box wb-dash-card" aria-labelledby="dash-studies">
         <header><h2 id="dash-studies">Saved studies</h2><button id="browse-studies">Browse studies</button></header>
@@ -663,7 +820,8 @@ window.Workbench=(()=>{
       </section>
       <section class="box wb-dash-card" aria-labelledby="dash-execution">
         <header><h2 id="dash-execution">Local execution</h2><button id="wb-queue">Open queue</button></header>
-        <div id="wb-job-overview" role="status">Reading workspace jobs…</div>
+        <div class="wb-snapshot"><span id="wb-snapshot-time" role="status"></span><button id="refresh-snapshot">Refresh activity</button></div>
+        <div id="wb-job-overview">Reading workspace jobs…</div>
       </section>
       <section class="box wb-dash-card" aria-labelledby="dash-results">
         <header><h2 id="dash-results">Recent results</h2><button id="wb-results">Open results</button></header>
@@ -690,8 +848,14 @@ window.Workbench=(()=>{
     }).catch(()=>{if(saved.isConnected)saved.textContent='Drafts unavailable. Browse studies to retry.'});
     view.querySelectorAll('[data-recent]').forEach(button=>button.onclick=()=>navigate('inspect',+button.dataset.recent));
     const meter=$('#wb-job-overview');
-    api('/jobs').then(rows=>{
+    const refresh=$('#refresh-snapshot'),time=$('#wb-snapshot-time');
+    const update=()=>{
+      if(!meter.isConnected||refresh.getAttribute('aria-disabled')==='true')return;
+      refresh.setAttribute('aria-disabled','true');
+      time.textContent='Refreshing…';
+      api('/jobs').then(rows=>{
       if(!meter.isConnected)return;
+      time.textContent='Snapshot at '+new Date().toLocaleTimeString();
       const running=rows.filter(j=>['running','cancelling'].includes(j.state));
       const queued=rows.filter(j=>j.state==='queued');
       const needsReview=rows.filter(j=>['failed','interrupted','unreadable'].includes(j.state));
@@ -707,7 +871,15 @@ window.Workbench=(()=>{
           <span><b>Job ${esc(j.id.slice(0,12))}</b><small>${esc(pretty(j.stage))}${Number.isInteger(j.workers)?' · '+j.workers+' approved workers':''}</small></span>
           ${tag(pretty(j.state),['failed','interrupted','unreadable'].includes(j.state)?'warning':'')}</button></li>`).join('')}</ul>`:'<p class="wb-dash-note">No local jobs in this workspace.</p>'}`;
       meter.querySelectorAll('[data-monitor]').forEach(button=>button.onclick=()=>jobs(button.dataset.monitor));
-    }).catch(()=>{if(meter.isConnected)meter.textContent='Local activity is unavailable. Check the workspace in Execution.'});
+      }).catch(()=>{
+        if(meter.isConnected){
+          time.textContent='Refresh failed. Open the queue to reconnect.';
+          meter.textContent='Current job status unavailable.';
+        }
+      }).finally(()=>refresh.removeAttribute('aria-disabled'));
+    };
+    refresh.onclick=update;
+    update();
   }
 
   function resources(key){
@@ -723,7 +895,7 @@ window.Workbench=(()=>{
         esc(r.learner.checkpoint||'Missing checkpoint')+' · '+r.final.length+' held-out draws';
       return `<article class="box"><div class="wb-file-title">${icon(data?'decisions':'report',20)}<b>${context}</b></div>
         <p class="sub">${esc(r.name)} · ${esc(pretty(env(r).scenario))}</p><p>${description}</p>
-        <div>${enabled?(data?'<button data-review="'+r.index+'">Inspect decisions →</button>':'<a class="action" rel="noopener" target="_blank" href="/report/'+r.index+'">'+(r.learnerCount>1?'Shared report':'Source report')+' ↗</a>'):tag('Unavailable','warning')}
+        <div>${enabled?(data?'<button data-review="'+r.index+'">Inspect training decisions →</button>':'<a class="action" rel="noopener" target="_blank" href="/report/'+r.index+'">'+(r.learnerCount>1?'Shared report':'Source report')+' ↗</a>'):tag('Unavailable','warning')}
         ${data&&x.paged?tag('Episode paging'):''}${!data&&usable(r)?'<button data-overview="'+r.index+'">Open plots</button>':''}</div>
         ${data&&x.inspectionReason?'<p class="sub">'+esc(x.inspectionReason)+'</p>':''}
         ${r.errors.length?'<details><summary>Evidence notes</summary><p>'+r.errors.map(esc).join('<br>')+'</p></details>':''}</article>`;
@@ -744,15 +916,26 @@ window.Workbench=(()=>{
       ['compare','Read traffic results','Each traffic seed is one planned demand draw. A learner seed identifies independent training. More traffic draws do not give you more trained policies. Use a fixed-time or queue controller as the reference. Inspect admissions and unfinished traffic when interpreting delay.'],
       ['inspect','Trace a checkpoint','Training records the evolving policy. Validation measures saved snapshots on reserved traffic. Final evaluation uses its own held-out draws. Selecting an earlier snapshot does not change the checkpoint used in the final panel.'],
       ['decisions','Explain a signal','Play or scrub saved intervals, then enlarge and pan the stage diagrams. Minimum green and clearance can delay a request. Queue bars show before and after snapshots for the entire decision. Approach totals follow the installed catalogue lane order when dimensions agree. The recording contains no vehicle trajectories.'],
-      ['settings','Cloud spending','Allow cloud spending is off by default. Turning it on and saving a limit never approves a job. Turning it off blocks new spending, including credit-funded attempts. Use the live session to check or cancel existing jobs.'],
+      ['settings','Cloud spending','Allow cloud spending is off by default. Turning it on and saving a limit never approves a job. Turning it off blocks new submissions and retries, including credit-funded attempts. Existing work, storage and downloads may still incur charges. Use the live session to check or cancel existing jobs.'],
       ['notebook','Investigate a question','Choose Cite interval in Decisions to collect training evidence. Add another interval to cite a later signal. Save a note and select a saved study for review. Propose only uses a fixed comparison helper. An external AI client operates through the study interface. Run and report requires separate confirmation for one local job. Reopen Execution to check progress or recover an interrupted attempt.'],
       ['studies','Reopen saved work','Studies lists saved drafts in this workspace. Reopen missing sources before editing. Open a draft to edit or review it. Newer unsaved work stays in the current tab. Drafts remain separate from the experiment data.'],
       ['design','Prepare a study','Fork the active run, set the scenario and controller, then compare one factor in Study. Keep traffic splits disjoint. Use Save draft for persistent local work. More contains import, export and reset. For transfer, use Review & jobs → Export definition. Check definition file can open it as a separate draft. A proposal can edit a draft but cannot start execution.'],
       ['plan','Check planned workloads','Simulated seconds describe traffic exposure. Real elapsed time and total disk usage are unknown until measured. Checkpoint validation and automatic final validation are counted separately. Review & jobs shows the planned workload. Choose Run locally and confirm to start. Reopen Execution for progress and recovery.']
     ];
     const glossary=[
+      ['Episode, decision and stage','An episode is one simulation. At each decision the controller requests a stage, a group of movements that may receive green together. Safety timing can prevent a requested stage from taking effect immediately.'],
+      ['Controller · PPO and MlpPolicy','Proximal Policy Optimization (PPO) trains a controller from recent experience. On-policy means it collects fresh examples with its current policy before the next update. MlpPolicy is a neural network that uses the selected observations to choose a request.'],
+      ['Rollout and batch size','For one PPO learner, n_steps gives the decisions collected before an update. A minibatch cannot contain more samples than that rollout. With n_steps 6 and batch_size 32, only six examples are available at once. Check Study budget before starting.'],
+      ['Policy inputs · traffic_v1','A policy uses the observations available at each decision. The traffic_v1 encoding changes each queue count q to q / (5 + q). Five vehicles become 0.5. The saved queue counts remain in vehicles. Check the exact features under Controller.'],
+      ['Reward · queue_sum and queue_pln','The demo uses native queue_sum. It adds the negative lane queue counts every second during the decision (vehicle-seconds). The separate queue_pln reward divides the negative final queue by the actual decision duration (vehicles per second). With 2, 3 and 4 queued vehicles in successive seconds the scores are −9 and −4/3 respectively. Check the reward and interval together before comparing returns.'],
+      ['Recording limit and disk space','A recording cap is a byte limit for each learner. Removing a cap still leaves the free-space reserve in force. Review Study before launch and Settings → Local resources for disk guidance. A blocked attempt cannot change its own cap.'],
+      ['Discount and half-life','Discount (gamma) sets the weight of future rewards. Half-life expresses that decay in simulated seconds for full decision intervals. Shortening the interval at the same gamma puts more weight on near-term outcomes.'],
+      ['Training, validation and evaluation','Training changes the model. Validation scores saved checkpoints. Evaluation measures the chosen checkpoint on traffic held out of both. Use separate traffic seeds for each split.'],
+      ['Learner seeds and traffic seeds','Learner seeds (policy seeds) initialise separate training runs. Traffic seeds choose demand. Repeating 1,500 episodes with six traffic seeds still reuses six demand schedules.'],
+      ['Checkpoint and attempt','A checkpoint is a saved learner state. Live activity can be ahead of the last save. Recovery starts a new attempt for the same job and may repeat work after the last usable checkpoint.'],
+      ['Admission and completion','Both rates use scheduled trips as the denominator. The mean gives each traffic draw equal weight. Report counts alongside delay so missing trips do not make a controller look better.'],
       ['Time loss · veh·s','Total vehicle time lost relative to unobstructed travel. Compare equivalent demand, horizons and admissions. Lower is better.'],
-      ['Mean queue · veh','Average number of queued vehicles during the episode. The library sparkline samples this measure separately for each run.'],
+      ['Mean queue · veh','Average number of queued vehicles during the episode. The small chart in the run library samples this measure separately for each run.'],
       ['Arrived / admitted / due','Trips completed, vehicles admitted to the network, and scheduled departures. A low arrival count can hide unfinished trips.'],
       ['Return','Sum of the training rewards for an episode. Reward definitions and time aggregation can differ. Compare traffic outcomes first.'],
       ['Paired difference','Subtract the reference from the learner for each matched traffic draw. The chosen metric determines whether a positive or negative difference favours the learner.'],
@@ -763,8 +946,27 @@ window.Workbench=(()=>{
       <p class="sub">${read('shortcuts',true)?'Outside this guide, press <kbd>?</kbd> for help.'+(items.some(r=>!r.template)?' Use <kbd>/</kbd> to search recorded runs.':''):'Single-key shortcuts are off in Settings.'} Press <kbd>Esc</kbd> to close.</p>
       ${sections.map(([id,name,body])=>`<details ${id===section?'open':''}><summary>${name}</summary><p>${body}</p></details>`).join('')}
       <h3>Metric glossary</h3>${glossary.map(([name,body])=>'<details><summary>'+name+'</summary><p>'+body+'</p></details>').join('')}`;
+    const search=document.createElement('input');
+    search.type='search';search.placeholder='Search help';search.setAttribute('aria-label','Search field guide');
+    search.className='wb-guide-search';
+    const count=document.createElement('p');
+    count.className='sub';count.setAttribute('role','status');
+    dialog.querySelector('.wb-help-top').after(search,count);
+    const topics=[...dialog.querySelectorAll('details')],initial=topics.map(d=>d.open);
+    search.oninput=()=>{
+      const query=search.value.trim().toLowerCase();
+      topics.forEach((d,i)=>{
+        const words=(d.querySelector('summary').textContent+' '+d.querySelector('p').textContent).toLowerCase().replaceAll('_',' ');
+        const terms=query.split(/[^a-z0-9]+/).filter(Boolean);
+        d.hidden=!!query&&!terms.every(term=>words.split(/[^a-z0-9]+/).some(word=>word.startsWith(term)));
+        d.open=query?!d.hidden:initial[i];
+      });
+      const found=topics.filter(d=>!d.hidden).length;
+      count.textContent=!query?'':found?found+(found===1?' matching topic':' matching topics'):'No match. Try “traffic”, “training” or “signal”.';
+      dialog.querySelector('h3').hidden=!!query;
+    };
     $('#dismiss').onclick=()=>dialog.close();dialog.showModal();dialog.scrollTop=0;
   }
   return {start,beginRun,studies:()=>navigate('studies'),results:()=>navigate('library'),
-    shortcuts:(value)=>{if(typeof value==='boolean')persist('shortcuts',value);return read('shortcuts',true)},onTab,bindComparisonURL,jobs,layout,settings:()=>navigate('settings'),evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
+    shortcuts:(value)=>{if(typeof value==='boolean')persist('shortcuts',value);return read('shortcuts',true)},onTab,bindComparisonURL,jobs,layout,settings:()=>navigate('settings'),evidence,reviewDraft,notebook:(route='')=>navigate('notebook'+(route?'/'+route:'')),open:i=>navigate('inspect',i),obsolete:t=>t!==request,isStarter:i=>items[i]?.template===true,isPaged:i=>items[i]?.recording?.paged,prepareRun,pageInspector};
 })();

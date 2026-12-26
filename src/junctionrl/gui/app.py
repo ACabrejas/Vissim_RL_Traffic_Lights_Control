@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 
 from hashlib import sha256
 from .adapter import load_run, capabilities, validate_config, load_catalog_entry, load_series, load_episode, expand_runs
-from .draft_store import MAX_BYTES, Conflict, read_entries, save_entry, study_index
+from contextlib import nullcontext
+from .draft_store import MAX_BYTES, Conflict, pinned, read_entries, save_entry, study_index
 
 BASE = Path(__file__).resolve().parent
 ASSETS = {"mark.svg": "image/svg+xml", "index.html": "text/html", "app.js": "text/javascript", "style.css": "text/css",
@@ -27,6 +28,12 @@ ASSETS["workbench.html"] = "text/html"
 for module in ("workbench", "compare", "curves", "portable", "jobs", "deploy", "batch", "research", "review", "settings"):
     ASSETS[module + ".js"] = "text/javascript"
     ASSETS[module + ".css"] = "text/css"
+
+
+class WorkbenchServer(ThreadingHTTPServer):
+    # A single view loads over 30 assets. Two tabs refreshing together can
+    # exhaust the five pending connections in older Python defaults.
+    request_queue_size = 128
 
 
 def source_id(run):
@@ -211,14 +218,19 @@ def _research(server, action, data):
 class Handler(BaseHTTPRequestHandler):
     def reply(self, data, status=200):
         payload = json.dumps(data, allow_nan=False).encode()
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
+        # Edits supersede in-flight previews. An abandoned response cannot
+        # receive a second error reply, even if a write failed on Windows.
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionAbortedError, ConnectionResetError):
+            self.close_connection = True
 
     def do_POST(self):
         host = f"127.0.0.1:{self.server.server_port}"
@@ -266,7 +278,14 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ("/prepare", "/submit", "/deploy"):
                 configs, texts, digest = validated(data["definition"])
                 if self.path == "/prepare":
-                    return self.reply(prepare(self.server, configs, texts, digest, workers=data.get("workers", 1)))
+                    draft = data.get("draft")
+                    if draft is not None:
+                        if not isinstance(draft, dict) or set(draft) != {"id", "token"}:
+                            raise ValueError("Check the saved draft before reviewing it again.")
+                        with pinned(self.server.library, draft["id"], draft["token"]):
+                            pass
+                    return self.reply(prepare(self.server, configs, texts, digest,
+                                              workers=data.get("workers", 1), draft=draft))
                 if self.path == "/deploy":
                     from .deploy import export_plan
                     return self.reply(export_plan(data, configs, texts))
@@ -277,9 +296,26 @@ class Handler(BaseHTTPRequestHandler):
                 workers = data.get("workers", 1)
                 check_worker_limit(workers)
                 with self.server.guard:
-                    if self.server.pending.get(key) != (digest, workers):
+                    approval = self.server.pending.get(key)
+                    if not approval or approval["digest"] != digest or approval["workers"] != workers:
                         raise ValueError("Confirmation expired or settings changed. Review the study again.")
-                    return self.reply(runner.submit(self.server.jobs_root, key, configs, texts, digest, workers=workers))
+                    if approval["submitted"]:
+                        return self.reply(dict(error="An identical review was already confirmed. "
+                                               "Open its job before deciding whether to repeat the study.",
+                                               jobId=approval["submitted"]), 409)
+                    draft = approval["draft"]
+                    # Exclude concurrent saves through dispatch. Keep draft identity
+                    # out of the scientific definition and the resolved YAML.
+                    lock = pinned(self.server.library, draft["id"], draft["token"]) if draft else nullcontext()
+                    with lock:
+                        receipt = runner.submit(self.server.jobs_root, key, configs, texts, digest, workers=workers)
+                    # Invalidate simultaneous reviews, retaining the first receipt.
+                    # A deliberate repeat requires a fresh preparation.
+                    for other in self.server.pending.values():
+                        if (other["submitted"] is None and other["digest"] == digest
+                                and other["draft"] == draft):
+                            other["submitted"] = key
+                return self.reply(receipt)
             if self.path in ("/cancel", "/recover", "/results"):
                 from . import runner
                 if self.path == "/results":
@@ -339,6 +375,10 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(op(self.server.jobs_root, match[2]))
                 except (ValueError, OSError):
                     return self.reply({"error":"Job unavailable"},404)
+            elif path == "/starter":
+                item = starter()
+                item.update(name="Starter study", source=source_id(item))
+                return self.reply(item)
             elif path == "/studies":
                 return self.reply(study_index(self.server.library))
             elif path == "/presets":
@@ -442,7 +482,7 @@ def main(argv=None):
                 parser.error("No immediate child folders with manifest.json. Use Open run for one run.")
         else:
             args.runs = [Path(directory)]
-    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+    with WorkbenchServer(("127.0.0.1", args.port), Handler) as server:
         try:
             initialize(server, args.runs, args.workspace.expanduser().resolve(),
                        batch_preview=args.batch_preview, batch_live=args.batch_live)

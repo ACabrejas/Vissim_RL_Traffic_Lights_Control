@@ -4,16 +4,16 @@ Use JunctionRL from a terminal or an external assistant with permission to call 
 
 ## Discover and preview
 
-Use the [installation guide](install.md) for local CPU training dependencies. Start with these read-only commands. In a source checkout, the example is in `examples/study.json`. With a wheel, save the `exampleRequest` field from discovery as a UTF-8 JSON file.
+Use the [installation guide](install.md) for local CPU training dependencies. Discovery lists the installed choices. Preview checks your request without creating a job. From a source checkout, copy `examples/study.json` to `request.json` in the current directory. With a wheel, use the Python example below to create `request.json` or save just the `exampleRequest` field from discovery as UTF-8 JSON. Choose one starting file. Discovery includes the demo’s research recording and 1 MB limit. The checkout example omits recording.
 
 ~~~sh
 junctionrl study discover
-junctionrl study preview --workspace my-workspace --request examples/study.json
+junctionrl study preview --workspace my-workspace --request request.json
 ~~~
 
 Replace `junctionrl` with `python -m junctionrl.cli` if needed. Use `--request -` for JSON on standard input. A study command writes one JSON object with `schemaVersion` 1 to standard output. Exit **0** means the request succeeded, including a status response reporting a failed job or incomplete evidence. Exit **2** signals a handled request or argument error with an `error` string. Inspect job state and evidence separately. Help is plain text. Keep standard error separate from JSON.
 
-The public Python interface takes the same data. This example creates a file and previews it without starting work.
+The public Python interface takes the same data. Run this alternative in a directory where `request.json` does not exist. It creates the file and previews it without starting work.
 
 ~~~python
 import json
@@ -24,7 +24,8 @@ workspace = Path("my-workspace")
 catalog = study.discover()
 request = catalog["exampleRequest"]
 request["question"] = "What is the mean queue on held-out traffic?"
-Path("request.json").write_text(json.dumps(request, indent=2), encoding="utf-8")
+with Path("request.json").open("x", encoding="utf-8") as output:
+    json.dump(request, output, indent=2)
 plan = study.preview(workspace, request)
 print(plan["studyId"], plan["workload"], plan["reasons"])
 ~~~
@@ -34,6 +35,12 @@ A request requires `schemaVersion` 1, `target` set to `"local"`, one to six orde
 Start each variant from a fresh copy of `template`. Replace the algorithm's parameters with its own catalogue defaults when changing methods. Keep identical ordered policy seeds and training, validation and evaluation traffic seed lists across variants. The three traffic lists must be disjoint. For example, PPO and DQN at each of three demands with five policy seeds make six variants and 30 learners. Pair methods only within comparable conditions.
 
 Review `definition.variants` in order, `changes` relative to the first configuration, warnings, metrics, target, backend, destination and workload. Check the full corrected plan against the previous preview. `locallyRunnable` and `reasons` describe dependency preflight. Corridors and pedestrian networks need SUMO netconvert. Passing preflight cannot guarantee runtime success.
+
+### Check the same experiment in the Workbench
+
+For a comparable GUI plan, choose **Home → Start with demo**, then **Study → Review study**. Match the variants, **Learner seeds** (`policy_seeds`), traffic lists in order, recording policy, workers and exposure. To match the checkout example, first set **Study → Recording → Recording detail** to **off**. A different question, metric or local destination can change the approval even when the simulation settings match.
+
+**Export definition** creates a portable planning document. **Home → Import definition** checks that document on the same package version. A CLI request has its own structure. To preview exported configurations in Python, take the ordered `config` objects from the checked document’s `variants`, supply them as `configs` and specify `schemaVersion`, `target`, `metrics` and the desired worker limit. Review the new preview against the original, including `definition.definitionId`. The portable ID identifies the scientific definition. Only the local preview’s full `studyId` identifies what to approve.
 
 ### Planned work and rollout overshoot
 
@@ -49,13 +56,15 @@ Junction studies can opt into `environment.reward_combination` with `version: 1`
 
 Current episodes use an empty start, a fixed scored horizon and an episode-count training budget. A separate traffic warm-up would require a declared loading policy, a separately generated pre-window cohort and a scored departure schedule identical to the matched run. Travel, queues and admission would need an explicit rule for pre-window vehicles still present when scoring starts. Extending the current duration would alter the demand bins. A continuing task or an alternative stop rule also needs an agreed observation clock, scored and actual cutoff accounting, and terminal versus truncated transitions with the correct final observation and bootstrap. These protocols remain unavailable. Learner exploration warm-up remains a separate algorithm setting. Recording frequency is configurable. Automatic eviction of committed evidence is unavailable.
 
+The demo's six episodes and 1 MB recording cap are for a short workflow check. Before extending it, review `training.recording`. In Designer the corresponding controls are under **Study → Recording**. Set **Record every (episodes)** to 1 and **Recording detail** to **research** when you need every training decision in Inspector. Keep the native observation layout.
+
 New research recordings without `training.recording.byte_limit` use the local volume reserve. An explicit cap remains part of the approved configuration. At the process level, `JUNCTIONRL_LOCAL_RESERVE_BYTES` controls the minimum free space on each output and temporary volume. It defaults to 512 MiB and applies even with recording off. The preview checks current headroom separately from the approval. Disk usage can change after preview.
 
 When reopening an older run, final validation can use a different measurement schema from freshly scored checkpoints. Review the mismatch before running `junctionrl validate-checkpoints --run RUN --refresh-final-validation`. This scores existing checkpoints without retraining, derives final validation from those scores and saves previous validation files under `validation-history`. Regenerate the report if you want it to cover the refreshed evidence.
 
-For example, six 108-second episodes at nine seconds per decision request 72 decisions and 648 simulated seconds per learner. A six-step PPO rollout fits exactly. A 128-step rollout would add an estimated 56 decisions, including four complete episodes and part of another. Check actual exposure in results. Very short runs can finish before an off-policy learner starts updating.
+For example, six 108-second episodes at nine seconds per decision request 72 decisions and 648 simulated seconds per learner. A six-step PPO rollout fits exactly. Requesting a batch of 32 with a six-step rollout still leaves only six observations per batch for one learner. Inspect the effective batch and the number of updates separately. A 128-step rollout would add an estimated 56 decisions, including four complete episodes and part of another. Check actual exposure in results. Very short runs can finish before an off-policy learner starts updating.
 
-`recordingBytes` sums the per-learner recording allowances, capped at 100 GB combined. Models, logs, reports and temporary files need additional space. Unknown total bytes and wall time are null. Check disk headroom and use representative local measurements before approving.
+When all recordings have explicit caps, `workload.recordingBytes` sums the caps over all learners and variants. It is zero with recording off throughout and null if any recording has no explicit cap. Explicit allowances combined must stay within 100 GB. Models, logs, reports and temporary files need additional space. Unknown total bytes and wall time are null. Check disk headroom and use representative local measurements before approving.
 
 ## Approve and follow one local job
 
@@ -75,9 +84,11 @@ Python equivalents are `study.run(workspace, request, approved_study_id)` and `s
 
 Use these commands only when requested. Cancellation targets the current attempt. Wait for the worker to stop. Explicit recovery of a cancelled, failed or interrupted attempt can resume from saved checkpoints in the original workspace. It creates a new attempt ID. Replaying the immediately preceding recovery returns that successor.
 
-Workspaces dispatch approved local attempts in queue order. Reopening the Workbench restarts dispatch of queued attempts. An interrupted active attempt requires explicit recovery. The status response keeps checkpoint counts separate from live learner observations in `progressInfo`.
+To follow this job in a browser, open `junctionrl-gui --workspace my-workspace` from the same directory. Choose **Execution** and match the job and current attempt in **Job IDs, timestamps and exit code**. **Inspect study** opens the plan and the available held-out measurements. **Open results** opens readable run evidence. A partial result can describe a learner even when a comparison is unavailable.
 
-When a saved cap prevents recovery, `junctionrl study copy-without-cap --workspace my-workspace --job JOB_ID` returns a new request linked to the source study. Save it, preview it and seek fresh approval. The original request, saved checkpoints and recording files stay available.
+Workspaces dispatch approved local attempts in queue order. Reopening the Workbench restarts dispatch of queued attempts. An interrupted active attempt requires explicit recovery. The status response keeps checkpoint counts separate from live learner observations in `progressInfo`. **Learner progress** can advance between saves. A stalled or missing observation warrants a look at **Process logs → Errors** and a status refresh. Only the saved checkpoint defines the recovery point. Use the study CLI or Python to recover externally submitted jobs.
+
+When a saved cap prevents recovery, `junctionrl study copy-without-cap --workspace my-workspace --job JOB_ID` returns a new request linked to the source study. Save the returned JSON under a new name and preview it in the same workspace. Check `sourceStudyId`, disk headroom and the new study identifier before seeking fresh approval. The new study starts from the beginning. The original request, saved checkpoints and recording files stay available.
 
 ~~~sh
 junctionrl study cancel --workspace my-workspace --job JOB_ID --attempt ATTEMPT_ID
@@ -88,7 +99,7 @@ Python exposes `study.cancel(workspace, job_id, attempt_id)` and `study.recover(
 
 ## Explain verified evidence
 
-Check `complete`, each variant's `verified`, `exclusion`, training exposure, units, learner and traffic coverage, citations and limitations. Cite the study, job, contributing attempt, variant, metric and returned evidence paths and digests. Learner ranges describe observed variation. They provide no confidence interval. Use only returned matched comparisons, with differences computed right minus left. Incomplete studies withhold comparisons. Preserve verified partial observations, explain missing evidence and stop after reporting. A proposed follow-up requires a new researcher decision.
+Check `complete`, each variant's `verified`, `exclusion`, training exposure, units, learner and traffic coverage, citations and limitations. Cite the study, job, contributing attempt, variant, metric and returned evidence paths and digests. Learner ranges describe observed variation. They provide no confidence interval. Use only returned matched comparisons, with differences computed right minus left. Do not transpose that sign into the Workbench’s learner-minus-reference table or the [Tempe](benchmark-tempe.md) dropout-minus-clean comparison. Report the two operands and units explicitly. Incomplete studies withhold comparisons. Preserve verified partial observations, explain missing evidence and stop after reporting. A proposed follow-up requires a new researcher decision.
 
 ## Experimental Google Batch
 

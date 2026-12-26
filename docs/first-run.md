@@ -4,9 +4,11 @@ Five vehicles are waiting at a crossroads. The controller asks for the east–we
 
 You will follow that decision in SUMO, a simulator that moves individual vehicles through a road network. Then you will give the same junction to a learning controller, inspect a decision it made and compare it with two simple rules.
 
+**Prefer a browser?** The [Workbench walkthrough](gui.md) uses **Home → Start with demo** and needs no Python script. Its six 108-second episodes include research recordings for the graphical Inspector. This chapter follows a different example, with four 72-second training episodes and a diagnostic recording you can read in Python. Keep the two sets of numbers separate.
+
 ## Prepare the example
 
-Use Python 3.11 and the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.3.0.zip) or the checkout supplied with this guide. Extract it to a short path. Open a terminal in the folder containing `pyproject.toml`, `src` and `examples`. Check that `examples/configs/recorded-junction.yaml` exists. The tutorial uses this file later. If you installed a wheel, get the matching source archive for the examples.
+Use Python 3.11 and the [source archive](https://github.com/ACabrejas/JunctionRL/archive/refs/tags/v0.6.0.zip) or the checkout supplied with this guide. Extract it to a short path. Open a terminal in the folder containing `pyproject.toml`, `src` and `examples`. Check that `examples/configs/recorded-junction.yaml` exists. The tutorial uses this file later. If you installed a wheel, get the matching source archive for the examples.
 
 Create a private Python environment for this project. On Windows use PowerShell.
 
@@ -119,11 +121,11 @@ A **policy** maps an observation to a choice of stage. A learning algorithm chan
 
 The example runs on a CPU. If you installed only the simulation tools earlier, run `python -m pip install -e ".[experiment]"` before continuing.
 
-Open `examples/configs/recorded-junction.yaml`. The junction, reward, demand, duration and nine-second interval match the first exercise. Eight requests fill one episode. PPO uses all eight for one update pass. Four episodes are enough to check that training, saving and recording work.
+Open `examples/configs/recorded-junction.yaml`. The junction, reward, demand, duration and nine-second interval match the first exercise. Eight requests fill one episode. PPO collects eight decisions per rollout. This example uses one batch of eight for one pass through each rollout. Four episodes are enough to check that training, saving and recording work.
 
 | Setting | Purpose |
 | --- | --- |
-| Policy seed 15 | Initialises the learner and its exploration |
+| Learner seed 15 (`policy_seeds`) | Initialises the learner and its exploration |
 | Traffic seeds 30–33 | Give training four different arrival schedules |
 | Validation seed 40 | Reuses the traffic you inspected above to check progress |
 | Evaluation seeds 50 and 51 | Reserve two unseen schedules for the final comparison |
@@ -137,7 +139,7 @@ junctionrl validate-checkpoints --run runs/lesson
 
 Training should report `completed_episodes` of 4 and `decisions` of 32. The validation command should print a path ending in `checkpoint-validation.json` and `"measurements": 4`. In `runs/lesson/checkpoint-validation.json`, each row in `pairs` gives one checkpoint's traffic measurements on seed 40. Follow `mean_queue_vehicles` across the four rows. Holding traffic fixed makes this easier to read than comparing training rewards from different seeds.
 
-If training stops after a checkpoint, use `junctionrl resume --run runs/lesson`. To change settings, edit a copy of the configuration and start a fresh directory. If a directory already exists, choose another name and use it in every subsequent command.
+If training stops after a checkpoint, confirm the original process has stopped and inspect the error before using `junctionrl resume --run runs/lesson`. The example limits recorded decisions to 1,000,000 bytes. If you extend the lesson and hit that limit, review the recording settings in a new configuration. Resuming the old one keeps its limit. To change settings, edit a copy of the configuration and start a fresh directory. If a directory already exists, choose another name and use it in every subsequent command.
 
 ## Compare on fresh traffic
 
@@ -156,6 +158,16 @@ Open `runs/lesson/report.html` in a browser. Try these checks.
 4. In **Optimisation diagnostics**, inspect the value loss. It describes errors in the learner's prediction of future reward. A controller can learn to predict a long queue accurately. To judge the traffic, return to the vehicle counts.
 
 These short runs demonstrate how to make a comparison. Four training episodes and two evaluation seeds give little evidence about which policy would work better in regular use.
+
+### Open the finished run in the Workbench
+
+For an interactive view of the same evidence, open the completed directory from the activated environment.
+
+```sh
+junctionrl-gui --workspace lesson-workspace runs/lesson
+```
+
+In **Results**, open learner 15. In **Final evaluation**, select **Seed 50** and compare **Admitted** and **Completed** with the report’s entered and finished counts. Repeat for **Seed 51**. The diagnostic recording in this lesson supports the Python exercise below. For graphical decision playback, start a separate draft with **Study → Recording → Recording detail** set to **research** and keep the native observation layout.
 
 ## Check a recorded decision
 

@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as temp:
                            episodes=[dict(episode=1, traffic_metrics={})]))
     row = app.load_catalog_entry(recording, 11)
     assert row['recording']['available']
-    with app.ThreadingHTTPServer(('127.0.0.1', 0), app.Handler) as http:
+    with app.WorkbenchServer(('127.0.0.1', 0), app.Handler) as http:
         app.initialize(http, [recording], workspace)
         draft = dict(schema=1, id=str(uuid4()), revision=1, name='Nine seconds',
                      source=app.source_id(row), workers=1, config=row['config'],
@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as temp:
 
 async function fixture(t) {
   const python = spawn(process.env.PYTHON || 'python', ['-B', '-c', server], {
-    cwd:root, windowsHide:true, env:{...process.env, PYTHONPATH:path.join(root,'src')}
+    cwd:root, windowsHide:true, env:{...process.env, PYTHONPATH:process.env.PYTHONPATH||path.join(root,'src')}
   });
   let errors = '';
   python.stderr.on('data', chunk => { errors += chunk; });
@@ -156,7 +156,7 @@ test('Cite signals, append a correction and review a bounded local comparison', 
   await page.getByText('All recorded lanes',{exact:true}).press('Enter');
   const lanes=page.getByRole('region',{name:'All recorded lane queues'});
   assert.equal(await lanes.getByRole('rowheader',{name:'1',exact:true}).count(),1);
-  const amber=page.getByRole('button',{name:'Amber · 3 s, from 39 to 42 seconds'});
+  const amber=page.getByRole('button',{name:/Amber · 3 s\s*39–42 s/});
   await amber.press('Enter');
   assert.equal(await amber.getAttribute('aria-pressed'),'true');
   assert.equal(await amber.evaluate(el=>el===document.activeElement),true);

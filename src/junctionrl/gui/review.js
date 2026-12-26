@@ -54,8 +54,8 @@ window.ResearchReview = (() => {
   function evidence(rows, ids) {
     if (!rows.length) return '<p>No recording citations in this entry.</p>';
     return `<div class="rr-links">${rows.map(c => `<button type="button" data-review-cite="${esc(c.citationId)}">
-      ${ids?.includes(c.citationId) ? 'Cited · ' : ''}Seed ${esc(c.learnerSeed)} · Ep ${esc(c.episode)} · Decision ${esc(c.step)}
-      · Interval ${esc(c.interval)} · ${esc(c.intervalStartSeconds)} s ↗</button>`).join('')}</div>`;
+      ${ids?.includes(c.citationId) ? 'Cited · ' : ''}${esc(Research.citeName(c))}
+      · Learner ${esc(c.learnerSeed)} · Training episode ${esc(c.episode)} ↗</button>`).join('')}</div>`;
   }
 
   function linkEvidence(ctx, ui, noteId) {
@@ -115,7 +115,8 @@ window.ResearchReview = (() => {
       return;
     }
     const ui = view(ctx, `<div class="rr-grid"><article class="box">
-      <h2>Study and measurement</h2><form id="researchSetup">
+      <h2>Study and measurement</h2>
+      <p class="rr-callout">Preview the settings and workload first. Then choose whether to save a proposal for review or confirm a local run.</p><form id="researchSetup">
       <label>Saved revision<select id="researchDraft">${drafts.map(({draft:d}) =>
         `<option value="${esc(d.id)}">${esc(d.name)} · Rev ${esc(d.revision)} · ${esc(d.config.environment.decision_s ?? 3)} s</option>`).join('')}</select></label>
       <label>Alternative interval in seconds<input type="number" min="1" step="1" id="researchAlternative" aria-describedby="researchLimit" placeholder="Keep saved settings"></label>
@@ -203,6 +204,11 @@ window.ResearchReview = (() => {
     const deciding = detail.mode === 'propose' && status === 'proposed';
     return `<article class="box">
       <div class="rr-row"><h2>${history.some(h=>h.decision==='correct')?'Revised proposal':'Comparison proposal'}</h2><span class="tag">${esc(status)}</span></div>
+      ${history.at(-1)?.decision==='correct'?`<div class="rr-correction">
+        <strong>Latest correction · ${esc(history.at(-1).reviewer)}</strong>
+        <p>${esc(history.at(-1).reason)}</p>
+        <p>Check the revised explanation below. The study settings are unchanged.</p>
+      </div>`:''}
       ${p ? `<p>Author · ${esc(p.author)}</p><p>${esc(p.rationale)}</p>
       <h3>Expected outcome</h3><p>${esc(p.expectedOutcome)}</p>
       <h3>Uncertainty</h3><p>${esc(p.uncertainty)}</p>
@@ -217,8 +223,9 @@ window.ResearchReview = (() => {
             ${raw('Comparison and citations', {comparison:h.proposal.comparison,citationIds:h.proposal.citationIds})}
           </details>`).join('')}</details>` : ''}
       ${deciding ? `<div class="rr-review"><h3>Review proposal · Version ${history.length+1}</h3>${reviewer(plan.reviewer)}
+        <p class="rr-callout">Accept to save a separate draft. A correction adds a standard coverage explanation. Reject to close this proposal. None of these choices starts a job.</p>
         <label>Reason or correction<textarea id="researchReason" rows="3" placeholder="Required for correction or rejection"></textarea></label>
-        <p>Request correction records your reason and adds a standard explanation of coverage. The settings stay fixed. Acceptance saves a draft without starting a job.</p>
+        <small>Give a reason for a correction or rejection. Review history keeps your name and comment.</small>
         <div class="rr-actions">${button('Accept','Accept as new draft',true)}${button('Correct','Request correction')}${button('Reject','Reject')}</div></div>` :
         `<p>Reviewer · ${esc(plan.reviewer)}</p>`}
       ${childId ? `<p>Child draft · ${esc(childId)}</p>${button('Child','Review child draft →')}` : ''}
@@ -226,22 +233,36 @@ window.ResearchReview = (() => {
       </article>`;
   }
 
-  function reportCard(report) {
+  function reportCard(report,plan) {
     const {summary:s, commentary:c, commentaryError} = report;
     const {coverage:v, findings:f} = s;
-    const differences = f.differences || [];
+    const supplied = f.differences || [];
+    const arms = plan.definition.variants;
+    const matchedLearners = arms.length===2 && Array.isArray(f.learners) && arms.every(({config})=>{
+      const seeds=config.training.policy_seeds;
+      return seeds.length===f.learners.length && seeds.every((seed,i)=>seed===f.learners[i]);
+    });
+    const comparable = matchedLearners && s.metric===plan.metric && v.complete && v.verified===v.expected &&
+      v.matched===v.expected && supplied.length===f.learners.length &&
+      supplied.every(Number.isFinite) && Number.isFinite(f.meanDifference);
+    const withheld = supplied.length>0 && !comparable;
+    const differences = comparable ? supplied : [];
+    const showMeans=differences.length && f.learnerMeans?.length===2 &&
+      f.learnerMeans.every(row=>row.length===differences.length && row.every(Number.isFinite));
     const maximum = Math.max(...differences.map(Math.abs)) || 1;
     return `<article class="box">
-      <div class="rr-row"><h2>Measured results</h2><span class="tag">${f.inconclusive ? 'Inconclusive' : 'Descriptive'}</span></div>
+      <div class="rr-row"><h2>Measured results</h2><span class="tag">${f.inconclusive||withheld ? 'Inconclusive' : 'Descriptive'}</span></div>
       <p>${esc(heading(s.metric))} · ${esc(s.unit)}</p><p>${esc(s.definition)}</p>
       <p>Reference · ${esc(s.reference)}</p>
       <div class="rr-stats">${chip('Expected',v.expected)}${chip('Verified',v.verified)}${chip('Matched',v.matched)}
         ${chip('Coverage',v.complete ? 'Complete' : 'Incomplete')}</div>
       ${(v.variants || []).map(row => `<p>Variant ${esc(row.variant)} · ${esc(row.verified)} verified${row.served != null ?
         ' · '+esc(row.served)+' served · '+esc(row.superseded)+' superseded · '+esc(row.unserved)+' unserved' : ''}</p>`).join('')}
-      <p><strong>${esc(f.description)}</strong></p>
-      ${v.complete && differences.length ? `<h3>Alternative minus baseline · ${esc(s.unit)}</h3>
-        <dl class="rr-facts">${differences.map((d,i)=>`<div><dt>Seed ${esc(f.learners[i])}</dt>
+      ${withheld?'<p class="rr-coverage-warning">Learner differences are incomplete or unmatched. Open Measurements and coverage and check the metric and learner seeds against the reviewed plan.</p>':
+        `<p class="${f.inconclusive?'rr-coverage-warning':'rr-callout'}"><strong>${esc(f.description)}</strong></p>`}
+      ${differences.length ? `<h3>Alternative minus baseline · ${esc(s.unit)}</h3>
+        <p>Each learner has equal weight. Negative values mean a lower ${s.metric==='response'?'wait for green':'time loss'} with the alternative.</p>
+        <dl class="rr-facts">${differences.map((d,i)=>`<div><dt>Seed ${esc(f.learners[i])}${showMeans?`<small>Baseline ${esc(Planner.num(f.learnerMeans[0][i]))} · Alternative ${esc(Planner.num(f.learnerMeans[1][i]))}</small>`:''}</dt>
           <dd class="rr-difference"><span aria-hidden="true"><i style="left:${50+Math.min(d,0)/maximum*50}%;width:${Math.abs(d)/maximum*50}%"></i></span>
           ${esc(Planner.num(d))}</dd></div>`).join('')}
         ${line('Mean difference',Planner.num(f.meanDifference))}</dl>` : ''}
@@ -252,9 +273,10 @@ window.ResearchReview = (() => {
       ${raw('Job and attempts', {context:report.context, job:report.jobId, attempt:report.attemptId, attempts:report.attempts})}
       </article>
       <article class="box"><h2>Rule-based commentary</h2>
-      ${c ? `<p>${esc(c.author)}</p><p>${esc(c.text)}</p>${raw('Cited evidence IDs',c.citationIds)}` :
+      ${withheld ? '<p>Commentary withheld until the comparison matches the reviewed plan.</p>' :
+        c ? `<p>${esc(c.author)}</p><p>${esc(c.text)}</p>${raw('Cited evidence IDs',c.citationIds)}` :
         '<p>Measurements are available without commentary.</p>'}
-      ${commentaryError ? `<p role="alert">${esc(commentaryError)}</p>
+      ${commentaryError&&!withheld ? `<p role="alert">${esc(commentaryError)}</p>
         <p>Retry uses the saved measurements. Training will not restart.</p>
         ${button('Commentary','Retry commentary')}` : ''}</article>`;
   }
@@ -296,14 +318,16 @@ window.ResearchReview = (() => {
     const ui = view(ctx, `<article class="box">
       <div class="rr-row"><h2>${esc(plan.question)}</h2>
         <div class="rr-actions">${button('Note','Open note')}</div></div>
+      ${item.mode==='propose'&&item.status==='proposed'?'<button id="researchJump">Jump to review</button>':''}
       ${item.error ? '<p role="alert">'+esc(item.error)+'</p>' : ''}
       ${jobId ? `<div class="rr-row"><div><h3>Local job · ${esc(jobId)}</h3>
         <p role="status" id="researchStatus">Reading local job…</p></div>
         ${button('Jobs','Open job in Execution →',true)}</div><p>Execution shows progress, logs and available recovery actions.</p>` : ''}
       </article>
-      ${report ? '<div class="rr-grid">'+reportCard(report)+'</div>' : ''}
+      ${report ? '<div class="rr-grid">'+reportCard(report,plan)+'</div>' : ''}
       <div class="rr-grid">${proposalCard(item)}<div class="rr-stack">${scope(plan)}${disclosure(plan.request)}</div></div>`);
     const {q,bind} = ui;
+    bind('Jump',()=>q('#researchReviewer').focus());
     bind('Note', () => ctx.openNote(plan.noteId));
     bind('Jobs', () => Workbench.jobs(jobId));
     bind('Child', () => Workbench.reviewDraft(item.childId,ctx.message));

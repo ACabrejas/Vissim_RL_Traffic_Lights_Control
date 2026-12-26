@@ -1,7 +1,7 @@
 'use strict';
 
 window.Deploy = (() => {
-  function show(doc) {
+  function show(doc, valid = () => true) {
     if (document.querySelector('#deploy-dialog')) return;
     const dialog = document.createElement('dialog');
     dialog.id = 'deploy-dialog';
@@ -20,9 +20,9 @@ window.Deploy = (() => {
           </select></label>
           <label>Study variant<select id="deploy-variant"></select></label>
         </div>
-        <section><div class="deploy-head"><strong>Experiment settings</strong><code></code></div>
+        <section><div class="deploy-head"><strong id="deploy-plan"></strong><span>Definition · <code></code></span></div>
         <p id="deploy-config"></p><dl></dl></section>
-        <p class="deploy-hint">The plan uses the reviewed configuration and one worker. Set infrastructure options separately before running it in a fresh directory.</p>
+        <p class="deploy-hint"></p>
         <div id="deploy-result" hidden><strong>ZIP contents</strong><ul></ul></div>
         <p id="deploy-status" role="status"></p>
         <footer><button id="deploy-build" class="primary" type="submit">Prepare ZIP</button>
@@ -34,6 +34,9 @@ window.Deploy = (() => {
     const output = q('#deploy-result'), status = q('#deploy-status');
     const build = q('#deploy-build'), link = q('#deploy-download');
     const controller = new AbortController();
+    const reviewed = JSON.stringify(doc);
+    // Worker changes invalidate the review without changing the scientific definition.
+    const current = () => valid() && JSON.stringify(doc) === reviewed;
     doc.variants.forEach(({label}, i) => variant.add(new Option(label || 'Variant ' + (i + 1), String(i + 1))));
     q('code').textContent = doc.definitionId.slice(0,12);
     q('code').title = doc.definitionId;
@@ -48,6 +51,10 @@ window.Deploy = (() => {
     function update() {
       clear();
       const cfg = doc.variants[variant.selectedIndex].config;
+      q('#deploy-plan').textContent = target.selectedOptions[0].text+' · '+variant.selectedOptions[0].text+' · slot '+variant.value+' · 1 worker';
+      q('.deploy-hint').textContent = 'Unpack in a fresh directory. ' + (target.value==='batch' ?
+        'Review the project, storage and compute settings before submitting separately. Cloud charges may apply.' :
+        'Review the partition, time limit and storage settings for your cluster before submitting separately.');
       q('#deploy-config').textContent = [cfg.algorithm.name.toUpperCase(), cfg.environment.scenario,
         (cfg.environment.decision_s ?? 3) + ' s decisions', cfg.training.episodes + ' episodes per learner'].join(' · ');
       q('dl').replaceChildren();
@@ -64,14 +71,21 @@ window.Deploy = (() => {
       event.preventDefault();
       if (build.disabled || build.hidden) return;
       build.disabled = variant.disabled = target.disabled = true;
+      status.className = '';
       status.textContent = 'Preparing files locally…';
       try {
+        if (!current()) throw Error('Study changed. Close this window and review it again.');
         const body = JSON.stringify({definition:doc,target:target.value,variant:Number(variant.value)});
         const response = await fetch('/deploy',{method:'POST',headers:{'Content-Type':'application/json'},body,signal:controller.signal});
         const plan = await response.json();
         if (!dialog.open) return;
+        if (!current()) throw Error('Study changed. Close this window and review it again.');
         if (!response.ok || plan.error) throw Error(plan.error || 'Cannot prepare this plan.');
+        const label = variant.value==='1' ? 'baseline' : 'variant-'+(Number(variant.value)-1);
+        if (plan.name!=='junctionrl-'+target.value+'-'+label+'.zip'||!Array.isArray(plan.files)||!plan.files.length)
+          throw Error('The archive differs from the selected plan.');
         const bytes = Uint8Array.from(atob(plan.archive), c => c.charCodeAt(0));
+        if (!bytes.length || plan.bytes!==bytes.length) throw Error('The archive is incomplete.');
         q('ul').replaceChildren(...plan.files.map(file=>{
           const item = document.createElement('li');
           item.textContent = file;
@@ -81,15 +95,26 @@ window.Deploy = (() => {
         link.href = URL.createObjectURL(new Blob([bytes],{type:'application/zip'}));
         link.hidden = output.hidden = false;
         build.hidden = true;
-        status.textContent = plan.files.length+' files · '+(bytes.length/1024).toFixed(1)+' KiB · Ready for review';
+        const size = bytes.length<1024 ? bytes.length+' B' : (bytes.length/1024).toFixed(1)+' KiB';
+        status.textContent = plan.name+' · '+plan.files.length+' files · '+size+' · Ready for review';
         link.focus();
       } catch (error) {
         if (controller.signal.aborted) return;
         status.className = 'deploy-error';
-        status.textContent = error instanceof SyntaxError ? 'Offline deployment is unavailable in this build.' : error.message;
+        status.textContent = error instanceof SyntaxError ? 'Offline deployment is unavailable in this build.' :
+          error.message+' Check the selected variant and local server, then prepare the ZIP again.';
       } finally {
         build.disabled = target.disabled = variant.disabled = false;
+        if (dialog.open && !build.hidden) build.focus();
       }
+    };
+    link.onclick = event => {
+      if (current()) return;
+      event.preventDefault();
+      clear();
+      status.className = 'deploy-error';
+      status.textContent = 'Study changed. Close this window and review it again.';
+      build.focus();
     };
     variant.onchange = target.onchange = update;
     q('#deploy-close').onclick = () => dialog.close();

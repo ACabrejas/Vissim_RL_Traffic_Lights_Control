@@ -62,7 +62,7 @@
   .cmp-outcomes th,.cmp-outcomes td{padding:6px 10px;border:0}
   .cmp-outcomes th{display:block;background:#f3f6f9}
   .cmp-outcomes td{display:flex;flex-wrap:wrap;gap:4px;align-items:center;justify-content:space-between;width:100%}
-  .cmp-outcomes td::before{content:attr(data-title);font-size:12px;color:var(--muted)}
+  .cmp-outcomes td::before{content:attr(data-title);font-size:12px;color:var(--muted);text-align:left}
   .cmp-effect>div{flex:1}
 }
 @container (max-width:580px){
@@ -121,3 +121,27 @@
 .result-service-scroll{overflow:auto;margin:12px 0}
 .result-service-scroll table{min-width:880px;font-variant-numeric:tabular-nums}
 .result-service-scroll th{white-space:normal}
+
+.cmp-links,.cmp-reading{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+.cmp-links button,.cmp :is(.cmp-axes select,.cmp-axes button,.cmp-filters select,.cmp-actions button,.cmp-key,.cmp-selection,.cmp-selection button,.cmp-trade summary span){font-size:.875rem;line-height:1.45}
+.cmp-links button,.cmp-selection button{min-height:38px}
+.cmp :is(h2,summary){scroll-margin-top:6rem}
+.cmp-guide{margin:12px 0 0;color:var(--muted);max-width:90ch}
+.cmp-reading{padding:10px 12px;color:#184e52;background:#ecf7f5;border-radius:7px;margin:8px 0 12px;overflow-wrap:anywhere}
+.cmp .cmp-table thead th{font-size:.875rem}
+.cmp .cmp-outcomes thead th{white-space:normal;min-width:7rem;vertical-align:bottom}
+.cmp .cmp-outcomes thead th:nth-last-child(-n+4){min-width:10rem}
+.cmp .cmp-outcomes :is(td,th){font-variant-numeric:tabular-nums}
+@container (min-width:836px){
+  .cmp .cmp-outcomes th:first-child{position:sticky;left:0;background:#f3f6f9;z-index:1;min-width:12rem;max-width:16rem}
+  .cmp .cmp-outcomes tbody th:first-child{background:white}
+  .cmp-outcomes td{white-space:nowrap}
+  .cmp-outcomes td.cmp-effect{min-width:12rem}
+}
+@container (max-width:420px){
+  .cmp-filters label{grid-template-columns:minmax(0,1fr)}
+  .cmp-filters select{font-size:1rem}
+}
+
+.cmp-scroll-guide:not([hidden]){display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:10px;font-size:.875rem;color:var(--muted)}
+.cmp-scroll-guide button{min-height:36px;font-size:inherit}

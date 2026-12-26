@@ -1,5 +1,31 @@
 # Changes and migration
 
+## JunctionRL 0.6.0
+
+JunctionRL 0.6.0 refines the local browser Workbench across study authoring, execution monitoring, and evidence analysis while keeping scientific defaults, approvals, and storage rules unchanged.
+
+### Authoring and review
+
+- **Structured forms and section index:** Designer groups settings into semantic sections for **Scenario**, **Controller**, and **Study** (timing, learning, comparison, replication, evaluation, and recording) with a compact section index, local JSON draft import/export, and independent portable `junctionrl-definition.json` imports via **Home → Import definition**.
+- **Error summary and stale-revision checks:** Invalid settings appear in a focused summary paired with matching inline messages (**Go to setting**) that open collapsed disclosures and preserve help text, while keeping system failures separate. Reopening a saved draft revalidates against the workspace: clean cached drafts refresh automatically, missing clean drafts show **Draft unavailable**, and dirty conflicts or **Save outcome unknown** offer **Compare with saved draft** to preserve local edits safely.
+- **Baseline recap before launch:** **Review & jobs** presents **Study review**'s readable baseline recap with direct edit links alongside resolved JSON, workload budget, capacity checks, source diff, portable definition/plan exports, and explicit local vs. deployment launch handoffs.
+
+### Execution, recovery and Batch review
+
+- **Explicit progress, duplicate protection and states:** **Execution** displays per-seed episode progress against the requested target separately from committed checkpoints, explains `queued`, `waiting`, `stale`, `interrupted`, and `cancelling` states without inferring completion or failure from silence, and provides independent scroll control for output and error log tails. Within one local server, simultaneous confirmations for the same draft/definition accept one job and reject the duplicate with HTTP 409 naming the winning job (**Check job**).
+- **Safe cancellation and recovery:** Cancelling a queued or running attempt uses a focus-contained dialog (**Cancel this job?**) showing checkpoint risk and requiring confirmation of the current job identity. Failed jobs link matched causes, logs, and settings; recovery stays limited to unchanged eligible attempts, directs external studies to their own recovery path, and blocks exhausted caps.
+- **Offline ZIP and Batch controls:** Changing the scheduler target (Batch or Slurm), variant, or worker settings invalidates any previously prepared offline ZIP. Batch review displays **Saved settings revision** (blocking changed revisions), records exact decimal `archive_generation` strings (`Unknown` for legacy/unversioned receipts) to block silent generation replacement, warns that retrieval can incur transfer charges even with spending off, and keeps local reservation reconciliation, status refresh, cancellation, fresh retry preparation, archive retrieval, verification, trust, and import as distinct actions with **Settings → Cloud → Allow cloud spending** off by default.
+
+### Evidence, curves, inspector and notebook
+
+- **Comparison with configuration context and draw persistence:** **Results** pairs held-out metrics with configuration differences, checks shared traffic and learners, withholds pairing on conflicting digests or scheduled counts (`route_check` in CSV) while allowing provisional differences when digests are absent, preserves the selected held-out draw when following **Inspect** from **Compare** to **Final evaluation**, and retains trade-off axes, filters, coverage checks, and CSV export.
+- **Accessible learning curves and decision inspection:** Training vs. validation curves pair charts with textual readings of exact values and spread across narrowed histories; **Inspector** supports keyboard navigation, lane readings, span-first interval citations, automatic `reward_combination` recalculation, and explicit handling of unsupported `observation_profile` or non-research recordings.
+- **Provenance-preserving notes:** **Notebook** verifies sources (including single intact copies relocated within the same workspace), reopens cited evidence, appends corrections via **Append entry** / **Append with selected evidence** without erasing prior entries, exports notes via **Export note (JSON) ↓**, and distinguishes storing a proposal (**Propose only**) from creating a draft on acceptance or authorising local work (**Run and report…**).
+
+### Upgrading
+
+Finish or recover active jobs with the package version that started them, then install 0.6.0 in a fresh virtual environment. Existing workspaces, run directories, explicit recording caps, and cloud spending settings remain readable without migration.
+
 ## JunctionRL 0.5.0
 
 The Workbench opens on **Home**. Start a demo, choose the research preset, import an experiment definition or continue a saved study. **Studies** includes drafts whose source needs reopening. Existing workspaces and direct links remain usable. No study migration is required.

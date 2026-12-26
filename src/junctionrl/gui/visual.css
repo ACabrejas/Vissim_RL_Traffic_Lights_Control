@@ -67,3 +67,33 @@
   .vj-stages button{width:32px}
   .vj-check{gap:8px 12px}
 }
+
+
+#studio .vj-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}
+#studio .vj-tools label{font-weight:600;min-width:0}
+#studio .vj-find{display:block;width:100%;margin-top:5px}
+#studio .vj-params{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px}
+#studio .vj-params>div{border-top:1px solid var(--line);padding-top:12px;min-width:0}
+#studio .vj-params small{color:#486273}
+#studio .vj-guidance{font-size:.9rem;margin-top:8px}
+#studio .vj-advanced:not(:has(.vj-explain:checked)) .vj-guidance{display:none}
+#studio .vj-advanced{background:#f4f8fa;border:1px solid #dce7ec;padding:12px 14px;border-radius:8px}
+#studio .vj-stages button{width:40px;height:40px}
+#studio .vj-limits,#studio .vj-method span,#studio .vj-description span,#studio .vj-rates>div{font-size:.875rem}
+#studio .vj-rates>div{grid-template-columns:1.5rem 1fr auto}
+#studio .vj-formula p{font-weight:500}
+#studio .vj-reward{grid-template-columns:minmax(0,1fr)}
+#studio .vj-field>.d-field-hint{margin-top:4px}
+
+#studio .vj :is(.vj-terms,.vj-observation) fieldset{border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:10px 0;min-width:0}
+#studio .vj legend{font-weight:600}
+#studio .vj-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr));gap:12px;margin:16px 0}
+#studio .vj-choices input{accent-color:var(--teal)}
+#studio .vj-width{font-weight:600;margin:12px 0}
+
+#studio .vj-lanes,#studio .vj-timing{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+#studio .vj-custom label{font-weight:600}
+#studio .vj-custom input{width:100%;display:block;margin-top:6px;font-weight:400}
+
+#studio .vj-method-info{margin:12px 0}
+#studio .vj-method-info[open]{padding:10px 14px;background:#f3f7fa;border-radius:8px}

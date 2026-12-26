@@ -164,3 +164,15 @@ The following inventory covers the direct build and optional dependencies declar
 | Print toolchain | `markdown-it-py` 4.4.0 and PyYAML, MIT. `typst` 0.15.2, Apache-2.0. `pymupdf` 2.3, AGPL-3.0 or Artifex commercial terms |
 
 The print toolchain and video binaries are separate installations. A source release should contain the intended original material, its terms and reproducible examples. Inspect the built wheel and source archive for unintended datasets, proprietary assets and local run files.
+
+## Checking the Workbench from the browser
+
+The [Workbench tutorial](gui.md) follows a study from its starting point through a saved decision. The browser suites in the source distribution cover this workflow alongside the Python checks above.
+
+| Question | Browser suites in `tests/` |
+|---|---|
+| Can I save, repair, reopen and transfer the same study? | `gui-journeys.cjs`, `gui-authoring.cjs`, `gui-operator.cjs` |
+| Does approval apply to this attempt, including after a lost reply? | `gui-execution.cjs`, `gui-study.cjs`, `gui-batch.cjs` |
+| Can I trace a comparison or a correction back to verified evidence? | `gui-evidence.cjs`, `gui-analysis.cjs`, `gui-research.cjs` |
+
+These suites exercise temporary workspaces and simulated operations. They cannot establish live provider behaviour, the effectiveness of a trained controller or usability by a particular person. See [troubleshooting](troubleshooting.md) if your own observations differ.

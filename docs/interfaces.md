@@ -2,7 +2,7 @@
 
 Run the examples from the project checkout after completing [installation](install.md). A wheel installation exposes the same commands and Python APIs. The files under `examples` come with the source archive. Give each new configuration a fresh output directory so that its checkpoints, manifests and measurements stay together.
 
-This chapter maps every public command and Python entry point directly to its inputs, outputs and failure boundaries in `src/junctionrl`. It explains why each interface separates configuration, timing and recorded data so you can inspect an unfamiliar run or wire your own controller without risking silent mismatches.
+Use this JunctionRL 0.6.0 reference to compare the Workbench and CLI, inspect a saved experiment and connect a Python controller.
 
 ## Command index
 
@@ -13,11 +13,13 @@ Every command accepts `--help` to display its exact option names, defaults and p
 | `junctionrl study` | [Study request and workspace](study.md) | JSON for discovery, review, approved execution, recovery and verified results. The [Batch operator](cloud-budget.md) has separate approval and spending controls. |
 | `junctionrl-gui` | See [the workbench](gui.md) | Opens the local workbench. Use `--workspace PATH` to return to [notes, investigations](research.md) and jobs. Use `--batch-preview` for offline review or `--batch-live` for experimental Google Batch operations. |
 | `junctionrl-deploy` | See [the deployment guide](deployment.md) | Prepares files for a scheduler without submitting a job |
-| `junctionrl check-config` | `--config FILE` | JSON containing the package version and normalized training configuration. Requires PyYAML. |
+| `junctionrl preset` | Optional `NAME`, then optional `--overrides JSON_FILE` and `--output NEW_FILE` | Lists preset descriptions as JSON or exports one normalised YAML definition. Use `-` for overrides on standard input. |
+| `junctionrl check-config` | `--config FILE`, optional `--preview` | JSON with package version and normalised configuration. Preview adds `exposure` without starting SUMO. Requires PyYAML. |
+| `junctionrl storage` | `--run RUN`, optional `--select PATH ...` | Inspects storage or previews cleanup of selected relative paths. Deletion additionally requires the reviewed digest via `--approve` and `--confirm-delete`. |
 | `junctionrl algorithms` | No arguments | JSON listing registered online providers, defaults, parameter names and supported environments |
-| `junctionrl train` | `--config FILE` and optional `--run RUN` | Resolved `manifest.json`, per-policy directories and `validation.json` |
-| `junctionrl resume` | `--run RUN` | Continues training from the last committed checkpoint in each policy directory |
-| `junctionrl validate-checkpoints` | `--run RUN` | Per-checkpoint validation scores written to `checkpoint-validation.json` |
+| `junctionrl train` | `--config FILE`, optional `--run RUN` and `--workers N` | Resolved `manifest.json`, per-policy directories and `validation.json` |
+| `junctionrl resume` | `--run RUN`, optional `--workers N` | Continues training from the last committed checkpoint in each policy directory |
+| `junctionrl validate-checkpoints` | `--run RUN`, optional `--refresh-final-validation` | Per-checkpoint validation scores written to `checkpoint-validation.json` |
 | `junctionrl evaluate` | `--run RUN` | Matched final-policy and reference baseline observations in `evaluation.json` |
 | `junctionrl report` | `--run RUN` | `summary.md`, `report.json`, `report.csv`, offline `report.html` and optional SVG figures |
 | `junctionrl collect` | `--config FILE --run DATA`, optional `--checkpoint-run RUN`, `--policy-seed` and `--checkpoint` | Recorded complete episode blocks and integrity summary |
@@ -35,6 +37,25 @@ Training reads YAML configuration files, while collection and sweeps read JSON. 
 Two command-line workflows enforce strict safety checks before launching SUMO. `junctionrl branch` accepts either `--all-distinct`, which picks one request per distinct signal-clock trajectory over the decision hold, or explicit `--requests` identifiers. Choosing both fails argument parsing, and the source request must reproduce the recorded trajectory exactly before any branch dataset is written. `python -m junctionrl.sweep` validates task identifiers, rejects overlapping seed definitions inside individual training configs and checks that combined per-task byte limits remain within 100 GB (100,000,000,000 bytes).
 
 Leave `manifest.json` unchanged once a training run has started. Every subsequent `resume`, `validate-checkpoints`, `evaluate` and `report` call validates the run directory against that manifest and acquires an exclusive file lock (`.lock`) so concurrent commands cannot corrupt checkpoints. Only load checkpoints and replay buffers from trusted local sources because those archives can contain serialised Python objects. If a command reports a missing optional library such as `gymnasium`, `stable_baselines3`, `torch`, `yaml` or `tensorboard`, install `junctionrl[experiment]` for the training stack or `junctionrl[advanced]` for `sb3-contrib` algorithms.
+
+## Compare a Workbench review with the CLI
+
+Save the reviewed YAML for one variant as `variant-1.yaml`. The following commands inspect settings without submitting a job.
+
+```sh
+junctionrl preset
+junctionrl check-config --config variant-1.yaml --preview
+```
+
+Compare the CLI's `config` and `exposure` with the same Workbench variant in order. Workbench review returns arrays of YAML and exposure per variant, plus separate observation and reward details. The CLI preview models a fresh uninterrupted run. It does not check local job readiness or authorise execution. Preserve the exact YAML bytes in an existing job. Re-exporting the same configuration with different formatting can change its digest.
+
+Workbench applies additional learner checks. For example, with PPO advantage normalisation enabled, it rejects `n_steps: 1` or `batch_size: 1`. The YAML normaliser can accept these values. Use at least two for both settings in this mode. If the batch exceeds the rollout, inspect `exposure.learning.effective_batch_size` and `exposure.warnings` before proceeding.
+
+For preset overrides, nested mappings merge and lists replace the entire list. Switching algorithms clears the old algorithm parameters first. Changing episode count alone preserves the preset's traffic seeds, recording limit and checkpoint interval. Review [the long-run example](experiments-runner.md#check-a-long-five-leg-ppo-run-before-starting) before scaling a demo.
+
+Local Workbench jobs use CPU and process variants in sequence. The runner defaults to one worker. `--workers N` on `train` or `resume` schedules independent policy seeds concurrently, up to the learner count. The request must fit the logical CPUs available to the process. More than one effective worker requires `algorithm.device: cpu`. A single learner still has one simulator. Worker count is a separate execution option, so specify it again for CLI recovery.
+
+If checkpoint validation disagrees with cached final scores, investigate the mismatch before requesting `--refresh-final-validation`. The flag saves existing validation files under `validation-history/<id>/` and rebuilds final validation from the newly scored final checkpoints. Workbench execution runs ordinary checkpoint validation without this override.
 
 ## Inspecting options from the terminal
 
@@ -59,11 +80,13 @@ When you build a custom controller, write an analysis script or integrate an ext
 | `demand` | `PROFILES`, `DemandProfile` | Hourly integer arrival rates (`0` to `3600`) across equal time bins in north, east, south, west order |
 | `reward_catalog` | `REWARD_CATALOG`, `validate_reward`, `score_reward`, `score_composite` | Validate and evaluate named reward definitions against available measurement fields |
 | `collection` | `collect`, `collect_checkpoint` | Record complete episodes atomically for `fixed`, `queue`, `random`, a callable controller or a trusted local checkpoint |
-| `dataset` | `Dataset`, `DatasetWriter` | Stream, checksum-verify, archive or write compressed episode blocks (`byte_limit` from 65,536 to 100,000,000,000 bytes) |
+| `dataset` | `Dataset`, `DatasetWriter` | Stream, checksum-verify, archive or write compressed episode blocks. Direct writer construction defaults to 1,000,000,000 bytes. Pass `None` for no explicit cap or an integer from 65,536 to 100,000,000,000 bytes. |
 | `offline` | `OfflineData` | Combine directories filtered by exact metadata, select families, inspect reward availability, split families and project observations (`recorded`, `queues`, `queue_presence`, `queues_stage`) |
 | `batch_learning` | `fit`, `load` | Fit CPU discrete offline models (`bc`, `fqi`, `cql`, `bcq`, `iql`, `fqe`) and restore saved weights with `weights_only=True` |
 | `experiments.algorithms` | `REGISTRY`, `register` | Register a trusted SB3-compatible provider before normalising a config or loading a run |
+| `experiments.presets` | `list_presets`, `get_preset`, `dump_config` | Inspect preset descriptions, resolve nested overrides and export YAML |
 | `experiments.config` | `load_config` | Parse a YAML file and return a normalised, JSON-compatible configuration dictionary |
+| `experiments.exposure` | `exposure(config)` | Calculate the CLI preview from a normalised configuration |
 | `experiments.runner` | `train`, `resume`, `validate_checkpoints`, `evaluate` | Create, continue, score checkpoints on validation traffic and evaluate a run directory |
 | `experiments.reporting` | `report` | Check that `evaluation.json` matches the latest checkpoints before writing paired reports and figures |
 

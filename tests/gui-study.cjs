@@ -82,12 +82,31 @@ test('Local jobs inspects only the selected external study on explicit request',
   await dialog.getByText('Variants, ordered seeds and workload').click();
   for(const text of ['8, 3','7, 1','4, 9','6, 5',job.studyId,'algorithm.name','Not confidence limits.'])
     assert.ok((await dialog.innerText()).includes(text));
+  assert.match(await dialog.innerText(),/Recording · Off/);
   await dialog.getByText('V1 · Evidence and learner means').click();
   for(const text of ['v1/evaluation.json','1'.repeat(64),'f'.repeat(32)])
     assert.ok((await dialog.innerText()).includes(text));
   await page.setViewportSize({width:390,height:844});
   assert.ok(await dialog.locator('.job-body').evaluate(el=>el.scrollWidth<=el.clientWidth));
   await close();
+  for(const [limits,total,caption] of [
+    [[null,null],null,'Enabled, no explicit cap'],
+    [[null,250],null,'Mixed · see each variant'],
+    [[250,250],1000,'1,000 B total']
+  ]){
+    const copy=structuredClone(plan);
+    copy.workload.recordingBytes=total;
+    copy.definition.variants.forEach(({config},i)=>{
+      config.training.recording={profile:'research',every_episodes:1};
+      if(limits[i]!=null)config.training.recording.byte_limit=limits[i];
+    });
+    response={plan:copy,results};
+    await inspect.click();
+    await dialog.getByText('Variants, ordered seeds and workload').click();
+    assert.ok((await dialog.innerText()).includes(caption));
+    if(limits[1])assert.ok((await dialog.innerText()).includes('250 B per learner'));
+    await close();
+  }
   response={plan,results:{...results,complete:false,variants:[results.variants[0],
     {variant:2,verified:false,exclusion:'Report unavailable'}]}};
   await inspect.click();

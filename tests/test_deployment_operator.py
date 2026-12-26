@@ -265,6 +265,7 @@ def test_injected_retrieval_limits_and_publication(succeeded, tmp_path, monkeypa
                 operator.retrieve(attempt, ARCHIVE, folder)
         assert not list(folder.iterdir()) and operator.current() == receipt
     path = operator.retrieve(attempt, ARCHIVE, tmp_path / "valid")
+    assert operator.current()["archive_generation"] is None
     assert operator.current()["provider_observed_at"] == receipt["provider_observed_at"]
     assert cloud.calls == ["stage", "submit", "describe"] + ["download"] * 5
     with tarfile.open(path) as tar:
@@ -340,6 +341,7 @@ def test_generation_pinned_download_and_size_recheck(succeeded, tmp_path, monkey
     cloud(["gcloud", "storage", "cp", cloud.prefix + ARCHIVE, str(source),
            "--project=test-project", "--quiet"], check=True, timeout=120)
     data = source.read_bytes()
+    generation = "9007199254740993"  # Exact text beyond JavaScript's safe integer range.
     real_path = BatchOperator(operator.journal)
     monkeypatch.setattr(batch, "_gcloud", lambda: "stub")
     monkeypatch.setattr(batch, "MAX_DOWNLOAD_BYTES", len(data))
@@ -349,8 +351,8 @@ def test_generation_pinned_download_and_size_recheck(succeeded, tmp_path, monkey
         calls.append(args[2])
         if args[2] == "objects":
             assert args[3:7] == ["describe", cloud.prefix + ARCHIVE, "--raw", "--format=json"]
-            return SimpleNamespace(stdout=json.dumps({"size": str(len(data)), "generation": "123"}))
-        assert args[2:4] == ["cp", cloud.prefix + ARCHIVE + "#123"]
+            return SimpleNamespace(stdout=json.dumps({"size": str(len(data)), "generation": generation}))
+        assert args[2:4] == ["cp", cloud.prefix + ARCHIVE + "#" + generation]
         assert "--do-not-decompress" in args
         Path(args[4]).write_bytes(payload)
         return SimpleNamespace(stdout="")
@@ -367,6 +369,55 @@ def test_generation_pinned_download_and_size_recheck(succeeded, tmp_path, monkey
     payload = data
     assert real_path.retrieve(attempt, ARCHIVE, tmp_path / "ok").read_bytes() == data
     assert calls == ["objects", "objects", "cp", "objects", "cp"]
+    reopened = BatchOperator(operator.journal)
+    saved = reopened.current()
+    assert reopened.history()[-1] == saved
+    assert saved["review"]["bucket"] == TARGET["bucket"]
+    assert saved["review"]["attempt"] == attempt
+    assert saved["archive"] == ARCHIVE
+    assert saved["archive_generation"] == generation
+    assert saved["archive_sha256"] == sha256(data).hexdigest()
+
+    generation = "9007199254740994"
+    calls.clear()
+    with pytest.raises(ValueError, match="generation differs"):
+        reopened.retrieve(attempt, ARCHIVE, tmp_path / "replacement")
+    assert calls == ["objects"] and reopened.current() == saved
+
+    # Model a pre-generation journal without touching the verified archive.
+    legacy = dict(saved)
+    del legacy["archive_generation"]
+    with reopened._db() as db:
+        db.execute("UPDATE attempts SET receipt=?", (json.dumps(legacy),))
+    older = BatchOperator(operator.journal)
+    assert older.current() == older.history()[-1] == legacy
+    assert older.current().get("archive_generation") is None
+
+
+def test_two_operators_one_approval_one_commitment_after_lost_reply(pair):
+    first, cloud = pair
+    request = first.prepare(SWEEP, **TARGET)
+    approved = approval(first, request)
+    other = BatchOperator(first.journal, run=cloud)
+    assert other.budget()["approval"] == approved
+
+    def collide(args, **options):
+        if args[1:3] == ["storage", "cp"]:
+            assert other.current()["state"] == "STAGING"
+            with pytest.raises(ValueError, match="busy"):
+                other.submit(approved)
+        return cloud(args, **options)
+
+    first.run = collide
+    cloud.fault = "submit"
+    with pytest.raises(subprocess.TimeoutExpired):
+        first.submit(approved)
+    assert other.current()["state"] == "SUBMISSION_UNKNOWN"
+    with pytest.raises(ValueError, match="pending review"):
+        other.submit(approved)
+    assert len(other.history()) == 1
+    assert other.budget()["committed"] == "1.25"
+    assert cloud.calls == ["stage", "submit"]
 
 
 def test_preview_keeps_order_and_requires_review(pair):

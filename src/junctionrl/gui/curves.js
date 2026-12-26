@@ -59,6 +59,10 @@
     const validationSeeds=new Set(expected);
     const validPlan=expected.length>0&&validationSeeds.size===expected.length&&expected.every(n=>Number.isSafeInteger(n)&&n>=0);
     let bad=0;
+    const gaps=[];
+    const gap=(start,end=start)=>{
+      if(gaps.length<4)gaps.push(start===end?number(start):number(start)+'–'+number(end));
+    };
     for(const row of run[phase]||[]){
       if(!Number.isSafeInteger(row.episode)||row.episode<1){bad++;continue}
       if(!groups.has(row.episode))groups.set(row.episode,[]);
@@ -71,10 +75,11 @@
         ?validPlan&&expected.length===rows.length&&new Set(rows.map(r=>r.traffic_seed)).size===rows.length
           &&rows.every(r=>r.checkpoint&&r.checkpoint===rows[0].checkpoint&&validationSeeds.has(r.traffic_seed))
         :rows.length===1;
-      if(!complete||rows.some(row=>!finite(row[metric])||(metric!=='return'&&row[metric]<0))){bad++;broken=true;continue}
+      if(!validation&&next&&next!==episode){gap(next,episode-1);broken=true;bad++}
+      next=episode+1;
+      if(!complete||rows.some(row=>!finite(row[metric])||(metric!=='return'&&row[metric]<0))){gap(episode);bad++;broken=true;continue}
       const raw=rows.reduce((sum,r)=>sum+r[metric],0)/rows.length;
-      if(!finite(raw)){bad++;broken=true;continue}
-      if(!validation&&next&&next!==episode){broken=true;bad++}
+      if(!finite(raw)){gap(episode);bad++;broken=true;continue}
       if(broken)window.length=0;
       window.push(raw);
       if(window.length>(validation?1:smooth))window.shift();
@@ -82,9 +87,9 @@
         draws:rows.length,seed:rows[0].traffic_seed,checkpoint:rows[0].checkpoint,broken,
         service:serviceMeans(rows)};
       points.push(point);byEpisode.set(episode,point);
-      broken=false;next=episode+1;
+      broken=false;
     }
-    return {points,byEpisode,bad};
+    return {points,byEpisode,bad,gaps};
   }
   const serviceFields=['scheduled','inserted','arrived','not_inserted','inserted_without_arrival'];
   function serviceMeans(rows){
@@ -156,6 +161,8 @@
   }
   function episodeState(run,episode,hasPoint){
     if(!hasPoint)return 'No observation';
+    if(run.recording?.inspectionReason||
+       (run.recording?.profile&&run.recording.profile!=='research'))return 'Inspection unavailable';
     if(!run.recording?.available)return 'No recording';
     return run.availableEpisodes?.includes(episode)?'':'Episode not recorded';
   }
@@ -238,6 +245,12 @@
           </select>
         </div>
       </div>
+      <div class="cr-reading">
+        <div role="status"></div>
+        <button data-action="latest">Last 100 points</button>
+        <button data-action="first">First 100 points</button>
+        <button data-action="recover" hidden>Show training</button>
+      </div>
       <div class="cr-legend" role="group" aria-label="Visible learners"></div>
       <div class="cr-notes" role="status"></div><div class="cr-overlap"></div>
       <div class="cr-plot" tabindex="0" role="slider" aria-label="Inspect episode" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></div>
@@ -265,6 +278,10 @@
       </details>
       <section class="cr-pinned" hidden aria-label="Selected episode"></section>
       <div class="cr-jump"><button data-action="pin">Select episode</button><span class="cr-jump-tip"></span></div>
+      <details class="cr-summary"><summary>Raw values at the start and end of this range</summary>
+        <p>These are the first and last available observations for each learner. A change between endpoints alone cannot establish a trend.</p>
+        <div></div>
+      </details>
       <details class="cr-spread"><summary>Distribution across episodes</summary><div></div></details>
       <div class="cr-feedback" role="status"></div>
     </section>`;
@@ -306,7 +323,7 @@
       });
       for(const [key,sets] of displayed()){
         const absent=[],partial=[];
-        sets.forEach((l,i)=>{if(!l.points.length)absent.push(names[i]);else if(l.bad)partial.push(names[i])});
+        sets.forEach((l,i)=>{if(!l.points.length)absent.push(names[i]);else if(l.bad)partial.push(names[i]+(l.gaps.length?' (episode '+l.gaps.join(', ')+(l.bad>l.gaps.length?' and more':'')+')':''))});
         if(absent.length)notes.push('No usable '+phase+' '+metrics[key]+' values for '+absent.join(', ')+'.');
         if(partial.length)notes.push('Incomplete or duplicate '+metrics[key]+' records left gaps for '+partial.join(', ')+'.');
       }
@@ -353,7 +370,7 @@
       const content=bands.map(({key,domain,data,raw},j)=>{
         const y0=top+j*(bandHeight+50),y1=y0+bandHeight;
         const label=metrics[key]+' · '+direction(key);
-        const heading=text(left,y0-16,label,'start',width<420?10:12,true);
+        const heading=width<470?text(4,y0-16,metrics[key],'start',13,true):text(left,y0-16,label,'start',14,true);
         if(!domain)return heading+text(left,y0+30,'No observations in this range.');
         const y=v=>y1-(v-domain.lo)*bandHeight/(domain.hi-domain.lo);
         bands[j].y=y;bands[j].bounds=[y0,y1];
@@ -393,6 +410,15 @@
       find('.cr-jump').hidden=panel.hidden===false||!geometry;
       if(panel.hidden){panel.replaceChildren();return}
       const training=phase==='training';
+      const unavailable=new Map();
+      if(training)for(const i of available()){
+        const {recording}=runs[i];
+        if(recording?.available&&!recording.inspectionReason)continue;
+        const reason=recording?.inspectionReason||(recording?.profile==='research'?
+          'Open the intact research recording for this learner.':'For future decisions, save a research recording with native observations.');
+        if(!unavailable.has(reason))unavailable.set(reason,[]);
+        unavailable.get(reason).push(names[i]);
+      }
       const values=(l,i)=>{
         const p=l[i].byEpisode.get(pinned);
         return p?number(p.raw)+(selected()?' (mean '+number(p.value)+')':''):'—';
@@ -401,7 +427,7 @@
         <div class="cr-pin-grid"><div class="cr-pin-row cr-pin-head"><span>Learner</span>${displayed().map(([key])=>'<span>'+metrics[key]+'</span>').join('')}<span>${training?'Recording':'Validation draws'}</span></div>
         ${available().map(i=>{
           const p=lines[i].byEpisode.get(pinned),reason=episodeState(runs[i],pinned,p);
-          const action=training?`<button data-cr-episode="${esc(runs[i].index)}" ${reason?'disabled':''} aria-label="${esc((reason||'Open episode')+' '+pinned+' · '+names[i])}">${reason||'Decisions ↗'}</button>`:esc(p?p.draws+' draws':'No observation');
+          const action=training?`<button data-cr-episode="${esc(runs[i].index)}" ${reason?'disabled':''} aria-label="${esc((reason||'Decisions for training episode')+' '+pinned+' · '+names[i])}">${reason||'Decisions ↗'}</button>`:esc(p?p.draws+' draws':'No observation');
           return `<div class="cr-pin-row"><span>${swatch(i)} ${esc(names[i])}</span>${displayed().map(([key,l])=>'<span><small>'+metrics[key]+'</small>'+values(l,i)+'</span>').join('')}<span>${action}</span></div>`;
         }).join('')}</div>
         ${training?available().filter(i=>checks[i].has(pinned)).map(i=>'<p class="cmp-advice">'+esc(names[i])+' · '+esc(checks[i].get(pinned))+'</p>').join(''):''}
@@ -413,10 +439,21 @@
             completed+' completed · '+pending+' never admitted · '+unfinished+' admitted without arrival'+
             (training?'':' (mean per validation draw)')+'.</p>';
         }).join('')}
-        <p>${training?'Opens the recorded training episode.':'Validation uses frozen weights.'} ${selected()?'Values show raw observations followed by trailing means.':''}</p>`;
+        ${training?available().map(i=>{
+          const run=runs[i],recorded=run.availableEpisodes;
+          if(!run.recording?.available||run.recording.inspectionReason||!recorded?.length||recorded.includes(pinned))return '';
+          const nearestEpisode=recorded.reduce((a,b)=>Math.abs(b-pinned)<Math.abs(a-pinned)?b:a);
+          return `<p>${esc(names[i])} · No trace at this episode.
+            <button data-cr-episode="${esc(run.index)}" data-recorded="${esc(nearestEpisode)}">Open nearest recording · Episode ${esc(nearestEpisode)}</button></p>`;
+        }).join(''):''}
+        ${[...unavailable].map(([why,labels])=>'<p>'+esc(labels.join(', '))+' · '+esc(why)+'</p>').join('')}
+        ${unavailable.size&&window.Workbench?.results?'<button data-cr-sources>Find another recording</button>':''}
+        <p>${training?'Decision links open saved training recordings.':'Validation uses frozen weights.'} ${selected()?'Values show raw observations followed by trailing means.':''}</p>`;
       panel.style.setProperty('--cr-metrics',linked?2:1);
-      action('unpin').onclick=()=>{pinned=null;paintPin();clear();change();action('pin').focus({preventScroll:true})};
-      for(const b of panel.querySelectorAll('[data-cr-episode]'))b.onclick=()=>card.dispatchEvent(new CustomEvent('curveepisode',{bubbles:true,detail:{index:+b.dataset.crEpisode,episode:pinned}}));
+      const sources=panel.querySelector('[data-cr-sources]');
+      if(sources)sources.onclick=()=>Workbench.results();
+      action('unpin').onclick=()=>{pinned=null;paintPin();clear();change();action('pin').focus()};
+      for(const b of panel.querySelectorAll('[data-cr-episode]'))b.onclick=()=>card.dispatchEvent(new CustomEvent('curveepisode',{bubbles:true,detail:{index:+b.dataset.crEpisode,episode:b.dataset.recorded?Number(b.dataset.recorded):pinned}}));
     }
     function paintSpread(){
       const box=find('.cr-spread');
@@ -445,15 +482,46 @@
     function pin(){
       if(!geometry)return;
       pinned=xs[cursor];paintPin();clear();change();
+      find('.cr-pinned').scrollIntoView({block:'nearest'});
     }
-    action('pin').onclick=pin;
+    action('pin').onclick=()=>{pin();action('unpin')?.focus()};
     action('csv').onclick=csv;
     find('.cr-spread').ontoggle=paintSpread;
+    function paintSummary(){
+      const summary=find('.cr-summary');
+      summary.hidden=!geometry;
+      if(!geometry||!summary.open)return;
+      summary.querySelector('div').innerHTML=displayed().map(([key,sets])=>
+        '<strong>'+metrics[key]+'</strong>'+available().map(i=>{
+          const points=clipped(sets[i]), first=points[0], last=points.at(-1);
+          const reading=p=>'Episode '+number(p.episode)+' · '+number(p.raw);
+          return `<div class="cr-endpoints"><b>${esc(names[i])}</b>
+            <span>${first?reading(first):'No observation'}</span>
+            <span>${last===first?'':reading(last)}</span>
+            <span>${number(points.length)} recorded</span></div>`;
+        }).join('')).join('');
+    }
+    find('.cr-summary').ontoggle=paintSummary;
+    for(const end of ['first','latest'])action(end).onclick=()=>{
+      view=end==='first'?[0,99]:[xs.length-100,xs.length-1];
+      cursor=end==='first'?view[0]:view[1];
+      paint();change();
+    };
+    action('recover').onclick=()=>{
+      const training=card.querySelector('[data-phase=training]');
+      training.click();training.focus();
+    };
     function paint(){
       drag=null;
       card.querySelectorAll('[data-line]').forEach(b=>b.setAttribute('aria-pressed',shown.has(+b.dataset.line)&&!!lines[+b.dataset.line].points.length));
       const count=view[1]-view[0]+1;
       action('in').disabled=count<=2;
+      action('latest').hidden=action('first').hidden=xs.length<=100;
+      action('recover').hidden=!!count||phase==='training';
+      find('.cr-reading div').textContent=count?
+        'Episodes '+number(xs[view[0]])+'–'+number(xs[view[1]])+' · '+number(count)+' of '+number(xs.length)+
+        (phase==='training'?' training episodes':' validation checkpoints')+' · '+available().length+' visible of '+runs.length+' learners':
+        'No usable '+phase+' observations. Try a different metric or check the run reports.';
       action('out').disabled=action('reset').disabled=count===xs.length;
       const full=document.fullscreenElement===card;
       action('full').textContent=full?'Exit fullscreen':'Fullscreen';
@@ -462,7 +530,7 @@
       geometry=chart(width,full?Math.max(260,Math.floor(innerHeight*.60)):width<500?260:305,false);
       find('.cr-overlap').textContent=geometry?.overlap||'';
       action('csv').disabled=action('svg').disabled=action('png').disabled=!geometry;
-      plot.innerHTML=geometry?geometry.svg+'<div class="cr-tip" hidden></div>':'<p>No points in this range. Show another learner or reset the zoom.</p>';
+      plot.innerHTML=geometry?geometry.svg+'<div class="cr-tip" hidden></div>':'<p>No points to plot. Check the available measurements above.</p>';
       plot.tabIndex=geometry?0:-1;
       plot.setAttribute('aria-valuemin',xs[view[0]]||0);
       plot.setAttribute('aria-valuemax',xs[view[1]]||0);
@@ -471,10 +539,10 @@
       if(!xs.includes(pinned)||pinned<xs[view[0]]||pinned>xs[view[1]])pinned=null;
       find('.cr-spread').hidden=!geometry;
       find('.cr-spread summary').textContent=phase==='training'?'Distribution across episodes':'Distribution across checkpoints';
-      paintSpread();paintPin();
+      paintSummary();paintSpread();paintPin();
       find('.cr-jump-tip').textContent=phase==='training'?'Click a point or press Enter to inspect recorded decisions.':'Select a point to read the checkpoint values.';
       const note=phase==='validation'?'Each point is a checkpoint mean across recorded validation draws. Held-out results are shown separately.':smooth>1?'Faint lines show raw data. Mean uses up to '+smooth+' consecutive episodes.':'Each point represents one training episode.';
-      find('.cr-caption').textContent=note+' '+(geometry?.reduced?'Local extrema shown. ':'')+'Set an episode range or drag to zoom. Focus the chart and use arrow keys to read points.';
+      find('.cr-caption').textContent=note+' '+(geometry?.reduced?'Local extrema shown. ':'')+'Set an episode range or drag to zoom. Use arrows for one point, Page Up or Page Down for 10% of the range, Home or End for endpoints.';
       updateRange();
       plot.removeAttribute('aria-valuetext');
       if(geometry&&document.activeElement===plot)inspect(cursor);
@@ -537,8 +605,9 @@
     plot.onblur=clear;plot.onfocus=()=>inspect(cursor);
     plot.onkeydown=e=>{
       if(e.key==='Escape'){clear();return}
-      if(e.key==='Enter'){e.preventDefault();pin();return}
-      const jump={ArrowLeft:cursor-1,ArrowDown:cursor-1,ArrowRight:cursor+1,ArrowUp:cursor+1,Home:view[0],End:view[1]};
+      if(e.key==='Enter'){e.preventDefault();pin();action('unpin')?.focus();return}
+      const page=Math.max(1,Math.floor((view[1]-view[0]+1)/10));
+      const jump={PageUp:cursor+page,PageDown:cursor-page,ArrowLeft:cursor-1,ArrowDown:cursor-1,ArrowRight:cursor+1,ArrowUp:cursor+1,Home:view[0],End:view[1]};
       if(!Object.hasOwn(jump,e.key))return;
       e.preventDefault();inspect(Math.max(view[0],Math.min(view[1],jump[e.key])));
     };

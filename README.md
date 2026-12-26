@@ -85,9 +85,43 @@ Verify any installation with `python -m pip check` and `junctionrl algorithms`.
 
 ## Quick start
 
-Activate your Python 3.11 virtual environment (see [Installation](#installation) or [docs/install.md](docs/install.md#prepare-python)), then choose how you want to start:
+Activate your Python 3.11 virtual environment (see [Installation](#installation) or [docs/install.md](docs/install.md#prepare-python)), then start with the **local browser workbench** or pick a scripted workflow:
 
-### 1. Python & Gymnasium API (fast simulation without PyTorch)
+### 1. Local browser workbench (recommended first start)
+
+Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"` to design studies, review plans, and inspect existing runs without SUMO:
+
+```sh
+junctionrl-gui --workspace my-study
+```
+
+1. On **Home**, choose **Start with demo** (or select the `research` or `tempe_i744` preset, or import a saved JSON draft/definition).
+2. In **Studies → Designer**, use the grouped sections (**Scenario**, **Controller**, **Study**) to inspect signal stages, provider defaults vs. overrides, linked physical-time rewards, seeds, reference controllers, and recording settings. Any validation issue jumps directly to its setting.
+3. Open **Review & jobs** to inspect **Study review** (readable baseline recap, workload, capacity, and resolved JSON) before confirming one local CPU run or exporting an offline Batch/Slurm ZIP.
+4. Follow live per-seed episode progress against saved checkpoints in **Execution**, compare held-out service and congestion with configuration diffs and learning curves in **Results** (following a selected held-out draw from **Compare** into **Final evaluation**), and trace requested vs. executed signal intervals in **Inspector**.
+
+Opening a finished run folder (`junctionrl-gui runs/preset-demo`) needs neither SUMO nor the trained model. See the [Workbench guide](docs/gui.md).
+
+### 2. Editable preset to verified report (CLI)
+
+Works from either an installed wheel (`"junctionrl[experiment]"`) or a source checkout (`-e ".[experiment]"`):
+
+```sh
+junctionrl preset
+junctionrl preset demo --output trial.yaml
+junctionrl check-config --config trial.yaml --preview
+junctionrl train --config trial.yaml --run runs/preset-demo
+junctionrl validate-checkpoints --run runs/preset-demo
+junctionrl evaluate --run runs/preset-demo
+junctionrl report --run runs/preset-demo
+junctionrl verify-report --run runs/preset-demo
+```
+
+`junctionrl preset` lists the bounded `demo` check (1 MB recording cap), the editable multi-seed `research` preset (three learners, 64 × 900 s episodes, physical-time discounting, no implicit 1 MB cap), and `tempe_i744`. `check-config --preview` shows effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before SUMO launches. Use `--workers 2` on `train` or `resume` to run independent CPU learners in separate processes. Open `runs/preset-demo/summary.md` and `report.html` to check reported service counts alongside queue and time loss. [Runner guide](docs/runner-reference.md#start-from-an-editable-preset-and-preview-the-run)
+
+For a matched comparison on a published SUMO network and demand trace, export `junctionrl preset tempe_i744 --output tempe.yaml`. Compare a frozen policy with Fixed, Queue, Webster, Detector-actuated and Max-pressure references, then inspect the paired effect of dropping one lane's queue observation. With Matplotlib, regenerate the comparison CSV and SVG offline from saved evidence. The held-out windows all come from one authored trace. [Tempe i744 benchmark guide](docs/benchmark-tempe.md)
+
+### 3. Python & Gymnasium API (fast simulation without PyTorch)
 
 Requires `"junctionrl[gymnasium]"` (or `"junctionrl[sumo]"` for the low-level `SingleCross` interface):
 
@@ -118,35 +152,6 @@ with make_env(
 
 Call `env.decision_constraints()` to inspect active timing locks, or `env.request_mask()` for feasible actions (vehicle-only; requires `pedestrians=0`). Always use a `with` block on Windows: headless `libsumo` runs in-process and permits one active simulation per Python process.
 
-### 2. Local browser workbench
-
-Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"` to design studies, adjust settings, and inspect existing runs without SUMO:
-
-```sh
-junctionrl-gui --workspace my-study
-```
-
-Choose **Home → Start with demo** for a short example. Open **Study** in Designer to compare two signal timings, then save the draft. **Execution** tracks approved jobs. In **Results**, check service and congestion together, then use **Inspector** to trace a decision. Opening a finished run folder (`junctionrl-gui runs/preset-demo`) needs neither SUMO nor the trained model.
-
-### 3. Editable preset to verified report (CLI)
-
-Works from either an installed wheel (`"junctionrl[experiment]"`) or a source checkout (`-e ".[experiment]"`):
-
-```sh
-junctionrl preset
-junctionrl preset demo --output trial.yaml
-junctionrl check-config --config trial.yaml --preview
-junctionrl train --config trial.yaml --run runs/preset-demo
-junctionrl validate-checkpoints --run runs/preset-demo
-junctionrl evaluate --run runs/preset-demo
-junctionrl report --run runs/preset-demo
-junctionrl verify-report --run runs/preset-demo
-```
-
-`junctionrl preset` lists the bounded `demo` check (1 MB recording cap), the editable multi-seed `research` preset (three learners, 64 × 900 s episodes, physical-time discounting, no implicit 1 MB cap), and `tempe_i744`. `check-config --preview` shows effective batch size, rollout overshoot, discount half-life, checkpoint boundaries, and validation/evaluation work before SUMO launches. Use `--workers 2` on `train` or `resume` to run independent CPU learners in separate processes. Open `runs/preset-demo/summary.md` and `report.html` to check reported service counts alongside queue and time loss. [Runner guide](docs/runner-reference.md#start-from-an-editable-preset-and-preview-the-run)
-
-For a matched comparison on a published SUMO network and demand trace, export `junctionrl preset tempe_i744 --output tempe.yaml`. Compare a frozen policy with Fixed, Queue, Webster, Detector-actuated and Max-pressure references, then inspect the paired effect of dropping one lane's queue observation. With Matplotlib, regenerate the comparison CSV and SVG offline from saved evidence. The held-out windows all come from one authored trace. [Tempe i744 benchmark guide](docs/benchmark-tempe.md)
-
 ### 4. Structured study CLI for external AI agents
 
 External assistants (such as Codex, Claude Code, or Antigravity) can inspect capabilities and preview a validated study without launching any job:
@@ -168,9 +173,9 @@ In Python, call `junctionrl.study.discover()` (which includes an editable `examp
 
 [![JunctionRL Workbench Designer showing protected_cross stages, directional demand profiles, and live simulated-time Study Budget](docs/gui/designer.png)](docs/gui.md#1-design-a-short-experiment)
 
-- **Home, Studies & Designer** — Start from shared presets (**New from preset…**), preview effective settings and workload via the same study preview used by the CLI/Python API, configure optional explicit recording caps (new research drafts omit the old 1 MB default), inspect reviewed timing settings, and verify disjoint seeds before launch.
-- **Execution (local queue & truthful progress)** — Approved jobs enter a persistent local queue; **Execution** separates live attempt-scoped learner activity from committed checkpoints, exposes logs, cancellation, explicit recovery (including linked-copy recovery when a saved recording cap blocks resume), **Inspect study** for external-agent runs, and **Batch history**.
-- **Results, Inspector & Settings** — Compare learners on matched route digests with scheduled, entered, and arrived service counts alongside time loss, trace individual requested vs. executed signal decisions, and manage workspace storage/display preferences and **Settings → Cloud → Allow cloud spending**.
+- **Home, Studies & Designer** — Start from `demo`, `research`, or `tempe_i744` presets (or import/export local JSON drafts and portable `junctionrl-definition.json` studies—imported definitions open as independent one-worker drafts). Semantic grouped sections with a compact index separate **Scenario**, **Controller** (distinguishing algorithm defaults from saved overrides, with linked physical-time rewards), and **Study** (up to five alternatives, disjoint seeds, reference controllers, paired detector dropout, optional recording caps, and workers). A focused error summary jumps straight to invalid settings, reopening saved drafts revalidates stale revisions (offering **Compare with saved draft** for dirty conflicts or **Draft unavailable** when missing), and **Review & jobs** pairs **Study review**'s readable baseline recap and direct edit links with the shared study preview, capacity checks, and resolved JSON before launch.
+- **Execution (local queue, progress & Batch)** — Approved local jobs run in queue order with per-seed episode-fraction progress shown separately from committed checkpoints, explicit state explanations (`queued`, `waiting`, `stale`, `interrupted`, `cancelling`), independent log-tail scrolling, duplicate-confirmation protection within one server (**Check job** recovery), identity-confirmed cancellation modals, explicit recovery (including linked-copy recovery when a saved recording cap blocks resume), **Inspect study** for external-agent runs, offline Batch/Slurm ZIP export, and separate **Batch history** showing **Saved settings revision**, pinned or `Unknown` archive generations, transfer-charge warnings, and distinct reconcile, refresh, cancel, retrieve, verify, and import actions.
+- **Results, Inspector, Notebook & Settings** — Compare learners on matched route digests with configuration diffs, coverage checks, separated service/safety readings, preserved held-out draw scope from **Compare** into **Final evaluation**, and CSV export (`route_check`); inspect training vs. validation learning curves paired with accessible textual readings; step through recorded **Training decisions** in **Inspector** with keyboard controls and lane readings; write provenance-linked notes with non-destructive **Append entry** revisions and **Export note (JSON) ↓** in **Notebook**; and manage **Display** shortcuts/density and **Settings → Cloud → Allow cloud spending**.
 
 ### Working with external AI agents
 
@@ -278,7 +283,7 @@ Read the searchable **[Online Manual](https://acabrejas.github.io/JunctionRL/)**
 - **Getting started:** [Foundations (no install)](docs/foundations.md) · [Installation](docs/install.md) · [Graphical workbench](docs/gui.md) · [First experiment](docs/first-run.md) · [Six notebooks](docs/notebook.md) · [Troubleshooting](docs/troubleshooting.md)
 - **Traffic & junctions:** [Signal stages](docs/stages.md) · [Multi-stage junctions](docs/junctions.md) · [Two-stage layouts](docs/layouts.md) · [SUMO corridors](docs/sumo-corridor.md) · [Pedestrians & fleets](docs/pedestrians.md) · [Signal plans](docs/signal-plans.md)
 - **Controllers & rewards:** [Implement a rule](docs/first-contribution.md) · [Observations & inputs](docs/observations.md) · [Timing & timescales](docs/timing.md) · [Learning methods](docs/methods.md) · [Choosing a reward](docs/rewards.md) · [Reward catalogue](docs/reward-reference.md)
-- **Studies & offline RL:** [Experimental design](docs/design.md) · [Working with an external AI agent](docs/study.md) · [Investigate a decision](docs/research.md) · [Training & recovery](docs/experiments-runner.md) · [Recording, presets & recovery](docs/runner-reference.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
+- **Studies & offline RL:** [Experimental design](docs/design.md) · [Tempe i744 benchmark](docs/benchmark-tempe.md) · [Working with an external AI agent](docs/study.md) · [Investigate a decision](docs/research.md) · [Training & recovery](docs/experiments-runner.md) · [Recording, presets & recovery](docs/runner-reference.md) · [Reports & diagnostics](docs/reports.md) · [Record datasets](docs/collection.md) · [Offline analysis](docs/offline.md) · [Batch learning](docs/batch-learning.md) · [Replay & branching](docs/reconstruction.md)
 - **Scaling & reference:** [Watch in SUMO-GUI](docs/watch.md) · [Make films](docs/films.md) · [Resource planning & benchmarks](docs/performance.md) · [Parallel sweeps](docs/sweeps.md) · [Google Batch & Slurm](docs/deployment.md) · [Cloud spending controls](docs/cloud-budget.md) · [CLI & Python API](docs/interfaces.md) · [Source & test map](docs/coverage.md) · [Changes](docs/changes.md)
 
 ---
@@ -295,7 +300,7 @@ JunctionRL began from doctoral research on traffic signal control and is maintai
 @software{cabrejas_egea_junctionrl,
   author  = {Cabrejas Egea, Alvaro},
   title   = {JunctionRL},
-  version = {0.4.2},
+  version = {0.6.0},
   year    = {2026},
   url     = {https://github.com/ACabrejas/JunctionRL}
 }

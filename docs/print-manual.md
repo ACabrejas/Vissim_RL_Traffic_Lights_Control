@@ -1,6 +1,6 @@
 # Keep a printable copy with an experiment
 
-Someone reopening a study may need the precise meaning of a reward, the settings accepted by a previous release or the order of features in an observation. Keep the PDF from the software revision used to run that study. Give it a filename that includes the version or commit and record that identifier in your experiment notes.
+Someone reopening a study may need the precise meaning of a reward, the settings accepted by a previous release or the order of features in an observation. Keep the PDF from the software revision used to run that study. Save the matching HTML archive alongside it if you need to zoom in on Workbench screenshots or follow local chapter links. Check both files against the release checksums. Give it a filename that includes the version or commit and record that identifier in your experiment notes.
 
 ## Build the PDF
 

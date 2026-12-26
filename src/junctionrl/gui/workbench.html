@@ -11,7 +11,10 @@
 <body class="wb"><a class="wb-skip" href="#view">Skip to content</a>
 <aside id="rail"></aside>
 <div id="canvas"><header id="crumb"></header>
-<main tabindex="-1"><div id="context"></div><div id="toolbar"></div><div id="alerts" role="status"></div><section id="view" tabindex="-1">Opening the local workspace…</section></main></div>
+<main tabindex="-1">
+<button type="button" class="wb-skip jump-runs" data-skip-to="#wb-rows [data-open]">Skip to the first listed run</button>
+<button type="button" class="wb-skip jump-event" data-skip-to=".ji-steps [aria-pressed=true]">Skip to the selected decision</button>
+<div id="context"></div><div id="toolbar"></div><div id="alerts" role="status"></div><section id="view" tabindex="-1">Opening the local workspace…</section></main></div>
 <div id="hint" role="tooltip" hidden></div>
 <dialog id="manual" aria-labelledby="help-heading"></dialog>
 <div id="toast" role="status" hidden></div></body></html>

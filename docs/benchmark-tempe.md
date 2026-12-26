@@ -1,13 +1,28 @@
 # Compare controllers on Sim2Signal Tempe i744
 
-Use the `tempe_i744` preset in JunctionRL 0.4.1 to compare a saved policy and five reference controllers on the same scheduled traffic. The preset also pairs the policy and the queue-based references with a repeatable loss of one queue observation.
+Use the `tempe_i744` preset in JunctionRL 0.6.0 to compare a saved policy and five reference controllers on the same scheduled traffic. The preset also pairs the policy and the queue-based references with a repeatable loss of one queue observation.
 
 ## Run the editable preset
+
+The Workbench and the terminal use the same starting configuration. Choose one route to avoid training twice. To inspect the prepared design without training, stop at **Review study** in the Workbench or after `check-config` in the terminal.
+
+### In the Workbench
+
+Install the [training tools](install.md) with `python -m pip install "junctionrl[gui,experiment]==0.6.0" "matplotlib>=3.8,<4"`. Run `junctionrl-gui --workspace tempe-workspace`. A GUI-only installation supports design and review.
+
+1. Choose **Home → Tempe i744**. In **Scenario**, inspect the four stages, 17 incoming lanes and one-second requests. Keep 300 seconds for the short exercise.
+2. Open **Study → Evaluation**. Under **Held-out evaluation**, inspect the reference controllers and keep **Detector dropout** enabled. Check lane `118_744_0`, fault seed 1041, window 90–240 s and duration 60 s.
+3. Choose **Save draft** and **Review study**. Verify the benchmark source, route windows, checkpoint schedule and workload. If local execution is intended, choose **Run locally**, check the resolved YAML and destination, then **Confirm and run**.
+4. In **Execution**, open the completed job and choose **Inspect study**. In **Held-out results**, inspect the verified variant’s **Clean controller results by draw** and **Matched detector-dropout comparison**. Use **Download comparison data (CSV)** or **Download comparison figure (SVG)** when available. **Open results** leads to the wider [run library](gui.md).
+
+If a download is unavailable, check that reporting finished, Matplotlib was installed when generating the files, and the variant and its checkpoint evidence passed verification. A missing fault measurement is unknown. It cannot be counted as zero.
+
+### In the terminal
 
 Activate a fresh Python environment. Use the [installation guide](install.md) if you need to select a SUMO backend or check your environment.
 
 ```sh
-python -m pip install "junctionrl[experiment]==0.4.1" "matplotlib>=3.8,<4"
+python -m pip install "junctionrl[experiment]==0.6.0" "matplotlib>=3.8,<4"
 junctionrl preset tempe_i744 --output tempe.yaml
 junctionrl check-config --config tempe.yaml --preview
 junctionrl train --config tempe.yaml --run runs/tempe
@@ -17,9 +32,9 @@ junctionrl report --run runs/tempe
 junctionrl verify-report --run runs/tempe
 ```
 
-The default is a workflow check with one CPU PPO learner and two 300-second training episodes. It saves a checkpoint after each episode, scores both on validation window 40 and freezes the final checkpoint for held-out evaluation. The three held-out windows each have a clean arm. The same checkpoint and scheduled routes are used for each corresponding dropout arm. A study using the full source windows sets `environment.duration_s` to 1200 before preview and training. This change applies to training, validation and evaluation. Each episode starts with empty roads and uses a fixed cutoff.
+### What both routes measure
 
-In the [Workbench](gui.md), install the GUI extra and choose **New from preset… → Tempe i744 · public benchmark** in the Experiment Designer. Review the **Held-out evaluation** settings, the source windows and the effective workload before approving a run. Under **Results**, read the clean and matched dropout tables and download the comparison CSV or SVG when the report contains the verified files.
+The default is a workflow check with one CPU PPO learner and two 300-second training episodes. It saves a checkpoint after each episode, scores both on validation window 40 and freezes the final checkpoint for held-out evaluation. The three held-out windows each have a clean arm. The same checkpoint and scheduled routes are used for each corresponding dropout arm. A study using the full source windows sets `environment.duration_s` to 1200 before preview and training. This change applies to training, validation and evaluation. Each episode starts with empty roads and uses a fixed cutoff.
 
 In Python, `junctionrl.experiments.presets.get_preset("tempe_i744")` returns the same editable configuration. An external client can use that configuration in the [study interface](study.md). Review the effective controller settings, fault schedule and workload before approving the study identifier.
 
@@ -73,7 +88,7 @@ With Matplotlib available, the report writes `comparison.csv` and `comparison.sv
 
 ![Mean queue and recorded arrivals for one PPO learner and five references across three matched 300-second Tempe windows, with separate markers for clean and dropout](results/tempe-i744-comparison.svg)
 
-The installed Windows workflow check used one PPO learner and three 300-second held-out windows from the same authored trace. Its figure and 27-row table come from the verified report. For example, in window 51 the learner's dropout changed 55 decision observations, while both arms recorded 261 scheduled, 261 entered, 132 arrived and a mean queue of 32.07 vehicles. Coincident outcomes in this window show why the observation changes and traffic results are recorded separately. [Download the comparison CSV](results/tempe-i744-comparison.csv)
+An earlier Windows workflow check produced the figure above using one PPO learner and three 300-second held-out windows from the same authored trace. Its figure and 27-row table come from the verified report. For example, in window 51 the learner's dropout changed 55 decision observations, while both arms recorded 261 scheduled, 261 entered, 132 arrived and a mean queue of 32.07 vehicles. Coincident outcomes in this window show why the observation changes and traffic results are recorded separately. [Download the comparison CSV](results/tempe-i744-comparison.csv)
 
 Keep the saved run directory, including its manifest, evaluation and validation files, and the learner checkpoint metadata. On a local copy, verify the saved report, regenerate it and verify its new receipt.
 

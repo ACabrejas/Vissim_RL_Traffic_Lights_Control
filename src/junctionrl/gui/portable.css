@@ -12,3 +12,12 @@
 #definitionStatus.port-error:not(:empty){color:#8c3425;background:#fff1ec}
 #restoreDefinition{margin-top:12px}
 #restoreDefinition[hidden]{display:none}
+
+#studio .port-shared{display:none}
+@container designer (max-width:540px){
+  #studio .port-shared{display:block;margin:10px 0 14px}
+  #studio .port-shared+.scroll{display:none}
+  #studio .port-shared>div{padding:7px 0;border-bottom:1px solid var(--line)}
+  #studio .port-shared dt{font-weight:600}
+  #studio .port-shared dd{margin:2px 0 0;font-variant-numeric:tabular-nums}
+}
