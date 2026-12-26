@@ -302,6 +302,13 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
   const {assess,aggregate,differences,spread,csv,metrics,reference,palette,number,display}=Comparison;
   const model=assess(runs),{groups,seeds,blocks,cautions,replication,paired}=model;
   const diff=differences(runs);
+  const metricHelp={
+    vehicle_time_loss_s:'Vehicle-seconds lost relative to ideal travel time. Check vehicle admissions and completions before interpreting a lower total.',
+    mean_queue_vehicles:'Mean number of queued vehicles across the scored window.',
+    vehicle_wait_s:'Vehicle-seconds of waiting during the scored window. Check the service counts alongside the total.',
+    arrived:'Vehicles that completed their trips during the scored window.',
+    inserted:'Vehicles that entered the network during the scored window.'
+  };
   const option=(v,t)=>`<option value="${esc(v)}">${esc(t)}</option>`;
   const swatch=i=>`<i class="cmp-dot" aria-hidden="true" style="background:${palette[i%palette.length]}"></i>`;
   const configTag=g=>`<span class="cmp-id" data-tip="Config ${g.configId} · Same stored settings except the learner seed list">${g.configId}</span>`;
@@ -309,11 +316,15 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
   const List=items=>`<ul>${items.map(msg=>'<li>'+esc(msg)+'</li>').join('')}</ul>`;
   const drawCount=seeds.length;
   const overlap=groups.length?seeds.filter(s=>groups.every(g=>g.rows.has(s))).length:0;
-  const inspection=groups.map((g,i)=>`<tr><th scope="row">${runLink(g,i)}</th>
+  const coverageButton='<button type="button" class="cmp-link cmp-repair" data-show-coverage>Check affected evidence</button>';
+  const inspection=groups.map((g,i)=>{
+    const incomplete=g.expected.filter(seed=>!g.rows.has(seed));
+    return `<tr><th scope="row">${runLink(g,i)}</th>
       <td>${esc(g.run.name)}</td><td>${esc(g.run.learner?.checkpoint||'Missing')}</td>
-      <td>${g.rows.size} / ${g.expected.length}</td>
+      <td>${g.rows.size} / ${g.expected.length}${incomplete.length?`<div class="cmp-gap">Missing seeds ${incomplete.slice(0,8).join(', ')}${incomplete.length>8?' and '+(incomplete.length-8)+' more':''}</div>`:''}</td>
       <td title="${esc(g.run.source)}"><code>${esc(g.run.source?.slice(0,12)||'Unavailable')}</code></td>
-      <td>${g.run.report&&Number.isSafeInteger(g.run.index)?'<a href="/report/'+g.run.index+'" target="_blank" rel="noopener">Report ↗</a>':'Unavailable'}</td></tr>`).join('');
+      <td>${g.run.report&&Number.isSafeInteger(g.run.index)?'<a href="/report/'+g.run.index+'" target="_blank" rel="noopener" aria-label="Source report for '+esc(g.name)+' (opens in new tab)">Report ↗</a>':'No saved report'}</td></tr>`;
+  }).join('');
   container.innerHTML=`<div class="cmp">
     <section class="box cmp-summary">
       <div class="head"><div><h2>Held-out comparison ${help('Each row is one trained learner. A traffic seed specifies a demand draw. Repeating a draw with the same policy does not create another independent learner.')}</h2>
@@ -321,18 +332,20 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
         <div class="cmp-actions"><span class="cmp-status ${paired&&!model.unverified.length?'':'cmp-warn'}">${!paired?'Pairing unavailable':model.unverified.length?'Seeds and counts only':'Matched routes'}</span>
         <button data-csv ${!seeds.length?'disabled':''}>Export CSV ↓</button></div>
       </div>
-      ${blocks.length?'<div class="cmp-block" role="status"><b>Showing individual draws only. Cross-run averages and differences are withheld.</b>'+List(blocks)+'</div>':''}
+      ${blocks.length?'<div class="cmp-block"><b>Showing individual draws only. Cross-run averages and differences are withheld.</b>'+List(blocks)+
+        '<p>Check the affected runs below. For a paired comparison, select runs with the same held-out protocol and complete reports. If routes differ, use runs based on the same saved traffic inputs.</p>'+coverageButton+'</div>':''}
       <div class="cmp-notes"><div>
         <b>Descriptive only</b> · ${replication==='1'?'One distinct learner seed per configuration. Traffic draws do not measure training variability.':'No confidence interval or significance claim is inferred from these runs.'}
-      </div>${cautions.length?List(cautions):''}</div>
+      </div>${cautions.length?List(cautions):''}${!blocks.length&&model.unverified.length?'<p>Open intact reports with route digests to verify matching routes. Treat the displayed differences as provisional.</p>'+coverageButton:''}</div>
       <div class="cmp-filters">
         <label>Traffic outcome<select data-cmp-metric>${Object.entries(metrics).map(([k,v])=>option(k,v.name+' ('+v.unit+')')).join('')}</select></label>
         <label>Reference<select data-cmp-ref ${paired?'':'disabled'}>${option('fixed','Fixed signal')}${option('queue','Queue controller')}${groups.map((g,i)=>option(i,g.name)).join('')}</select></label>
         <label>Held-out traffic<select data-cmp-draw ${seeds.length?'':'disabled'}>${paired?option('all','Mean · all '+seeds.length+' draws'):seeds.length?'':option('none','Unavailable')}${seeds.map(s=>option(s,'Traffic seed '+s)).join('')}</select></label>
       </div>
-      <div class="cmp-results" aria-live="polite"></div>
+      <div class="cmp-announcement" role="status"></div>
+      <div class="cmp-results"></div>
       <details class="cmp-evidence"><summary>Coverage & source reports</summary>
-        <p class="sub">Outcomes come from evaluation.json. Source identifiers refer to the configuration, start time and checkpoint. Select a learner to inspect its run.</p>
+        <p class="sub">Each count is saved held-out draws verified against the manifest, out of draws planned. Open the learner to inspect its measurements. If evidence is missing, open the intact original run folder or finish the original job from Execution.</p>
         <div class="cmp-scroll" tabindex="0" role="region" aria-label="Source reports"><table class="cmp-table"><thead><tr><th>Config · learner seed</th><th>Folder</th><th>Checkpoint</th><th>Verified / planned</th><th>Source</th><th>Evidence</th></tr></thead><tbody>${inspection}</tbody></table></div>
       </details>
     </section>
@@ -345,7 +358,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       <p class="sub cmp-trade-count"></p>
       <div class="cmp-cloud"><div class="cmp-plot"></div><div class="cmp-selection"></div></div>
       <div class="cmp-key">${groups.map((g,i)=>'<span>'+swatch(i)+esc(g.name)+'</span>').join('')}</div>
-      <p class="sub">Each observation is one learner on one held-out traffic draw. Draws from the same learner share a trained policy. Axes fit the visible data.</p>
+      <p class="sub">Each observation is one learner on one held-out traffic draw. Draws from the same learner share a trained policy. Focus a point and use arrow keys to move through the positions. Axes fit the visible data.</p>
     </details>`:''}
 
     <section class="box cmp-config"><div class="head"><h2>Configuration differences</h2><span class="tag">${diff.length} changed settings</span></div>
@@ -356,6 +369,12 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     </section>
   </div>`;
   const el=q=>container.querySelector(q);
+  function focusCoverage(){
+    const section=el('.cmp-evidence');section.open=true;
+    section.querySelector('summary').focus();
+  }
+  const bindCoverage=host=>host.querySelectorAll('[data-show-coverage]').forEach(button=>button.onclick=focusCoverage);
+  bindCoverage(container);
   const chosen=()=>[el('[data-cmp-metric]').value,el('[data-cmp-ref]').value,
     el('[data-cmp-draw]').value==='all'?null:Number(el('[data-cmp-draw]').value)];
   function setupTrade(){
@@ -381,7 +400,12 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       reset.disabled=seed===null;
       plot.replaceChildren();info.replaceChildren();
       if(!data||data.limited||!data.points.length){
-        caption.textContent=data?.limited?'Choose one held-out traffic draw above to plot at most 1,200 observations.':'No complete observations for this pair of outcomes.';
+        caption.textContent=data?.limited?'Choose one held-out traffic draw to plot up to 1,200 observations.':'No complete observations for these outcomes. Choose a different outcome or check coverage.';
+        const next=document.createElement('button');
+        next.className='cmp-link cmp-repair';
+        next.textContent=data?.limited?'Choose held-out traffic':'Check affected evidence';
+        next.onclick=data?.limited?()=>el('[data-cmp-draw]').focus():focusCoverage;
+        info.append(next);
         return;
       }
       const {count,missing,points}=data;
@@ -406,23 +430,33 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
         ${points.map((p,i)=>{
           const n=p.observations.length;
           const radius=n===1?6:n<10?10:14;
-          return `<g tabindex="0" role="button" aria-label="${esc(label(p))}" data-tip="${esc(label(p))}" data-trade-mark="${i}" transform="translate(${X(p.x)} ${Y(p.y)})">
+          return `<g tabindex="-1" role="button" aria-label="${esc(label(p))}" data-tip="${esc(label(p))}" data-trade-mark="${i}" transform="translate(${X(p.x)} ${Y(p.y)})">
             <circle class="cmp-halo" r="${radius+4}"/><circle r="${radius}" stroke="white" stroke-width="1.5" fill="${n===1?palette[p.observations[0].index]:'#1c3b53'}"/>
             ${n>1?'<text y="3.5" text-anchor="middle">'+(n>99?'99+':n)+'</text>':''}</g>`;
         }).join('')}</svg>`;
       const marks=plot.querySelectorAll('[data-trade-mark]');
       function focus(i){
         selected=i;
-        marks.forEach((m,k)=>m.setAttribute('aria-pressed',k===i));
+        marks.forEach((m,k)=>{
+          m.setAttribute('aria-pressed',k===i);m.setAttribute('tabindex',k===i?'0':'-1');
+        });
         const p=points[i];
         info.innerHTML=`<strong>Selected position</strong>
           <div>${esc(name(x))}<b>${fmt(p.x)}</b></div><div>${esc(name(y))}<b>${fmt(p.y)}</b></div>
           <small>Filter by traffic seed</small>${p.observations.map(o=>`<button data-trade-seed="${o.traffic}" ${o.traffic===seed?'disabled':''}>${swatch(o.index)}${esc(groups[o.index].name)} · traffic ${o.traffic}</button>`).join('')}`;
-        info.querySelectorAll('[data-trade-seed]').forEach(b=>b.onclick=()=>filter(Number(b.dataset.tradeSeed)));
+        info.querySelectorAll('[data-trade-seed]').forEach(b=>b.onclick=()=>{
+          filter(Number(b.dataset.tradeSeed));el('[data-cmp-draw]').focus();
+        });
       }
       marks.forEach((mark,i)=>{
         mark.onclick=()=>focus(i);
-        mark.onkeydown=e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();focus(i)}};
+        mark.onkeydown=e=>{
+          const keys={ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:marks.length-1,Enter:i,' ':i};
+          if(!Object.hasOwn(keys,e.key))return;
+          e.preventDefault();
+          const next=Math.min(marks.length-1,Math.max(0,keys[e.key]));
+          focus(next);marks[next].focus();
+        };
       });
       focus(Math.min(selected,points.length-1));
     }
@@ -445,7 +479,8 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
 
   function render(){
     if(!seeds.length){
-      el('.cmp-results').innerHTML='<p class="cmp-block">No held-out traffic is declared in these manifests. Configuration details remain available below.</p>';
+      el('.cmp-results').innerHTML='<p class="cmp-block">These manifests declare no held-out traffic. Open coverage to identify the selected runs and check their source reports.</p>'+coverageButton;
+      bindCoverage(el('.cmp-results'));
       return;
     }
     const [metric,ref,seed]=chosen();
@@ -469,7 +504,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
     const bar=(v,i)=>v===null?'—':`<span class="cmp-track" aria-hidden="true"><i style="left:${v<0?50-width(v):50}%;width:${width(v)}%;background:${palette[i%palette.length]}"></i></span><b>${signed(v)}</b>`;
     const counts=values=>values.map(n=>number(n,seed===null?1:0)).join(' / ');
     const invalid=rows.some(r=>r.pairs!==r.expected);
-    const notes=paired?(invalid?'<p class="cmp-block">A learner value, matching reference or scheduled count is unavailable. Its difference is withheld. Missing values are shown as —.</p>':''):'';
+    const notes=paired&&invalid?'<div class="cmp-block"><p>A learner value, matching reference or scheduled count is unavailable. Its difference is withheld. Try another outcome or draw, or open coverage to locate the source reports.</p>'+coverageButton+'</div>':'';
     const detail=paired&&seed===null&&seeds.length>1&&seeds.length<=50?
       '<details class="cmp-draws"><summary>Individual traffic draws · '+esc(name)+' ('+esc(unit)+')</summary>'+
       '<div class="cmp-scroll"><table class="cmp-table"><thead><tr><th>Traffic seed</th>'+
@@ -479,7 +514,8 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       '</tbody></table></div></details>':'';
     const preference=lower?'Lower values only support a benefit when service and exposure are comparable':'Higher values indicate more traffic service';
     const meta=seed===null?'Mean of paired draws':'Traffic seed '+seed;
-    el('.cmp-results').innerHTML=`<div class="cmp-meta"><strong>${name} · ${unit}</strong><span>${meta} · ${preference}</span></div>
+    el('.cmp-announcement').textContent=name+' · '+meta+' · '+rows.length+' learner rows.'+(invalid&&paired?' Some differences are withheld.':'');
+    el('.cmp-results').innerHTML=`<div class="cmp-meta"><strong>${name} · ${unit} ${help(metricHelp[metric])}</strong><span>${meta} · ${preference}</span></div>
       <div class="cmp-scroll">
         <table class="cmp-table cmp-outcomes"><thead><tr>
           <th>Config · learner seed</th><th>Learner</th>
@@ -504,6 +540,7 @@ if(typeof window!=='undefined')window.renderComparison=function renderComparison
       select.value=button.dataset.drawId;select.dispatchEvent(new Event('change',{bubbles:true}));select.focus();
     });
     container.querySelectorAll('[data-open]').forEach(button=>button.onclick=()=>openRun(groups[Number(button.dataset.open)].run.index));
+    bindCoverage(el('.cmp-results'));
   }
   container.querySelectorAll('.cmp-filters select').forEach(s=>s.onchange=render);
   el('[data-csv]').onclick=()=>{

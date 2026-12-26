@@ -46,8 +46,11 @@
 #rnPins:empty,#rnClaims:empty{display:none}
 #rnTray{border-color:#92c9bf;align-self:start;gap:8px}
 #rnTray .rn-scroll{max-height:310px;overflow:auto}
-#rnTray .rn-row button{font-size:13px}
-.ji-grid.rn-pinned>section:last-child{grid-column:1/-1}
+#rnTray .rn-row button{font-size:.875rem}
+.ji-grid #rnTray{grid-column:1/-1}
+.rn :is(.rn-pin,.rn-fine,.rn-save span){font-size:.875rem}
+.rn .rn-source button,#rnTray button,.rn-warn button{min-height:36px}
+.rn [data-citation-unavailable]:focus{outline:2px solid #00675c;outline-offset:4px}
 @media(max-width:900px){
   .rn-columns{grid-template-columns:minmax(0,1fr)}
   .rn-save span{flex-basis:100%}

@@ -126,7 +126,7 @@ Requires `"junctionrl[gui,experiment]"` to train locally, or `"junctionrl[gui]"`
 junctionrl-gui --workspace my-study
 ```
 
-Open **Experiment Designer** from **Dashboard** to inspect the bounded demonstration or start an editable draft via **New from preset…**, queue and monitor local CPU jobs in **Execution**, compare service and congestion in **Results**, and inspect individual signal decisions in **Inspector**. Opening a finished run folder (`junctionrl-gui runs/preset-demo`) needs neither SUMO nor the trained model.
+Choose **Home → Start with demo** for a short example. Open **Study** in Designer to compare two signal timings, then save the draft. **Execution** tracks approved jobs. In **Results**, check service and congestion together, then use **Inspector** to trace a decision. Opening a finished run folder (`junctionrl-gui runs/preset-demo`) needs neither SUMO nor the trained model.
 
 ### 3. Editable preset to verified report (CLI)
 
@@ -164,11 +164,11 @@ In Python, call `junctionrl.study.discover()` (which includes an editable `examp
 
 ### Local browser workbench
 
-`junctionrl-gui` serves a private loopback (`127.0.0.1`) interface organised into **six primary views** (**Dashboard**, **Experiment Designer**, **Execution**, **Results**, **Inspector**, and **Settings**) alongside library views (**Experiments**, **Compare**, **Saved studies**, and **Notebook**):
+`junctionrl-gui` serves a private loopback (`127.0.0.1`) interface organised into **six primary views** for **Home**, **Studies**, **Execution**, **Results**, **Notebook** and **Settings**.
 
 [![JunctionRL Workbench Designer showing protected_cross stages, directional demand profiles, and live simulated-time Study Budget](docs/gui/designer.png)](docs/gui.md#1-design-a-short-experiment)
 
-- **Dashboard & Experiment Designer** — Start from shared presets (**New from preset…**), preview effective settings and workload via the same study preview used by the CLI/Python API, configure optional explicit recording caps (new research drafts omit the old 1 MB default), inspect reviewed timing settings, and verify disjoint seeds before launch.
+- **Home, Studies & Designer** — Start from shared presets (**New from preset…**), preview effective settings and workload via the same study preview used by the CLI/Python API, configure optional explicit recording caps (new research drafts omit the old 1 MB default), inspect reviewed timing settings, and verify disjoint seeds before launch.
 - **Execution (local queue & truthful progress)** — Approved jobs enter a persistent local queue; **Execution** separates live attempt-scoped learner activity from committed checkpoints, exposes logs, cancellation, explicit recovery (including linked-copy recovery when a saved recording cap blocks resume), **Inspect study** for external-agent runs, and **Batch history**.
 - **Results, Inspector & Settings** — Compare learners on matched route digests with scheduled, entered, and arrived service counts alongside time loss, trace individual requested vs. executed signal decisions, and manage workspace storage/display preferences and **Settings → Cloud → Allow cloud spending**.
 

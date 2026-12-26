@@ -77,3 +77,15 @@
   .cr-controls [data-action=full]{grid-column:span 5}
   .cr-controls:has([data-action=full][hidden]) button{grid-column:span 4}
 }
+.cr-range-picker{margin-top:12px;border-top:1px solid #e0e8ee;padding-top:10px}
+.cr-range-picker summary{cursor:pointer;color:#006452;font-weight:600}
+.cr-range-form{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin-top:8px}
+.cr-range-form label{display:grid;gap:4px}
+.cr-range-form input{width:9ch;min-height:36px;color:inherit;background:#fff;border:1px solid #7690a0;border-radius:6px;padding:4px 6px;font:inherit}
+.cr-range-form input[aria-invalid=true]{border:2px solid #a43124}
+.cr-range-form button{min-height:36px}
+.cr-range-form button[aria-disabled=true]{color:#53697a;background:#f0f4f6;cursor:default}
+.cr-range-status{margin:6px 0 0;color:#36586e}
+.cr-range-form:has([aria-invalid=true])+.cr-range-status{color:#8a3128}
+.cr-card :is(.cr-caption,.cr-jump,.cr-overlap,.cr-pin-head,.cr-spread,.cr-spread summary){font-size:.875rem}
+.cr-card :is(.cr-controls,.cr-legend,.cr-jump,.cr-pinned) button{min-height:34px}

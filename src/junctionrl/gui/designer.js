@@ -3,6 +3,7 @@ window.Designer=(()=>{
   const pages=['Scenario','Controller','Study','Proposal'];
   const sessions=new Map();
   const clone=structuredClone;
+  const presetNames={demo:'Demonstration',research:'Research example',tempe_i744:'Tempe i744 · public benchmark'};
   let session,run,active=false,review=false,epoch=0,timer,validationRequest;
   const current=()=>session.entries.find(e=>e.draft.id===session.id);
   const key=s=>'junctionrl:studio:1:'+s.source;
@@ -34,7 +35,7 @@ window.Designer=(()=>{
         }catch{}
         const snapshot=e.recovery||e.undo;
         if(!snapshot)continue;
-        entries.push({draft:snapshot.draft,origin:snapshot.origin,dirty:true,
+        entries.push({draft:snapshot.draft,origin:snapshot.origin,dirty:true,preset:e.preset,
           partial:e.draft.revision!==snapshot.draft.revision,token:e.token,savedAt:e.savedAt,recording:e.recording});
       }
       sessionStorage.setItem(key(s),JSON.stringify({id:s.id,page:s.page,entries}));
@@ -45,39 +46,40 @@ window.Designer=(()=>{
     if(!run.config.environment)return;
     if(sessions.has(run.source)){
       session=sessions.get(run.source);
-      const requested=location.hash.split('/')[1];
-      if(requested&&session.entries.some(e=>e.draft.id===requested))session.id=requested;
-      else if(!requested)return;
-      else{sessions.delete(run.source);attach(sourceRun);return}
       return;
     }
     const s={source:run.source,entries:[],page:0,id:null,notice:'',caps:null};
     session=s;
     sessions.set(run.source,s);
     const starter=newDraft('Study 1');
-    const requested=location.hash.split('/')[1];
     let recovery=null;
     try{recovery=JSON.parse(sessionStorage.getItem(key(s)))}catch{}
-    s.ready=Promise.all([fetch('/capabilities').then(r=>r.json()),fetch('/drafts/'+run.source).then(r=>r.json()),
+    s.ready=Promise.all([fetch('/capabilities').then(r=>r.json()),draftLibrary(run.source),
       fetch('/presets').then(r=>r.ok?r.json():{}).catch(()=>({}))])
       .then(([caps,library,presets])=>{
         s.caps=caps; s.presets=presets;
-        let bad=library.skipped;
-        for(const item of [...(recovery?.entries||[]),...library.items]){
-          try{
-            const d=Study.checkDraft(item.draft);
-            if(d.source!==sourceRun.source||s.entries.some(e=>e.draft.id===d.id))continue;
-            if(item.partial)s.notice='Recovered the last complete settings. An unfinished field was skipped.';
-            s.entries.push({draft:d,dirty:!!item.dirty,origin:item.origin,token:item.token,savedAt:item.savedAt,recording:item.recording,
-              recovery:{draft:clone(d),origin:item.origin}});
-          }catch{bad++}
-        }
-        if(bad)s.notice=bad+' unreadable local draft(s) skipped. Your run is unchanged.';
+        loadEntries(s,[...(recovery?.entries||[]),...library.items],library.skipped);
         if(!s.entries.length)s.entries.push({draft:starter,dirty:true,recovery:{draft:clone(starter)}});
-        s.id=s.entries.find(e=>e.draft.id===(requested||recovery?.id))?.draft.id||s.entries[0].draft.id;
-        if(requested&&requested!==s.id)s.notice='The linked draft is unavailable. Showing another draft for this source.';
+        s.id=s.entries.find(e=>e.draft.id===recovery?.id)?.draft.id||s.entries[0].draft.id;
         s.page=pages[recovery?.page]?recovery.page:0;
       }).catch(()=>{s.error='Could not read the designer catalogue or draft library. Reload the local studio.'});
+  }
+  async function draftLibrary(source){
+    const response=await fetch('/drafts/'+encodeURIComponent(source));
+    if(!response.ok)throw Error('Could not read the local drafts.');
+    return response.json();
+  }
+  function loadEntries(owner,items,bad=0){
+    for(const item of items){
+      try{
+        const d=Study.checkDraft(item.draft);
+        if(d.source!==owner.source||owner.entries.some(entry=>entry.draft.id===d.id))continue;
+        if(item.partial)owner.notice='Recovered the last complete settings. An unfinished field was skipped.';
+        owner.entries.push({draft:d,dirty:!!item.dirty,origin:item.origin,token:item.token,savedAt:item.savedAt,recording:item.recording,preset:item.preset,
+          recovery:{draft:clone(d),origin:item.origin}});
+      }catch{bad++}
+    }
+    if(bad)owner.notice=bad+' unreadable local drafts were skipped. Check the workspace for the original draft.';
   }
   function add(d,origin=null){
     session.entries.unshift({draft:d,dirty:true,origin,recovery:{draft:clone(d),origin}});
@@ -86,14 +88,15 @@ window.Designer=(()=>{
     remember();
   }
   async function fork(){
-    const s=session;
+    const s=session,n=++epoch;
     await s.ready;
-    if(s!==session||s.error)return;
+    if(s!==session||n!==epoch)return;
+    if(s.error){go(2);return}
     const e=current();
     if(e.draft.revision>1||e.savedAt||session.entries.length>1||e.draft.name!=='Study 1')
       add(newDraft('Study '+(session.entries.length+1)));
     session.page=0;
-    go(2);
+    goToDraft(2,'#draftName');
     $('#draftName')?.select();
   }
   function leave(){
@@ -102,11 +105,68 @@ window.Designer=(()=>{
   }
   async function render(container,k){
     const n=++epoch;
+    const owner=session;
     active=true;review=k===3;
-    if(!session.caps){container.textContent='Opening local drafts…';await session.ready}
-    if(n!==epoch||!active)return;
-    if(session.error){container.textContent=session.error;return}
+    const live=()=>n===epoch&&active&&owner===session;
+    const [segment,requested,...extra]=location.hash.slice(1).split('/');
+    const suffix=segment===(review?'review':'designer')?requested:undefined;
+    const direct=segment===(review?'review':'designer')&&requested!==undefined;
+    if(!owner.caps){
+      container.innerHTML='<p role="status">Opening local drafts…</p>';
+      await owner.ready;
+    }
+    if(!live())return;
+    if(owner.error){openProblem(container,'Draft library unavailable',owner.error);return}
+    if(direct){
+      if(!extra.length&&review&&suffix==='import'&&window.Portable){
+        openImport(container,owner,live);
+        return;
+      }
+      if(!extra.length&&!review&&['new-demo','new-research'].includes(suffix)){
+        const preset=suffix.slice(4);
+        if(!createPreset(preset)){
+          openProblem(container,'Preset unavailable','Open Studies and choose another starting point.');
+          return;
+        }
+        draw();
+        $('#designer-title').focus();
+        return;
+      }
+      if(extra.length||!/^[0-9a-f-]{36}$/.test(suffix)){
+        openProblem(container,'Draft unavailable','Use the original study link or find the draft in Studies.');
+        return;
+      }
+      if(!owner.entries.some(entry=>entry.draft.id===suffix)){
+        try{
+          const library=await draftLibrary(owner.source);
+          if(!live())return;
+          loadEntries(owner,library.items,library.skipped);
+        }catch(err){
+          if(live())openProblem(container,'Draft library unavailable',err.message+' Retry by reloading this link.');
+          return;
+        }
+      }
+      if(!owner.entries.some(entry=>entry.draft.id===suffix)){
+        openProblem(container,'Draft unavailable','Check that you opened the original workspace and source run, then find the draft in Studies.');
+        return;
+      }
+      owner.id=suffix;
+    }
     draw();
+  }
+  function openProblem(container,title,message){
+    container.innerHTML=`<section class="box d-route"><h2 id="designer-title" tabindex="-1">${esc(title)}</h2>
+      <p>${esc(message)}</p><a class="action" href="#studies">Open Studies</a></section>`;
+    $('#designer-title').focus();
+  }
+  function openImport(container,owner,live){
+    container.innerHTML=`<section class="box d-route" aria-labelledby="designer-title">
+      <h2 id="designer-title" tabindex="-1">Import a study definition</h2>
+      <p>Choose a JunctionRL definition JSON file exported with package ${esc(owner.caps.version)}. Review its check result before opening a separate editable draft.</p>
+      ${Planner.definitionImport()}
+      </section>`;
+    $('#designer-title').focus();
+    bindDefinitionImport({source:owner.source,version:owner.caps.version,local:Promise.resolve(null),live});
   }
   function notify(message){
     if($('#d-message'))$('#d-message').textContent=message;
@@ -122,11 +182,17 @@ window.Designer=(()=>{
     const e=current(),d=e.draft;
     remember();
     history.replaceState(history.state,'','#'+(review?'review':'designer')+'/'+d.id);
+    const preset=e.preset&&session.presets[e.preset];
     $('#view').innerHTML=`<div id="studio">
+    <h1 class="d-title-heading" id="designer-title" tabindex="-1">${review?'Review & jobs':'Experiment Designer'}</h1>
+    ${preset&&!review?`<details class="d-preset-note" ${matchMedia('(min-width: 761px)').matches?'open':''}><summary>${esc(presetNames[e.preset]??e.preset)} · original preset</summary>
+      <p>${esc(preset.description)} Check Study budget for current totals after edits.</p>
+      <ul>${(preset.assumptions||[]).map(assumption=>'<li>'+esc(assumption)+'</li>').join('')}</ul></details>`:''}
     <div class="d-toolbar">
       <div class="d-title">
-        <select id="library" aria-label="Open local draft">${session.entries.map((ent,i)=>`<option value="${i}" ${ent===e?'selected':''}>${esc(ent.draft.name)}${ent.dirty?' *':''}</option>`).join('')}</select>
-        <div><input id="draftName" aria-label="Draft name" data-field="name" maxlength="100" value="${esc(d.name)}"><small id="d-saved"></small></div>
+        <div><label for="library">Open local draft</label>
+          <select id="library">${session.entries.map((ent,i)=>`<option value="${i}" ${ent===e?'selected':''}>${esc(ent.draft.name)}${ent.dirty?' (unsaved)':''}</option>`).join('')}</select></div>
+        <div><label for="draftName">Draft name</label><input id="draftName" data-field="name" aria-describedby="d-saved" maxlength="100" value="${esc(d.name)}"><small id="d-saved"></small></div>
       </div>
       <div class="d-actions">
         <button id="undoDraft">Undo</button><button id="duplicate">Duplicate</button>
@@ -137,11 +203,14 @@ window.Designer=(()=>{
         </div></details>
       </div>
     </div>
-    <p id="d-message" role="status"></p><button id="miniBudget">Study budget ↓</button>
+    <p id="d-message" role="status"></p>
+    <section id="d-validation" class="d-validation" aria-labelledby="d-validation-title" tabindex="-1" hidden>
+      <h3 id="d-validation-title">Settings to resolve</h3><ul></ul></section>
+    <button id="miniBudget">Study budget ↓</button>
     <div class="d-layout"><div class="d-main">
-      ${review?'':`<nav class="d-pages" aria-label="Designer sections">${pages.map((t,i)=>`<button data-page="${i}" ${i===session.page?'aria-current="page"':''}><span>${i+1}</span>${t}</button>`).join('')}</nav>`}
-      <div id="d-panel"></div></div>
-      <aside id="d-aside" class="box"></aside>
+      ${review?'':`<nav class="d-pages" aria-label="Designer sections">${pages.map((t,i)=>`<button data-page="${i}" ${i===session.page?'aria-current="step"':''}>${i===3?'Proposal (optional)':`<span aria-hidden="true">${i+1}</span>${t}`}</button>`).join('')}</nav>`}
+      <div id="d-panel" role="region" aria-label="${review?'Study review':pages[session.page]+' settings'}" tabindex="-1"></div></div>
+      <aside id="d-aside" class="box" aria-label="Study budget" tabindex="-1"></aside>
     </div></div>`;
     const sectionTabs=document.querySelector('.d-pages');
     if(sectionTabs)document.querySelector('.d-layout').before(sectionTabs);
@@ -151,38 +220,44 @@ window.Designer=(()=>{
     $('#library').onchange=ev=>{
       session.id=session.entries[+ev.target.value].draft.id;
       remember();draw();
+      $('#library').focus({preventScroll:true});
     };
     $('#draftName').oninput=ev=>{
       mutate(()=>d.name=ev.target.value,'name');
-      $('#library').selectedOptions[0].textContent=d.name+' *';
+      $('#library').selectedOptions[0].textContent=d.name+' (unsaved)';
     };
     $('#saveDraft').onclick=save;
     $('#duplicate').onclick=()=>{
       const next={...clone(d),id:crypto.randomUUID(),revision:1,name:d.name.slice(0,94)+' copy'};
-      add(next);go(2);
+      add(next);goToDraft(2,'#draftName');
     };
     $('#undoDraft').onclick=()=>{
       const revision=d.revision+1;
       Object.assign(e,e.undo,{dirty:true,undo:null});
       e.draft.revision=revision;
       remember();draw();
+      ($('#undoDraft').disabled?$('#draftName'):$('#undoDraft')).focus({preventScroll:true});
     };
     $('#resetDraft').onclick=()=>{
       if(!window.confirm('Replace this draft with the source settings? Undo is available.'))return;
       mutate(()=>{Object.assign(d,{config:sourceConfig(),comparison:{path:'environment.decision_s',values:[]},workers:1});e.origin=null},'reset');
       draw();notify('Restored source settings. Undo is available.');
+      $('#undoDraft').focus({preventScroll:true});
     };
     $('#exportDraft').onclick=async()=>{
       $('.d-tools').open=false;
+      $('.d-tools summary').focus({preventScroll:true});
       const snapshot=clone(d),result=await validate(snapshot);
+      if(!active||current()!==e||snapshot.revision!==d.revision)return;
       try{
-        if(result.errors.length)throw Error('Resolve the settings before exporting. Save draft keeps unfinished work locally.');
+        if(result.errors.length){showIssues(result,{focus:true});return}
         download('draft',snapshot);
         notify('Draft exported.');
       }catch(err){notify(err.message)}
     };
     $('#importDraft').onclick=()=>{
       $('.d-tools').open=false;
+      $('.d-tools summary').focus({preventScroll:true});
       pickFile(async data=>{
         const imported=Study.checkDraft(data);
         if(imported.source!==run.source)throw Error('This draft belongs to a different source run or checkpoint.');
@@ -190,10 +265,10 @@ window.Designer=(()=>{
         if(!active||e!==current())return;
         if(result.errors.length)throw Error('Cannot import draft. '+result.errors[0].message);
         const copy={...imported,id:crypto.randomUUID()};
-        add(copy);go(2);notify('Imported as an independent draft.');
+        add(copy);goToDraft(2,'#draftName');notify('Imported as an independent draft.');
       });
     };
-    document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(+b.dataset.page));
+    document.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>page(+b.dataset.page,true));
     const update=changes=>{
       mutate(()=>{
         for(const [path,value] of Object.entries(changes)){
@@ -204,7 +279,7 @@ window.Designer=(()=>{
         }
       },Object.keys(changes).join('|'));
     };
-    const api={draft:d,config:d.config,run,caps:session.caps,update,change:(k,v)=>update({[k]:v}),
+    const api={draft:d,config:d.config,run,caps:session.caps,update,requestReview,change:(k,v)=>update({[k]:v}),
       getRecording:()=>e.recording,
       keepRecording:settings=>{e.recording=clone(settings);remember()},
       restoreEvaluation:field=>e.evaluationSettings?.get(d.config.environment.scenario)?.get(field),
@@ -220,15 +295,27 @@ window.Designer=(()=>{
     if(!review&&session.page===1&&d.config.algorithm.device&&d.config.algorithm.device!=='cpu'){
       const note=document.createElement('div');
       note.className='box d-block';
-      note.innerHTML='<h2>Local execution requires CPU</h2><p>Current device: '+esc(d.config.algorithm.device)+'. Changing device updates the study definition.</p><button id="useCPU">Use CPU in this draft</button>';
+      note.innerHTML='<h2>Local execution requires CPU</h2><p>Current device: '+esc(d.config.algorithm.device)+'. Changing device updates the study definition.</p><button id="useCPU" data-field="algorithm.device">Use CPU in this draft</button>';
       panel.prepend(note);
-      note.querySelector('button').onclick=()=>{update({'algorithm.device':'cpu'});draw()};
+      note.querySelector('button').onclick=()=>{
+        update({'algorithm.device':'cpu'});draw();
+        control('algorithm.name')?.focus();
+      };
     }
+    if(e.lastCheck?.stamp===fingerprint(d))showIssues(e.lastCheck.result);
     schedule(0);
   }
-  function page(i){
+  function goToDraft(k,target='#designer-title'){
+    const base=k===3?'review':'designer';
+    if(location.hash.slice(1).split('/')[0]===base)
+      history.replaceState(history.state,'','#'+base+'/'+current().draft.id);
+    go(k);
+    $(target)?.focus();
+  }
+  function page(i,focus=false){
     session.page=i;remember();
     if(review)go(2);else draw();
+    if(focus)$('#d-panel').focus();
   }
   function mutate(fn,field){
     const e=current(),time=Date.now();
@@ -236,14 +323,13 @@ window.Designer=(()=>{
       e.undo={draft:clone(e.draft),origin:e.origin};
     e.lastField=field;e.lastTime=time;
     fn(); e.draft.revision++;e.dirty=true;
-    $('#library').selectedOptions[0].textContent=e.draft.name+' *';
+    $('#library').selectedOptions[0].textContent=e.draft.name+' (unsaved)';
     if(e.origin)e.origin={...e.origin,modified:true};
     remember();savedLabel();notify('');
     if($('#proposalPreview')&&field==='name')proposalPage($('#d-panel'),{draft:e.draft});
     if(field==='name'){
       const label=$('#reviewDraftLabel');
       if(label)label.textContent='Revision '+e.draft.revision+' · '+e.draft.name;
-      return;
     }
     schedule(230);
   }
@@ -257,11 +343,22 @@ window.Designer=(()=>{
       e.dirty=e.draft.revision!==d.revision;
       remember(owner);
       if(active&&current()===e){
-        $('#library').selectedOptions[0].textContent=e.draft.name+(e.dirty?' *':'');
+        $('#library').selectedOptions[0].textContent=e.draft.name+(e.dirty?' (unsaved)':'');
         notify('Saved locally. Source run unchanged.');
       }
-    }catch(err){if(active&&current()===e)notify(err.message)}
-    finally{e.saving=false;if(active&&current()===e)savedLabel()}
+    }catch(err){
+      if(active&&current()===e){
+        if(err.path)showIssues({errors:[err]},{focus:true});
+        else notify(err.message);
+      }
+    }finally{
+      e.saving=false;
+      if(active&&current()===e){
+        savedLabel();
+        if(document.activeElement===document.body)
+          ($('#saveDraft').disabled?$('#draftName'):$('#saveDraft')).focus({preventScroll:true});
+      }
+    }
   }
   async function validate(d,signal){
     const result={errors:[],warnings:[],variants:[],summary:null};
@@ -288,6 +385,7 @@ window.Designer=(()=>{
         }
         if(result.variants.some(v=>v.config.algorithm.device!=='cpu')){
           result.localReason='Choose CPU in Controller to prepare local execution.';
+          result.localReasonPath='algorithm.device';
         }else{
           try{
             const plan=await post('/study/preview',{schemaVersion:1,target:'local',
@@ -341,48 +439,103 @@ window.Designer=(()=>{
     if(!trigger)return;
     trigger.onclick=()=>{
       const choices=Object.entries(session.presets).filter(([,p])=>p.config?.environment?.kind==='junction');
-      const names={demo:'Quick demonstration',research:'Research example',tempe_i744:'Tempe i744 · public benchmark'};
       if(!choices.length){notify('No compatible presets are available.');return}
       const dialog=document.createElement('dialog');
       dialog.className='d-presets';
-      dialog.innerHTML=`<h2>Start from a preset</h2><p>Creates a separate editable draft. Your current draft stays available.</p>
-        ${choices.map(([key,p],i)=>`<section><h3>${esc(p.label??names[key]??key)}</h3>
+      dialog.setAttribute('aria-labelledby','d-preset-title');
+      dialog.innerHTML=`<h2 tabindex="-1" id="d-preset-title">Start from a preset</h2><p>Creates a separate editable draft. Your current draft stays available.</p>
+        ${choices.map(([key,p],i)=>`<section><h3>${esc(p.label??presetNames[key]??key)}</h3>
           <p>${esc(p.description)}</p>
           <ul>${(p.assumptions||[]).map(a=>'<li>'+esc(a)+'</li>').join('')}</ul>
-          <button type="button" data-preset="${i}">Create editable draft</button></section>`).join('')}
+          <button type="button" data-preset="${i}" aria-label="Create editable draft from ${esc(p.label??presetNames[key]??key)}">Create editable draft</button></section>`).join('')}
         <form method="dialog"><button>Close</button></form>`;
       dialog.addEventListener('close',()=>dialog.remove(),{once:true});
       dialog.querySelectorAll('[data-preset]').forEach(button=>button.onclick=()=>{
-        const [key,p]=choices[Number(button.dataset.preset)];
-        const draft=newDraft(key==='demo'?'Demonstration':p.label??names[key]??key);
-        draft.config=clone(p.config);
+        const [key]=choices[Number(button.dataset.preset)];
         dialog.close();
-        add(draft);go(2);
+        if(createPreset(key))goToDraft(2,'#draftName');
       });
       $('#studio').append(dialog);
       dialog.showModal();
+      $('#d-preset-title').focus();
     };
   }
-  const fingerprint=d=>JSON.stringify([d.config,d.comparison,d.workers]);
+  function createPreset(key){
+    const preset=session.presets[key];
+    if(preset?.config?.environment?.kind!=='junction')return false;
+    const draft=newDraft(preset.label??presetNames[key]??key);
+    draft.config=clone(preset.config);
+    add(draft);
+    current().preset=key;
+    remember();
+    return true;
+  }
+  const fingerprint=d=>JSON.stringify([d.name,d.config,d.comparison,d.workers]);
   function section(path){
     if(/^(training|comparison|validation|evaluation|workers)/.test(path))return 2;
     if(/^(algorithm|environment\.(reward|interval_reward))/.test(path))return 1;
     return 0;
   }
   function control(path){
-    const elements=[...document.querySelectorAll('[data-field]')];
+    const elements=[...document.querySelectorAll('#studio [data-field]')];
     return elements.find(el=>el.dataset.field===path)||
       elements.find(el=>path.startsWith(el.dataset.field+'.')&&el.dataset.field.startsWith('evaluation.'));
   }
   function route(path){
-    page(section(path));
-    const el=control(path)||control(path.startsWith('algorithm')?'algorithm.name':'environment.scenario');
-    if(el){
-      const details=el.closest('details');if(details)details.open=true;
-      el.focus({preventScroll:true});el.scrollIntoView({block:'center'});
+    if(review||!control(path))page(section(path));
+    const field=control(path)||$('#d-panel');
+    for(let parent=field.parentElement;parent;parent=parent.parentElement)
+      if(parent.tagName==='DETAILS')parent.open=true;
+    field.focus({preventScroll:true});
+    field.scrollIntoView({block:'center'});
+  }
+  function showIssues(result,{focus=false}={}){
+    const summary=$('#d-validation'),list=summary.querySelector('ul');
+    const errorsByField=new Map();
+    for(const issue of result.errors){
+      const field=control(issue.path);
+      if(field){
+        if(!errorsByField.has(field))errorsByField.set(field,new Set());
+        errorsByField.get(field).add(issue.message);
+      }
+    }
+    for(const field of document.querySelectorAll('#studio [data-validation-error]')){
+      const id=field.dataset.validationError;
+      document.getElementById(id)?.remove();
+      const description=(field.getAttribute('aria-describedby')||'').split(/\s+/).filter(part=>part&&part!==id);
+      if(description.length)field.setAttribute('aria-describedby',description.join(' '));
+      else field.removeAttribute('aria-describedby');
+      field.removeAttribute('aria-invalid');
+      delete field.dataset.validationError;
+    }
+    for(const [field,messages] of errorsByField){
+      const id='d-error-'+field.dataset.field.replaceAll('.','-');
+      const hint=field.getAttribute('aria-describedby');
+      field.dataset.validationError=id;
+      field.setAttribute('aria-describedby',hint?hint+' '+id:id);
+      field.setAttribute('aria-invalid','true');
+      field.insertAdjacentHTML('afterend',`<p class="d-error" id="${esc(id)}">${[...messages].map(esc).join(' ')}</p>`);
+    }
+    const items=result.errors.map(issue=>`<li><button type="button" data-fix="${esc(issue.path)}">${esc(issue.message)}</button></li>`).join('');
+    if(list.innerHTML!==items){
+      const previous=document.activeElement?.dataset.fix;
+      list.innerHTML=items;
+      for(const button of list.querySelectorAll('[data-fix]')){
+        button.onclick=()=>route(button.dataset.fix);
+        if(button.dataset.fix===previous)button.focus({preventScroll:true});
+      }
+    }
+    summary.hidden=!result.errors.length;
+    if(focus&&!summary.hidden){
+      notify('');
+      summary.focus();
     }
   }
-  function schedule(ms){
+  function requestReview(){
+    notify('Checking settings before opening Review…');
+    schedule(0,{openReview:true});
+  }
+  function schedule(ms,{openReview=false}={}){
     const n=++epoch;
     clearTimeout(timer);
     validationRequest?.abort();
@@ -391,9 +544,8 @@ window.Designer=(()=>{
     const aside=$('#d-aside');
     if(!aside)return;
     const entry=current();
-    if($('#d-evaluation-preview'))$('#d-evaluation-preview').textContent='Checking held-out evaluation…';
     const pendingText='Checking settings…';
-    if(!aside.firstElementChild)aside.innerHTML='<div class="head"><h2>Study budget</h2></div><div class="d-state" role="status">'+pendingText+'</div>'+Planner.workload(entry.lastSummary);
+    if(!aside.firstElementChild)aside.innerHTML='<div class="head"><h2>Study budget</h2></div><div class="d-state">'+pendingText+'</div>'+Planner.workload(entry.lastSummary);
     else{
       const status=aside.querySelector('.d-state');
       if(status){
@@ -408,29 +560,40 @@ window.Designer=(()=>{
       const d=entry.draft;
       const snapshot=clone(d),stamp=fingerprint(snapshot);
       const result=entry.checked?.fingerprint===stamp?entry.checked.result:await validate(snapshot,controller.signal);
-      if(!active||epoch!==n||entry!==current())return;
+      if(!active||epoch!==n||entry!==current()||stamp!==fingerprint(entry.draft))return;
+      entry.lastCheck={stamp,result};
       const focused=document.activeElement;
       const focusId=focused?.id;
       const oldAsideScroll=aside.scrollTop;
       const panel=$('#d-panel');
+      const existingReview=!!panel.querySelector('#reviewDraftLabel');
       const disclosures=new Set([...panel.querySelectorAll('details[open]')].map(el=>el.querySelector('summary')?.textContent));
       if(!result.errors.length){
         if(!result.localReason)entry.checked={fingerprint:stamp,result};
         entry.lastSummary=result.summary;
         remember();
       }
+      if(openReview&&!result.errors.length){
+        goToDraft(3);
+        return;
+      }
       if(review){
         panel.innerHTML=Planner.review(d,run,result);
-        for(const el of panel.querySelectorAll('details'))el.open=disclosures.has(el.querySelector('summary')?.textContent);
+        if(existingReview)
+          for(const el of panel.querySelectorAll('details'))el.open=disclosures.has(el.querySelector('summary')?.textContent);
       }
       if($('#miniBudget')){
         const mini=$('#miniBudget');
-        mini.textContent=result.errors.length?'Check settings ↓':Planner.num(result.summary.runs)+' learner runs · '+Planner.num(result.summary.seconds)+' training s ↓';
-        mini.onclick=()=>$('#d-aside').scrollIntoView({block:'start'});
+        mini.textContent=result.errors.length?'Check settings ↓':Planner.num(result.summary.runs)+(result.summary.runs===1?' learner run · ':' learner runs · ')+Planner.num(result.summary.seconds)+' training s ↓';
+        mini.onclick=()=>{
+          const target=result.errors.length?$('#d-validation'):$('#d-aside');
+          target.focus();
+          target.scrollIntoView({block:'start'});
+        };
       }
       if($('#matrix')){
         $('#variantCount').textContent=(d.comparison.values.length+1)+' variant'+(d.comparison.values.length?'s':'');
-        $('#matrix').innerHTML=Planner.matrix(d,result.variants,result.summary);
+        $('#matrix').innerHTML=Planner.matrix(d,result.variants,result.summary,result);
       }
       if($('#d-evaluation-preview'))$('#d-evaluation-preview').innerHTML=Planner.evaluationPreview(result);
       for(const table of document.querySelectorAll('#studio .d-wide')){
@@ -438,23 +601,16 @@ window.Designer=(()=>{
         for(const row of table.tBodies[0].rows)
           Array.from(row.cells).forEach((cell,i)=>cell.dataset.label=labels[i]);
       }
-      document.querySelectorAll('.d-error').forEach(el=>el.remove());
-      document.querySelectorAll('[data-field][aria-invalid]').forEach(el=>{el.removeAttribute('aria-invalid');el.removeAttribute('aria-errormessage')});
-      result.errors.forEach(issue=>{
-        const field=control(issue.path);
-        if(!field)return;
-        const id='d-error-'+document.querySelectorAll('.d-error').length;
-        field.setAttribute('aria-errormessage',id);
-        field.setAttribute('aria-invalid','true');
-        field.insertAdjacentHTML('afterend','<small class="d-error" id="'+id+'">'+esc(issue.message)+'</small>');
-      });
+      showIssues(result,{focus:openReview});
       const disabled=result.errors.length?'disabled':'';
       const origin=current().origin;
       aside.innerHTML=`<div class="head"><h2>Study budget</h2>${help('This is how much traffic the simulator will run. The time on your clock and the disk space used depend on your computer and recording settings.')}</div>
-        <div aria-live="polite">${Planner.status(result)}</div>
+        ${Planner.status(result,{showErrors:false})}
         ${result.errors.length&&entry.lastSummary?'<p class="sub d-pad">Estimate from the last valid settings.</p>':''}
         ${Planner.workload(result.summary||entry.lastSummary)}
-        ${result.localReason?`<p class="d-callout">Local launch unavailable · ${esc(result.localReason)}</p>`:''}
+        ${result.localReason?`<div class="d-callout"><p>Local launch unavailable. ${esc(result.localReason)}</p>
+          ${result.localReasonPath?`<button type="button" id="fixLocalReason" data-fix="${esc(result.localReasonPath)}">Review controller device</button>`:
+            '<button type="button" id="recheckLocal">Recheck local readiness</button>'}</div>`:''}
         ${origin?`<div class="foot"><b>Proposal · ${esc(origin.author)}</b><p class="sub">${esc(origin.reason)}</p><small>${origin.modified?'Edited since acceptance':'Accepted into draft'}</small></div>`:''}
         <div class="d-buttons">${review?`${window.Jobs?'<button class="primary" id="runLocal" disabled>Run locally…</button>':''}${window.Deploy?'<button id="deployPlan" disabled>Export deployment plan</button>':''}<button id="resolved" ${disabled}>Export resolved plan</button><button id="summary" ${disabled}>Download review</button><button id="backDesigner">Edit draft</button>`:
         '<button class="primary" id="reviewDraft">Review & jobs →</button>'}</div>`;
@@ -466,25 +622,24 @@ window.Designer=(()=>{
         aside.querySelector('.d-buttons').append(link);
       }
       aside.querySelectorAll('[data-fix]').forEach(el=>el.onclick=()=>route(el.dataset.fix));
+      if($('#recheckLocal'))$('#recheckLocal').onclick=()=>schedule(0);
       if(review){
         if(window.Portable)bindPortable(d,result,n);
-        $('#backDesigner').onclick=()=>go(2);
+        $('#backDesigner').onclick=()=>goToDraft(2);
         $('#resolved').onclick=()=>exportReview(false);
         $('#summary').onclick=()=>exportReview(true);
-      }else $('#reviewDraft').onclick=()=>{go(3);window.scrollTo(0,0)};
+      }else $('#reviewDraft').onclick=requestReview;
       aside.scrollTop=oldAsideScroll;
-      if(focusId&&focused&&!focused.isConnected)document.getElementById(focusId)?.focus({preventScroll:true});
+      if(!openReview&&focusId&&focused&&!focused.isConnected){
+        const replacement=document.getElementById(focusId);
+        (replacement||aside).focus({preventScroll:true});
+      }
     },ms);
   }
   function bindPortable(d,result,renderEpoch){
     const owner=current(),caps=session.caps,source=run.source;
     const ready=()=>active&&review&&renderEpoch===epoch&&owner===current();
-    const status=$('#definitionStatus'),restore=$('#restoreDefinition'),save=$('#exportDefinition'),badge=$('#definitionId');
-    let sequence=0;
-    function show(message,error=false){
-      status.classList.toggle('port-error',error);
-      status.textContent=message;
-    }
+    const status=$('#definitionExportStatus'),save=$('#exportDefinition'),badge=$('#definitionId');
     const local=result.errors.length?Promise.resolve(null):Portable.define(d,result.variants,caps.version)
       .then(doc=>{
         if(!ready())return null;
@@ -503,41 +658,54 @@ window.Designer=(()=>{
         save.onclick=()=>download('definition',doc);
         return doc;
       }).catch(error=>{
-        if(ready()){badge.textContent='Export unavailable';show(error.message,true)}
+        if(ready()){
+          badge.textContent='Export unavailable';
+          status.classList.add('port-error');
+          status.textContent=error.message;
+        }
         return null;
       });
+    bindDefinitionImport({source,version:caps.version,local,live:ready});
+  }
+  function bindDefinitionImport({source,version,local,live}){
+    const status=$('#definitionStatus'),restore=$('#restoreDefinition');
+    let sequence=0;
+    function show(message,error=false){
+      status.classList.toggle('port-error',error);
+      status.textContent=message;
+    }
     $('#checkDefinition').onclick=()=>{
       restore.hidden=true;
       restore.onclick=null;
       const request=++sequence;
-      const live=()=>ready()&&request===sequence;
+      const pending=()=>live()&&request===sequence;
       show('');
       pickFile(async data=>{
-        if(!live())return;
+        if(!pending())return;
         show('Checking the package version, configurations and all four seed lists…');
-        const draft=await Portable.open(data,source,caps.version,validate);
+        const draft=await Portable.open(data,source,version,validate);
         const existing=await local;
-        if(!live())return;
+        if(!pending())return;
         const delta=existing?Portable.difference(existing,data):'';
-        const message=!existing?'Valid definition. Current draft unavailable for comparison.':
+        const message=!existing?'Valid definition. All configurations and ordered seeds were checked.':
           delta?'Different study. First change in '+delta+'.':'Matched. All configurations and ordered seeds agree.';
         show(message+' Opening creates a separate draft with one worker. This run becomes its local reference.');
         restore.hidden=false;
         restore.onclick=()=>{
-          if(!live())return;
+          if(!pending())return;
           add(draft);
           session.page=2;
           session.notice='Opened a separate draft. Review the local reference and execution preferences before saving.';
-          go(2);
+          goToDraft(2,'#draftName');
         };
-      },err=>{if(live())show(err.message,true)});
+      },err=>{if(pending())show(err.message,true)});
     };
   }
   async function exportReview(asText){
     const e=current(),d=clone(e.draft);
     const result=await validate(d);
     if(!active||!review||e!==current()||d.revision!==e.draft.revision)return;
-    if(result.errors.length){schedule(0);return}
+    if(result.errors.length){showIssues(result,{focus:true});return}
     const metadata={draft:d,sourceRun:{learner:run.learner,startedAt:run.started_at},packageVersion:session.caps.version,origin:e.origin||null,execution:'planning-only'};
     let identityLine='';
     if(window.Portable){
@@ -568,7 +736,10 @@ window.Designer=(()=>{
         if(!active||owner!==current())return;
         const file=input.files[0];if(!file)return;
         if(file.size>262144)throw Error('Choose a JSON file under 256 KiB.');
-        await callback(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+        let data;
+        try{data=JSON.parse((await file.text()).replace(/^\uFEFF/,''))}
+        catch(error){if(error instanceof SyntaxError)throw Error('This file is not valid JSON. Export a fresh file or correct its JSON and try again.');throw error}
+        await callback(data);
       }catch(err){onError(err)}
     };
     input.click();
@@ -611,7 +782,8 @@ window.Designer=(()=>{
         target.querySelectorAll('[data-fix]').forEach(el=>{
           const info=document.createElement('p');
           info.className=el.className;
-          info.textContent=el.textContent.replace(/ ↗$/,'');
+          el.querySelector('small')?.remove();
+          info.textContent=el.textContent;
           el.replaceWith(info);
         });
         if(after.errors.length)target.querySelector('.d-bad').textContent='Correct the proposal and import it again.';

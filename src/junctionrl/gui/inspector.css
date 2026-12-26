@@ -106,3 +106,17 @@
 @media(prefers-reduced-motion:reduce){
   .ji-recorded *,.ji-player *{transition:none!important;animation:none!important;scroll-behavior:auto!important}
 }
+.ji,.ji-player{font-size:.9375rem;line-height:1.5}
+.ji :is(.ji-row button,.ji-steps button,.ji-track button),.ji-player-controls :is(button,select),.ji-zoom button{min-height:36px}
+.ji-progress input{min-height:30px}
+.ji-progress input:focus-visible,.ji-diagram:focus-visible{outline:2px solid #00675c;outline-offset:2px}
+.ji-pan{display:flex;gap:4px}
+.ji-pan[hidden],.ji-copy-status:empty{display:none}
+.ji-pan button{min-width:34px;padding:4px 8px}
+.ji-pan button[aria-disabled=true]{background:#f0f4f6;color:#53697a;cursor:default}
+.ji-copy-status{margin:8px 0 0;color:#36586e}
+.ji-lane-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.ji-lane-table :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line);text-align:right}
+.ji-lane-table th:first-child{text-align:left}
+.ji-lane-table thead{background:#eef3f6}
+.ji [data-key=lanes]{margin:12px 0}

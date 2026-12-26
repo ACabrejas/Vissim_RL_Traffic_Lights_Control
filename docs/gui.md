@@ -25,21 +25,31 @@ No running simulator or model loading is needed for inspection. The optional fol
 
 ## 1. Design a short experiment
 
-The Workbench organises work into six primary views—**Dashboard**, **Experiment Designer**, **Execution**, **Results**, **Inspector**, and **Settings**—alongside **Experiments**, **Compare**, **Saved studies**, and **Notebook**.
+On **Home**, choose **Start with demo**. This opens an editable example without starting a job. The question for this lesson is whether requesting a signal change more often improves traffic flow over the same 108 seconds.
 
-From **Dashboard**, open **Experiment Designer** (or choose **New from preset…** to create a separate editable draft from `demo` or `research`). For a quick check, keep the bounded demonstration: protected cross, arterial demand, 108-second horizon, 9-second request interval, learner 11, training traffic 101 through 106, validation 23, held-out traffic 24 and 25, and research recording. New research drafts omit the demonstration's 1 MB recording cap and rely on per-volume free-space checks (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default 512 MiB) unless you set an explicit limit.
+![Home with starting points, recent studies and execution status](gui/home.png)
+
+Use **Studies** to resume a saved draft or **Import definition** to check a portable file. **Research preset** creates a separate starting point for larger experiments. All three starting points are available from Home and Studies. **Designer**, **Compare** and **Inspector** also have shortcuts in the sidebar. On smaller screens, open the menu at the top left.
+
+For a quick check, keep the bounded demonstration: protected cross, arterial demand, 108-second horizon, 9-second request interval, learner 11, training traffic 101 through 106, validation 23, held-out traffic 24 and 25, and research recording. New research drafts omit the demonstration's 1 MB recording cap and rely on per-volume free-space checks (`JUNCTIONRL_LOCAL_RESERVE_BYTES`, default 512 MiB) unless you set an explicit limit.
 
 ![Designer with signal stages, timing and the starter budget](gui/designer.png)
 
-Select a **?** beside a field for help. In **Controller → Advanced parameters**, the box shows the value saved in this draft. Clear it to restore the algorithm default. The quick demo uses six rollout decisions and a batch size of six, while JunctionRL defaults for PPO are 128 and 32. In **Study budget**, **Go to setting** opens the field mentioned in a warning.
+Hover over a **?** or move keyboard focus to it for help. Activate it to keep the text open. Press Escape to dismiss it. The **Field guide** includes metric definitions. When runs are loaded, press `/` outside a form to search them. To disable single-key shortcuts, open **Settings → Display**. In **Controller → Advanced parameters**, the box shows the value saved in this draft. Clear it to restore the algorithm default. The quick demo uses six rollout decisions and a batch size of six, while JunctionRL defaults for PPO are 128 and 32. In **Study budget**, **Go to setting** opens the field mentioned in a warning.
 
-For a second variant, enter 6 as the alternative decision interval. At the same horizon, the two intervals schedule 12 and 18 requests per episode. To repeat the study with more learners enter 11, 12, 13. Save a draft before leaving. Accepting a proposed edit updates the draft only.
+In **Study**, enter 6 as the alternative decision interval. At the same horizon, the two intervals schedule 12 and 18 requests per episode. To repeat the study with more learners enter 11, 12, 13. Name the draft and choose **Save draft**. Return through **Studies → Edit draft** in the same workspace. If the link has no matching source, reopen the original results. The Workbench will ask you to choose explicitly if the draft is unavailable. Accepting a proposed edit updates the draft only.
 
 ## 2. Verify the inputs and start
 
-Choose **Review & jobs**. Designer uses the same shared study preview (`POST /study/preview`) as the CLI and Python interface, showing ordered seeds, effective learning settings, worker limits, and any reviewed `signal_timing` or `fixed_green_s` overrides. Reusing traffic 101 for validation blocks review until corrected. Six 108-second episodes give 648 simulated training seconds per learner. Checkpoint scoring, final validation and held-out evaluation add work. Allow disk space for checkpoints, diagnostics and logs beyond any explicit recording limit.
+Choose **Review study** at the end of Study. You can also use **Review & jobs**. Proposal is optional.
 
-![Study review with the four seed lists and local launch controls](gui/review.png)
+Try setting validation traffic to 101. When review is blocked, select the conflict to return to the field and replace 101 with 23. Using the same traffic to train and select the best checkpoint would compromise the validation check.
+
+Designer uses the same shared study preview (`POST /study/preview`) as the CLI and Python interface, showing ordered seeds, effective learning settings, worker limits, and any reviewed `signal_timing` or `fixed_green_s` overrides. Six 108-second episodes give 648 simulated training seconds per learner. Checkpoint scoring, final validation and held-out evaluation add work. Allow disk space for checkpoints, diagnostics and logs beyond any explicit recording limit.
+
+The example uses a discount of 0.99 per decision. At nine seconds between requests, a reward about 621 seconds in the future carries half its weight. At six seconds this falls to about 414 seconds. The reference controllers also receive more frequent requests. Keep these differences in mind when interpreting any change in performance.
+
+![Review with two decision intervals, discount half-lives and local launch controls](gui/review.png)
 
 Choose **Run locally**, inspect the per-variant YAML and destination, then choose **Confirm and run**. Approved jobs enter the workspace's persistent local queue and process CPU variants in sequence, running independent learners up to the approved worker limit. Each variant gets a fresh run folder and completes training, checkpoint validation, held-out evaluation and reporting. If a dependency is missing, install the required extras in the environment that launches the workbench. Some algorithms require the advanced extra.
 
@@ -57,15 +67,17 @@ Use **Cancel job** and confirm to stop the selected attempt. After it stops, ins
 
 In **Execution**, choose **Open results** to add a completed job to **Results**, then select the learner. Validation refers to checkpoint selection. Final evaluation uses separate held-out traffic. Expand **Recorded software and source** for saved runtime versions, source revision and checkpoint. An unknown value means the evidence was unavailable.
 
+Choose one held-out traffic seed to inspect a specific draw. The overview URL retains that selection on reload. Compare scheduled, admitted and completed trips before reading time loss. A controller can appear faster by admitting fewer vehicles. For multiple draws, the percentages average the rate on each draw with equal weight.
+
 ![Training history, validation checkpoints and held-out traffic outcomes](gui/overview.png)
 
-Open **Inspector** (or select **Decisions** from a learner). Compare the requested stage with the intervals that actually ran. Minimum green, amber and all red can delay a request. Select an approach to inspect individual lane changes. The queue bars are recorded boundary snapshots. The movement arrows and destinations use catalogue geometry. Inspect **Agent inputs** for reconstructed features and **Measurements** for the reward evidence.
+Open **Inspector** (or select **Decisions** from a learner). Compare the requested stage with the intervals that actually ran. Minimum green, amber and all red can delay a request. Select an approach to inspect individual lane changes. The queue bars are recorded boundary snapshots. The movement arrows and destinations use catalogue geometry. Inspect **Policy inputs** for reconstructed features and **Measurements** for the reward evidence.
 
-![Training decision with the north approach selected](gui/decisions.png)
+![Recorded decision comparing a requested stage with the stage that ran](gui/decisions.png)
 
 ### Compare the two intervals
 
-In **Experiments**, select two to six learners and choose **Compare**. When you first open two folders containing three learners each, the workbench selects all six. Open **Coverage & source reports** and check that each learner has results for both traffic seeds 24 and 25. If a draw is missing, select the remaining draw to inspect its measurements. The workbench withholds paired averages until coverage is complete.
+In **Results → Run library**, select two to six learners and choose **Compare**. When you first open two folders containing three learners each, the workbench selects all six. Open **Coverage & source reports** and check that each learner has results for both traffic seeds 24 and 25. If a draw is missing, select the remaining draw to inspect its measurements. The workbench withholds paired averages until coverage is complete.
 
 **Matched routes** means the saved route digests agree across learners, Fixed and Queue for each held-out traffic seed. Older results may show **Seeds and counts only**. The same number of scheduled vehicles can follow different routes, so treat those comparisons as provisional. A conflicting digest blocks pairing. **Export CSV** includes the route digest and pairing status for each learner and draw.
 
@@ -81,7 +93,7 @@ If you spot a request that waited through several signal changes, keep both ends
 
 ## 5. Transfer settings or prepare an offline deployment
 
-**Export definition** saves a portable planning file. On another installation with the same package version choose **Check definition file** in Review, inspect any differences and choose **Open as new draft**. The new draft starts with one local worker. Changing the worker count preserves the definition ID. Reordering the seeds changes the ID because the order can affect training. The resolved plan documents the workload. Keep the explicit seed lists when reproducing a study. A count-based sweep generates new seeds. To share measured evidence, separately copy the completed run directory.
+In **Review & jobs**, **Export definition** saves a portable planning file. On another installation with the same package version choose **Home → Import definition → Check definition file**, inspect any differences and choose **Open as new draft**. The new draft starts with one local worker. Changing the worker count preserves the definition ID. Reordering the seeds changes the ID because the order can affect training. The resolved plan documents the workload. Keep the explicit seed lists when reproducing a study. A count-based sweep generates new seeds. To share measured evidence, separately copy the completed run directory.
 
 ![Offline deployment dialog for one explicit training variant](gui/offline.png)
 
@@ -145,6 +157,6 @@ junctionrl-gui --workspace my-study --batch-live
 
 If an interruption left a reservation for the current attempt and the ledger can prove staging never started, Batch history offers **Reconcile local reservation…**. You can use it with spending off. Reopen the receipt after reconciliation, then review and approve the new quote before staging. If a legacy receipt lacks a storage guard, use **Prepare review** to obtain a guarded recipe after resolving any earlier provider work.
 5. To stop active work, choose **Cancel attempt**, match the ID, acknowledge possible costs and lost work, then choose **Confirm cancellation**. Refresh until the provider confirms the outcome. Retained storage can still incur charges. With spending enabled after confirmed cancellation or failure, **Prepare retry** creates a new review. It starts from the beginning and needs fresh spending approval and confirmation.
-6. After scheduler success, copy the exact `artifacts-…tar.gz` basename from that attempt's log into **Archive basename** and choose **Retrieve and verify**. Downloads can incur transfer costs. Check the displayed SHA-256. Save any draft before choosing **Import evidence**. Use **Trust and import** only for a trusted source. The Workbench reloads **Experiments** with the recorded evidence and leaves models unopened.
+6. After scheduler success, copy the exact `artifacts-…tar.gz` basename from that attempt's log into **Archive basename** and choose **Retrieve and verify**. Downloads can incur transfer costs. Check the displayed SHA-256. Save any draft before choosing **Import evidence**. Use **Trust and import** only for a trusted source. The Workbench reloads **Results → Run library** with the recorded evidence and leaves models unopened.
 
 If an action fails, reopen history before acting again. Do not reset or copy an uncertain journal to force a retry. Check remaining resources and charges with the project owner. Slurm remains available through offline ZIP export.

@@ -21,15 +21,21 @@ window.ResearchReview = (() => {
     async function work(task) {
       if (pending || !active()) return;
       ctx.message('');
+      const previous=document.activeElement;
+      let next;
       pending = section.inert = true;
       section.setAttribute('aria-busy','true');
       try {
-        await task();
+        next=await task();
       } catch (error) {
         if (active()) ctx.message(error.message);
       } finally {
         pending = section.inert = false;
         section.removeAttribute('aria-busy');
+        if(active()&&(document.activeElement===document.body||section.contains(document.activeElement))){
+          const target=next||previous;
+          if(section.contains(target))target.focus({preventScroll:true});
+        }
       }
     }
     function bind(action, handler) {
@@ -61,7 +67,7 @@ window.ResearchReview = (() => {
         const citation = note.entries.flatMap(e => e.citations).find(c => c.citationId === id);
         const index = note.locations?.[id];
         if (!citation || note.checks[id] !== 'verified' || !Number.isSafeInteger(index) || index < 0)
-          throw Error('Evidence ' + (note.checks[id] || 'unavailable') + '. Reopen the matching recording before following this citation.');
+          throw Error('Evidence ' + (note.checks[id] || 'unavailable') + '. Return to the note for the affected citation and how to restore it.');
         ctx.evidence(index, citation);
       });
     }
@@ -83,8 +89,8 @@ window.ResearchReview = (() => {
       <p>${plan.alternative == null ? 'Use the saved study without changes.' :
         'Only add a ' + esc(plan.alternative) + ' s decision interval. Keep every other setting fixed.'}</p>
       <div class="rr-stats">${chip('Variants',w.variants)}${chip('Learner runs',w.learners)}
-        ${chip('Training episodes',w.episodes)}${chip('Simulated seconds',Planner.num(w.seconds))}</div>
-      <p>Local CPU · ${esc(w.workers)} worker · ${esc(Planner.num(w.recordingBytes))} recording bytes. Training totals exclude validation and evaluation. Allow additional time and storage.</p>
+        ${chip('Training episodes',w.episodes)}${chip('Simulated training (s)',Planner.num(w.seconds))}</div>
+      <p>Local CPU · ${esc(w.workers)} worker${w.workers===1?'':'s'} · ${esc(Planner.num(w.recordingBytes))} recording bytes. Validation, held-out evaluation and reporting add work.</p>
       <h3>Ordered seeds · all variants</h3><dl class="rr-facts">${seedRows}</dl>
       <details><summary>Definition and provenance</summary>
         <dl class="rr-facts">${line('Draft',plan.draftId)}${line('Definition',definitionId)}
@@ -103,16 +109,18 @@ window.ResearchReview = (() => {
   function preview(ctx, note, drafts, investigations = []) {
     const entry = note.entries.at(-1);
     if (!drafts.length) {
-      view(ctx, '<article class="box"><h2>Save a baseline first</h2><p>Open Designer, save a study, then return to this note to preview it.</p></article>');
+      const ui=view(ctx, '<article class="box"><h2>Save a baseline first</h2><p>Open Studies and save a draft, then return to this note to preview it.</p>'+
+        (typeof Workbench.studies==='function'?button('Studies','Open Studies'):'')+'</article>');
+      ui.bind('Studies',()=>Workbench.studies());
       return;
     }
     const ui = view(ctx, `<div class="rr-grid"><article class="box">
       <h2>Study and measurement</h2><form id="researchSetup">
       <label>Saved revision<select id="researchDraft">${drafts.map(({draft:d}) =>
         `<option value="${esc(d.id)}">${esc(d.name)} · Rev ${esc(d.revision)} · ${esc(d.config.environment.decision_s ?? 3)} s</option>`).join('')}</select></label>
-      <label>Alternative interval in seconds<input type="number" min="1" step="1" id="researchAlternative" placeholder="Keep saved settings"></label>
+      <label>Alternative interval in seconds<input type="number" min="1" step="1" id="researchAlternative" aria-describedby="researchLimit" placeholder="Keep saved settings"></label>
       <small id="researchLimit"></small>
-      <label>Measurement<select id="researchMetric"><option value="response">Signal response · training</option>
+      <label>Measurement<select id="researchMetric" aria-describedby="researchDefinition"><option value="response">Signal response · training</option>
         <option value="timeLoss">Vehicle time loss · held-out</option></select></label>
       <small id="researchDefinition"></small>${reviewer('')}
       <button class="primary" id="researchPreview" type="submit">Preview plan</button></form>
@@ -137,7 +145,7 @@ window.ResearchReview = (() => {
     function explain() {
       q('#researchDefinition').textContent = metric.value === 'response' ?
         'Measure the wait from the first request to matching green. Repeats keep the original start time. At each boundary, check for green before counting a superseded request. Count unserved requests separately. Record every training episode in research mode.' :
-        'Compare total vehicle time loss per matched held-out traffic draw, averaging draws per learner and weighting learners equally.';
+        'Compare time loss in vehicle-seconds on matched held-out traffic. First average the draws for each learner, then weight learners equally.';
     }
     draft.onchange = options;
     metric.onchange = explain;
@@ -159,28 +167,33 @@ window.ResearchReview = (() => {
           ${disclosure(plan.request)}<article class="box rr-choice"></article></div></div>`;
         output.scrollIntoView({block:'start'});
         if (used) {
-          q('.rr-choice').innerHTML = `<h2>Already reviewed</h2>
+          q('.rr-choice').innerHTML = `<h2 tabindex="-1">Already reviewed</h2>
             <p>This exact plan has an investigation. Reopen it to check its status. To run an accepted comparison, select the saved child draft.</p>
             ${button('Existing','Open investigation',true)}`;
           bind('Existing', () => ctx.openDetail(planId));
-          return;
+          return q('.rr-choice h2');
         }
         instruction();
         function instruction() {
-          q('.rr-choice').innerHTML = `<h2>Choose one instruction</h2>
+          q('.rr-choice').innerHTML = `<h2 tabindex="-1">Choose one instruction</h2>
             <p>Propose only asks for a draft to review. Run and report authorizes one fixed local job.</p>
             <div class="rr-actions">${button('Propose','Propose only',true)}${button('Run','Run and report…')}</div>`;
           bind('Propose', () => ui.submit('propose', {planId}));
+          q('.rr-choice').onkeydown=null;
           bind('Run', () => {
-            q('.rr-choice').innerHTML = `<h2>Authorize this local study once?</h2>
+            const choice=q('.rr-choice');
+            choice.innerHTML = `<h2>Authorize this local study once?</h2>
               <p>${esc(plan.reviewer)} · Revision ${esc(plan.request.base.revision)} · ${esc(heading(plan.metric))} · Local CPU</p>
               <p>The local worker will train ${esc(plan.workload.episodes)} episodes across ${plan.workload.variants === 1 ? "one variant" : "both variants"}, evaluate, report and stop. Closing the browser leaves the worker running.</p>
               <div class="rr-actions">${button('Back','Back')}${button('ConfirmRun','Confirm run and report',true)}</div>`;
-            bind('Back', instruction);
+            const back=()=>{instruction();q('#researchRun').focus()};
+            bind('Back', back);
             bind('ConfirmRun', () => ui.submit('run', {planId, confirm:true}));
+            choice.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();back()}};
             q('#researchBack').focus();
           });
         }
+        return q('.rr-choice h2');
       });
     };
   }
@@ -233,6 +246,7 @@ window.ResearchReview = (() => {
           ${esc(Planner.num(d))}</dd></div>`).join('')}
         ${line('Mean difference',Planner.num(f.meanDifference))}</dl>` : ''}
       ${s.limitations.map(text=>'<p>'+esc(text)+'</p>').join('')}
+      ${!v.complete?'<p class="rr-coverage-warning">The report has incomplete coverage. Open Measurements and coverage to see what was verified, then check the linked local job for missing variants or incomplete evaluation.</p>':''}
       ${raw('Measurements and coverage', {findings:f, coverage:v})}
       ${raw('Source files and hashes ('+s.citations.length+')', s.citations)}
       ${raw('Job and attempts', {context:report.context, job:report.jobId, attempt:report.attemptId, attempts:report.attempts})}
@@ -265,11 +279,11 @@ window.ResearchReview = (() => {
           if (current.report && current.report.attemptId !== item.report?.attemptId) {
             detail(ctx,current);
           } else if (!current.report) {
-            status.textContent += ' · '+(job.results?.length ?? 0)+' completed variants. No report available. Check Local jobs.';
+            status.textContent += ' · '+(job.results?.length ?? 0)+' completed variants. Open the job in Execution for progress and available evidence.';
           }
         }
       } catch {
-        if (ui.active()) status.textContent = 'Job status unavailable. Check Local jobs before taking further action.';
+        if (ui.active()) status.textContent = 'Job status unavailable. Open this job in Execution to check its saved attempt.';
       }
     }
     poll();
@@ -285,7 +299,7 @@ window.ResearchReview = (() => {
       ${item.error ? '<p role="alert">'+esc(item.error)+'</p>' : ''}
       ${jobId ? `<div class="rr-row"><div><h3>Local job · ${esc(jobId)}</h3>
         <p role="status" id="researchStatus">Reading local job…</p></div>
-        ${button('Jobs','Local jobs →',true)}</div><p>Use Local jobs for progress, logs, cancellation and explicit recovery.</p>` : ''}
+        ${button('Jobs','Open job in Execution →',true)}</div><p>Execution shows progress, logs and available recovery actions.</p>` : ''}
       </article>
       ${report ? '<div class="rr-grid">'+reportCard(report)+'</div>' : ''}
       <div class="rr-grid">${proposalCard(item)}<div class="rr-stack">${scope(plan)}${disclosure(plan.request)}</div></div>`);
@@ -298,8 +312,8 @@ window.ResearchReview = (() => {
       bind(decision[0].toUpperCase()+decision.slice(1), () => {
         const reviewer = q('#researchReviewer').value.trim();
         const reason = q('#researchReason').value.trim();
-        if (!reviewer) return ctx.message('Enter the reviewer name.');
-        if (!reason && decision !== 'accept') return ctx.message('Enter a reason for this decision.');
+        if (!reviewer){q('#researchReviewer').focus();return ctx.message('Enter the reviewer name.');}
+        if (!reason && decision !== 'accept'){q('#researchReason').focus();return ctx.message('Enter a reason for this decision.');}
         ui.submit('decide', {id,decision,revision,reviewer,reason});
       });
     }

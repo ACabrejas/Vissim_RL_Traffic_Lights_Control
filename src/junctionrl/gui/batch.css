@@ -14,11 +14,13 @@
 #batchDialog .batchInputs{grid-template-columns:repeat(2,minmax(0,1fr))}
 #batchDialog .batchInputs label:last-child{grid-column:1/-1}
 #batchDialog .batchGrid{padding:12px;background:#f3f7fa;border-radius:8px}
-#batchDialog dt{font-size:12px}
+#batchDialog dt,#batchDialog small{font-size:.9rem;line-height:1.45}
 #batchDialog dd{margin:0;font-weight:600}
 #batchDialog .batchFull>div{display:grid;grid-template-columns:28% 1fr;gap:8px;margin:6px 0}
 #batchDialog .batchFull dd{font:13px/1.5 Consolas,monospace}
 #batchDialog .batchState{padding:4px 10px;color:#075f55;background:#def4ef;border-radius:14px;text-transform:capitalize}
+#batchDialog .batchState[data-warning=true]{background:#fff0dd;color:#773900}
+#batchDialog #batchSettings{margin:10px 0}
 #batchDialog .batchNotice{margin:10px 0;color:var(--ink)}
 #batchDialog #batchCurrent{margin-top:14px}
 #batchDialog footer{flex-shrink:0;max-height:34dvh;overflow:auto;overflow-wrap:anywhere}
@@ -31,7 +33,7 @@
   #batchDialog .batchBudget .batchGrid{grid-template-columns:1fr;gap:4px}
   #batchDialog .batchBudget .batchGrid>div{display:flex;justify-content:space-between;align-items:baseline;gap:6px}
   #batchDialog .batchBudget dd{text-align:right}
-  #batchDialog footer button{font-size:13px;padding:7px 9px}
+  #batchDialog footer button{font-size:.9375rem;padding:8px 10px;white-space:normal}
   #batchDialog header,#batchDialog footer,#batchDialog .job-body{padding:10px 12px}
   #batchDialog h2{font-size:19px}
   #batchDialog .job-actions{flex-wrap:wrap}
@@ -47,3 +49,6 @@
 
 #batchDialog .batchResources{margin:12px 0}
 #batchDialog .batchResources p+p{margin-top:6px}
+@media(max-height:480px){
+  #batchDialog footer{max-height:none;overflow:visible}
+}

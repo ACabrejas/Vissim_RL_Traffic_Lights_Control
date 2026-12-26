@@ -2,7 +2,7 @@
 function renderInspector(container, run, runIndex) {
   const rows = run.decisions || [];
   if (!rows.length) {
-    container.innerHTML = '<section class="ji-box">Recorded experience unavailable. Check the learner’s experience folder and manifest.</section>';
+    container.innerHTML = '<section class="ji-box"><h2>No decisions in this recording</h2><p>Open a saved training episode from the intact run folder. If recording was off or the episode was omitted, it has no decision trace. You can still inspect available metrics.</p></section>';
     return;
   }
   const workbench = !!window.Workbench;
@@ -57,7 +57,7 @@ function renderInspector(container, run, runIndex) {
   }
 
   function explain(d,c) {
-    if (!c) return 'Signal constraints were not recorded for this decision.';
+    if (!c) return 'The recording contains the executed signals. It lacks the constraint state needed to explain why this stage ran.';
     if (c.clearance > 0) return `The previous switch has ${fmt(c.clearance)} s of clearance left. Stage ${fmt(c.target)} is already committed and must receive its minimum green before another switch.`;
     if (c.green < t.minimum_green_s && d.action !== c.target)
       return `Stage ${fmt(c.target)} has served ${fmt(c.green)} s of its ${fmt(t.minimum_green_s)} s minimum green. It stays green for another ${fmt(t.minimum_green_s-c.green)} s before clearance.${(workbench&&!run.stages?.[d.action])||d.executed.some(([,states])=>states[0]===run.stages?.[d.action]) ? "" : " Stage "+fmt(d.action)+" receives no green in this interval."}`;
@@ -69,7 +69,7 @@ function renderInspector(container, run, runIndex) {
   function inputTable(d) {
     const raw = d.observation;
     const inputs = d.inputs;
-    if (!Array.isArray(raw) || !raw.length) return '<p>Observation unavailable.</p>';
+    if (!Array.isArray(raw) || !raw.length) return '<p>No policy observation was saved for this decision. Choose another recorded episode or use Signal rules and Measurements to inspect the evidence available here.</p>';
     const junction = run.config?.environment?.kind === 'junction' && raw.length > 5;
     const lanes = junction ? raw.length - 5 : 0;
     const tail = ['Current stage ID','Green age (s)','Clearance remaining (s)','Target stage ID','Horizon remaining (fraction)'];
@@ -122,25 +122,34 @@ function renderInspector(container, run, runIndex) {
     if(!workbench)return '';
     const arms=run.approachLanes||[];
     if(!after.length||before.length!==after.length||sum(arms.map(a=>a.count))!==after.length)
-      return '<p class="sub">Approach grouping unavailable. Check the recorded lane order.</p>';
+      return '<p class="sub">The saved queue counts cannot be mapped to approaches. Use the lane table to read values in recorded order.</p>';
     let start=0;
     const summary=arms.map(({name,count},idx)=>{
       const end=start+count;
       const q=sum(after.slice(start,end)),p=sum(before.slice(start,end));
       const tip=esc('Approach '+name+' · lanes '+(start+1)+'–'+end+' · '+p+' before, '+q+' after · select for lane details');
       start=end;
-      return '<button data-arm="'+idx+'" aria-pressed="'+(activeArm===idx)+'" data-tip="'+tip+'" aria-label="'+tip+'"><span><strong>'+esc(name)+'</strong> '+fmt(p)+' → '+fmt(q)+'</span></button>';
+      return '<button data-arm="'+idx+'" aria-pressed="'+(activeArm===idx)+'" data-tip="'+tip+'" aria-label="'+esc(name)+' '+fmt(p)+' → '+fmt(q)+' · '+tip+'"><span><strong>'+esc(name)+'</strong> '+fmt(p)+' → '+fmt(q)+'</span></button>';
     }).join('');
     const arm=arms[activeArm];
     const offset=arm?sum(arms.slice(0,activeArm).map(a=>a.count)):0;
     const detail=arm?`<div class="ji-lanes"><b>${esc(arm.name)} · Recorded lane queues</b>
-      <small>Destinations follow the catalogue geometry</small>
-      <table><thead><tr><th>Lane</th><th>To</th><th>Before</th><th>After</th><th>Change</th></tr></thead><tbody>
+      <small>Counts are vehicles. Destinations follow the catalogue geometry.</small>
+      <div class="ji-input-scroll" tabindex="0" role="region" aria-label="Recorded lane queues for ${esc(arm.name)}"><table><thead><tr><th scope="col">Lane</th><th scope="col">To</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Change</th></tr></thead><tbody>
       ${Array.from({length:arm.count},(_,i)=>{
         const n=i+offset,change=after[n]-before[n];
-        return '<tr><th>'+(n+1)+'</th><td>'+esc(arm.destinations?.[i]?.join(', ')||'—')+'</td><td>'+fmt(before[n])+'</td><td>'+fmt(after[n])+'</td><td>'+(change>0?'+':'')+fmt(change)+'</td></tr>';
-      }).join('')}</tbody></table></div>`:'';
+        return '<tr><th scope="row">'+(n+1)+'</th><td>'+esc(arm.destinations?.[i]?.join(', ')||'—')+'</td><td>'+fmt(before[n])+'</td><td>'+fmt(after[n])+'</td><td>'+(change>0?'+':'')+fmt(change)+'</td></tr>';
+      }).join('')}</tbody></table></div></div>`:'';
     return '<div class="ji-approaches">'+summary+'</div>'+detail;
+  }
+  function laneTable(before,after,open){
+    const count=Math.max(before.length,after.length);
+    if(!count)return '';
+    return `<details data-key="lanes" ${open}><summary>All recorded lanes</summary>
+      <div class="ji-input-scroll" tabindex="0" role="region" aria-label="All recorded lane queues"><table class="ji-lane-table">
+        <thead><tr><th scope="col">Lane</th><th scope="col">Before (veh)</th><th scope="col">After (veh)</th></tr></thead>
+        <tbody>${Array.from({length:count},(_,i)=>`<tr><th scope="row">${i+1}</th><td>${fmt(before[i])}</td><td>${fmt(after[i])}</td></tr>`).join('')}</tbody>
+      </table></div></details>`;
   }
   function bindLayers(){
     const buttons=evidence.querySelectorAll('[data-arm]');
@@ -152,14 +161,14 @@ function renderInspector(container, run, runIndex) {
     const keys=['overview','inputs','signal','metrics'];
     const names=['Decision','Policy inputs','Signal rules','Measurements'];
     const strip=document.createElement('div');
-    strip.className='ji-layers';
+    strip.className='ji-layers';strip.setAttribute('role','group');strip.setAttribute('aria-label','Decision evidence');
     strip.innerHTML=keys.map((key,i)=>'<button data-layer="'+key+'" aria-pressed="'+(layer===key)+'">'+names[i]+'</button>').join('');
     evidence.querySelector('.ji-legend')?.before(strip);
     strip.querySelectorAll('button').forEach(b=>b.onclick=()=>{
       const key=b.dataset.layer;layer=key;
       for(const el of strip.children)el.setAttribute('aria-pressed',el===b);
-      evidence.querySelectorAll('details[data-key]').forEach(el=>el.open=el.dataset.key===key);
-      const summary=evidence.querySelector('details[open] summary');
+      evidence.querySelectorAll('details[data-key]:not([data-key=lanes])').forEach(el=>el.open=el.dataset.key===key);
+      const summary=evidence.querySelector('details[data-key="'+key+'"] summary');
       if(summary){summary.focus({preventScroll:true});summary.scrollIntoView({block:'nearest'})}
     });
   }
@@ -189,8 +198,9 @@ function renderInspector(container, run, runIndex) {
         </div>
         ${offset||visible.length!==steps.length?'<small class="ji-window">Showing decisions '+fmt(offset+1)+'–'+fmt(offset+visible.length)+' of '+fmt(steps.length)+'. Use the time slider to move anywhere in this episode.</small>':''}
         ${workbench?'<div class="ji-legend"><span>Green</span><span>Amber</span><span>All red</span><small>Recorded intervals</small></div>':''}
-        <div class="ji-steps">${visible.map((r,i)=>`<button data-ji="d${offset+i}" aria-pressed="${offset+i===index}" aria-label="Decision ${fmt(r.step)} at ${fmt(r.time_s)} seconds" title="Requested ${stage(r.action)} · Reward ${fmt(r.reward)}">
+        <div class="ji-steps" role="group" aria-label="Recorded decisions">${visible.map((r,i)=>`<button data-ji="d${offset+i}" aria-pressed="${offset+i===index}" aria-label="${fmt(r.time_s)} s · Decision ${fmt(r.step)}" title="Requested ${stage(r.action)} · Reward ${fmt(r.reward)}">
           ${fmt(r.time_s)} s<svg viewBox="0 0 ${Number(r.duration_s)} 1" preserveAspectRatio="none" aria-hidden="true">${phases(r).map(p=>`<rect class="ji-${p.kind}" x="${p.start-r.time_s}" width="${Number(p.seconds)}" height="1"/>`).join('')}</svg></button>`).join('')}</div>
+        <p class="ji-copy-status" role="status"></p>
       </section>
       <div class="ji-grid">
         <section class="ji-box">
@@ -200,8 +210,8 @@ function renderInspector(container, run, runIndex) {
             <div>${diagram(d.action,'green','requested')}<div><small>Requested</small><b>${stage(d.action)}</b>${title(d.action,'')}</div></div>
             <div>${diagram(selected.id,selected.kind,'executed')}<div><small>Executed · ${fmt(selected.start)} s</small><b>${selected.label}</b>${title(selected.id,selected.kind==='green'?(workbench?'Stage unavailable':'Green'):selected.kind==='other'?'See signal codes':'Clearance')}</div></div>
           </div>
-          <div class="ji-track">${segments.map((p,i)=>`<button data-ji="p${i}" aria-pressed="${i===interval}" class="ji-${p.kind}" style="flex:${Number(p.seconds)}" title="${esc(p.code)}">${p.label} · ${fmt(p.seconds)} s</button>`).join('')}</div>
-          <div class="ji-axis">${segments.map(p=>`<span style="flex:${Number(p.seconds)}">${fmt(p.start)} s</span>`).join('')}<span>${fmt(d.time_s+d.duration_s)} s</span></div>
+          <div class="ji-track" role="group" aria-label="Executed signal intervals">${segments.map((p,i)=>`<button data-ji="p${i}" aria-pressed="${i===interval}" aria-label="${p.label} · ${fmt(p.seconds)} s, from ${fmt(p.start)} to ${fmt(p.start+p.seconds)} seconds" class="ji-${p.kind}" style="flex:${Number(p.seconds)}" title="${esc(p.code)}">${p.label} · ${fmt(p.seconds)} s</button>`).join('')}</div>
+          <div class="ji-axis" aria-hidden="true">${segments.map(p=>`<span style="flex:${Number(p.seconds)}">${fmt(p.start)} s</span>`).join('')}<span>${fmt(d.time_s+d.duration_s)} s</span></div>
           <div class="ji-note"><strong>${blocked(d)?'Request constrained':'Timing rule'}</strong> · ${explain(d,c)}</div>
           <p class="ji-service">${requestService(d,segments)}</p>
           <details data-key="signal" ${open('signal')}><summary>Signal codes and feasible stages</summary>
@@ -213,10 +223,12 @@ function renderInspector(container, run, runIndex) {
           <div class="ji-head"><h3>Recorded queues ${help('Halted vehicles in recorded lane order. Before and after are decision snapshots. Approach totals use the catalogue lane order if the recording has the expected lane count. The interval total sums the queue at every simulated second.')}</h3>
             <span>Vehicles</span></div>
           <div class="ji-row ji-key"><span>Before · ${previous.length?fmt(sum(previous)):'—'}</span><span>After · ${queues.length?fmt(sum(queues)):'—'}</span></div>
-          <div class="ji-bars" tabindex="0" role="region" aria-label="Before and after queues by lane">${queues.map((v,i)=>`<div title="Lane ${i+1} · ${fmt(previous[i])} → ${fmt(v)} vehicles"><b>${fmt(v)}</b><div><i style="height:${100*previous[i]/peak}%"></i><i style="height:${100*v/peak}%"></i></div><span>${i+1}</span></div>`).join('')||'No queue measurements available.'}</div>
+          ${queues.length?`<div class="ji-bars" aria-hidden="true">${queues.map((v,i)=>`<div title="Lane ${i+1} · ${fmt(previous[i])} → ${fmt(v)} vehicles"><b>${fmt(v)}</b><div><i style="height:${100*(previous[i]??0)/peak}%"></i><i style="height:${100*v/peak}%"></i></div><span>${i+1}</span></div>`).join('')}</div>`:'<p>No ending queue measurements were saved. Check another recorded decision for queue counts.</p>'}
           ${queueDetail(previous,queues)}
+          ${laneTable(previous,queues,open('lanes'))}
           <div class="ji-head ji-reward"><h3>Reward check ${help('The recorded reward is compared with the package calculation from stored measurements. Neural network features are not used.')}</h3><code>${esc(run.reward || 'Unknown')}</code></div>
           <div class="ji-row ji-scores"><div><small>Recorded</small><b>${fmt(d.reward)}</b></div><div><small>Recalculated</small><b>${fmt(d.recalculated)}</b></div><strong>${verified?'✓ Match':Number.isFinite(d.recalculated)?'Mismatch':'Unavailable'}</strong></div>
+          ${Number.isFinite(d.recalculated)&&!verified?'<p class="ji-note">The calculated score differs from the recording. Open Measurements and check the saved reward definition and inputs before interpreting this score.</p>':''}
           ${run.reward==='queue_sum' && Number.isFinite(d.recalculated) ? `<p>Queue accumulated over ${fmt(d.duration_s)} s · <strong>${fmt(m.queue_seconds)} vehicle-seconds</strong>. The reward is its negative.</p>` : ''}
           ${run.reward==='queue_pln' && !run.config?.environment?.interval_reward
             ? '<p>Configured formula · negative ending queue divided by decision duration. This recording reader cannot verify the recorded score against that formula.</p>' : ''}
@@ -238,6 +250,8 @@ function renderInspector(container, run, runIndex) {
     };
     const copy = container.querySelector('#copyDecision');
     copy.onclick = async () => {
+      player?.pause();
+      const feedback=container.querySelector('.ji-copy-status');
       const context = {
         source:'training', source_id:run.source, checkpoint_after_training:run.learner.checkpoint, scenario:run.config.environment.scenario,
         algorithm:run.learner.algorithm, learner_seed:run.learner.seed, started_at:run.started_at,
@@ -249,9 +263,8 @@ function renderInspector(container, run, runIndex) {
       };
       try {
         await navigator.clipboard.writeText(JSON.stringify(context,null,2));
-        copy.textContent='Copied';
-      } catch {copy.textContent='Clipboard unavailable'}
-      setTimeout(()=>copy.textContent='Copy decision',2000);
+        feedback.textContent='Decision '+fmt(d.step)+' copied.';
+      } catch {feedback.textContent='Clipboard access failed. Allow clipboard access and try again.'}
     };
     target('episode').onchange = e => {episode = Number(e.target.value.replaceAll(',',''));selectEpisode()};
     container.querySelectorAll('button[data-ji]').forEach(button=>button.onclick=()=>{
@@ -261,7 +274,10 @@ function renderInspector(container, run, runIndex) {
       if(workbench)player.seek(index,interval);else display();
     });
     if(workbench){player.bindMaps(evidence);bindLayers()}
-    if(restore) target(restore)?.focus({preventScroll:true});
+    if(restore){
+      const same=target(restore);
+      (same&&!same.disabled?same:target('d'+index))?.focus({preventScroll:true});
+    }
     const strip = container.querySelector('.ji-steps'), active = target('d'+index);
     strip.scrollLeft = active.offsetLeft - strip.clientWidth/2 + active.clientWidth/2;
     if(workbench)window.Research?.mount?.(container);
@@ -442,7 +458,7 @@ function recordedPlayer(panel,phases,fmt,show){
     slider.min=records[0].start;slider.max=end;
     slider.disabled=play.disabled=speed.disabled=!valid;
     const notes=[];
-    if(!valid)notes.push('This recording has gaps or inconsistent timing. Step through the saved intervals manually.');
+    if(!valid)notes.push('This recording has gaps or inconsistent timing. Use the Previous and Next interval buttons to inspect the available signals.');
     let start=offsets[initialIndex],second;
     const q=new URLSearchParams(location.search);
     if(initial&&['episode','step','interval','t'].some(k=>q.has(k))){
@@ -454,7 +470,7 @@ function recordedPlayer(panel,phases,fmt,show){
           (t<p.end||(match===records.length-1&&t===end))))){
         start=match;second=t;
       }else{
-        notes.push('The linked position is unavailable. Showing episode '+episode+', decision '+steps[initialIndex].step+' instead.');
+        notes.push('The linked position is unavailable. Showing episode '+episode+', decision '+steps[initialIndex].step+'. Open the matching original run or choose a recorded position.');
       }
     }
     warning.textContent=notes.join(' ');
@@ -475,9 +491,15 @@ function recordedPlayer(panel,phases,fmt,show){
       <button data-player="expand" aria-expanded="${expanded}">${expanded?'Compact':'Enlarge'} diagrams</button>
       <div class="ji-zoom-tools">
         <button data-player="out" aria-label="Zoom diagrams out">−</button>
-        <button data-player="reset" aria-label="Reset diagram scale and position">${Math.round(zoom*100)}%</button>
+        <button data-player="reset" aria-label="${Math.round(zoom*100)}% · Reset diagram scale and position">${Math.round(zoom*100)}%</button>
         <button data-player="in" aria-label="Zoom diagrams in">+</button>
-        ${help('Both diagrams share a view. Zoom in, then drag a diagram or focus it and use arrow keys to pan. Home resets the view. Movement arrows are schematic.')}
+        ${help('Both diagrams share a view. Zoom in, then use the pan buttons, drag a diagram or focus it and use arrow keys. Home resets the view. Movement arrows are schematic.')}
+      </div>
+      <div class="ji-pan" role="group" aria-label="Pan diagrams" ${zoom>1?'':'hidden'}>
+        <button data-player="left" aria-label="Pan diagrams left">←</button>
+        <button data-player="up" aria-label="Pan diagrams up">↑</button>
+        <button data-player="down" aria-label="Pan diagrams down">↓</button>
+        <button data-player="right" aria-label="Pan diagrams right">→</button>
       </div></div>`;
   }
   function bindMaps(evidence){
@@ -493,16 +515,34 @@ function recordedPlayer(panel,phases,fmt,show){
         map.classList.toggle('ji-pannable',zoom>1);
       }
       btn('reset').textContent=Math.round(zoom*100)+'%';
+      btn('reset').setAttribute('aria-label',btn('reset').textContent+' · Reset diagram scale and position');
       btn('out').disabled=zoom<=1;btn('in').disabled=zoom>=3;
+      evidence.querySelector('.ji-pan').hidden=zoom<=1;
+      for(const [key,atEdge] of [['left',cx<=half],['right',cx>=200-half],['up',cy<=half],['down',cy>=200-half]])
+        btn(key).setAttribute('aria-disabled',atEdge);
       evidence.querySelector('.ji-grid').classList.toggle('ji-expanded',expanded);
       btn('expand').setAttribute('aria-expanded',expanded);
       btn('expand').textContent=(expanded?'Compact':'Enlarge')+' diagrams';
     }
-    function reset(){zoom=1;cx=cy=100;transform()}
+    function reset(){
+      const moveFocus=maps.includes(document.activeElement);
+      zoom=1;cx=cy=100;transform();
+      if(moveFocus)btn('reset').focus({preventScroll:true});
+    }
+    function pan(dx,dy){
+      if(zoom<=1)return;
+      pause();const distance=24/zoom;
+      cx+=dx*distance;cy+=dy*distance;transform();
+    }
     btn('expand').onclick=()=>{expanded=!expanded;transform()};
     btn('reset').onclick=reset;
     btn('in').onclick=()=>{zoom=Math.min(3,zoom+.5);transform()};
-    btn('out').onclick=()=>{zoom=Math.max(1,zoom-.5);transform()};
+    btn('out').onclick=()=>{
+      zoom=Math.max(1,zoom-.5);transform();
+      if(btn('out').disabled)btn('reset').focus({preventScroll:true});
+    };
+    const directions={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1]};
+    for(const [name,delta] of Object.entries(directions))btn(name).onclick=()=>pan(...delta);
     for(const map of maps){
       let drag;
       map.onpointerdown=e=>{
@@ -519,14 +559,9 @@ function recordedPlayer(panel,phases,fmt,show){
       map.onpointerup=map.onpointercancel=map.onlostpointercapture=()=>{drag=null};
       map.onkeydown=e=>{
         if(e.key==='Home'){e.preventDefault();reset();return}
-        if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
-        e.preventDefault();pause();
-        const distance=24/zoom;
-        if(e.key==='ArrowLeft')cx-=distance;
-        if(e.key==='ArrowRight')cx+=distance;
-        if(e.key==='ArrowUp')cy-=distance;
-        if(e.key==='ArrowDown')cy+=distance;
-        transform();
+        const direction=e.key.startsWith('Arrow')&&directions[e.key.slice(5).toLowerCase()];
+        if(!direction)return;
+        e.preventDefault();pan(...direction);
       };
     }
     transform();

@@ -18,11 +18,12 @@ window.WorkspaceSettings=(()=>{
       <div class="cs-local-grid">
         <section class="box" aria-labelledby="cs-resources"><h2 id="cs-resources">Local resources</h2>
           <dl class="cs-definition"><div><dt>Workers</dt><dd>Set per study in Designer. Review confirms the approved limit and effective learner concurrency.</dd></div>
-          <div><dt>Disk headroom</dt><dd>Checked on the job output and simulator temporary volumes. Configure the process reserve with <code>JUNCTIONRL_LOCAL_RESERVE_BYTES</code>.</dd></div>
+          <div><dt>Disk headroom</dt><dd>Checked on the job output and simulator temporary volumes. Set the free-space reserve before starting the server with <code>JUNCTIONRL_<wbr>LOCAL_<wbr>RESERVE_<wbr>BYTES</code>.</dd></div>
           <div><dt>Recording</dt><dd>Choose a profile, cadence and optional dataset allowance in Designer. Models and logs use separate storage.</dd></div></dl>
         </section>
-        <section class="box" aria-labelledby="cs-layout"><h2 id="cs-layout">Display</h2>
+        <section class="box cs-display" aria-labelledby="cs-layout"><h2 id="cs-layout">Display</h2>
           <label class="cs-display-option"><input type="checkbox" id="cs-compact"> Compact experiment rows</label>
+          <label class="cs-display-option"><input type="checkbox" id="cs-keys"> Single-key shortcuts (/ for search, ? for help)</label>
           <label for="cs-rail">Sidebar width on wide screens <output id="cs-rail-width" for="cs-rail"></output></label>
           <input id="cs-rail" type="range" min="192" max="270" step="1">
           <p>Display preferences are saved in this browser.</p>
@@ -53,6 +54,9 @@ window.WorkspaceSettings=(()=>{
       </aside></div>`;
     const find=s=>root.querySelector(s);
     const layout=Workbench.layout();
+    const keys=find('#cs-keys');
+    keys.checked=Workbench.shortcuts();
+    keys.onchange=()=>Workbench.shortcuts(keys.checked);
     const compact=find('#cs-compact'),rail=find('#cs-rail'),width=find('#cs-rail-width');
     compact.checked=layout.compact;
     rail.value=layout.width;

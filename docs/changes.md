@@ -1,5 +1,16 @@
 # Changes and migration
 
+## JunctionRL 0.5.0
+
+The Workbench opens on **Home**. Start a demo, choose the research preset, import an experiment definition or continue a saved study. **Studies** includes drafts whose source needs reopening. Existing workspaces and direct links remain usable. No study migration is required.
+
+- Designer takes you from a validation issue to its setting. When comparing decision intervals, check the discount half-life and reference request interval alongside training time.
+- Execution separates live activity from saved progress and explains blocked recovery. Results keep the job context and the selected held-out draw across reloads.
+- Results separates service and safety readings. Check coverage before comparing learners. Inspector adds keyboard controls and lane readings. Notebook offers ways to recheck citations after moving results.
+- Help works by pointer and keyboard. Single-key shortcuts can be disabled under **Settings → Display**.
+
+Follow the [Workbench lesson](gui.md) to practise the end-to-end workflow. Existing job approvals and cloud spending controls still apply.
+
 ## JunctionRL 0.4.3
 
 Designer help explains what settings change, including training parameters, traffic seeds, recording and detector dropout. Controller fields distinguish values saved in a draft from algorithm defaults. Clearing an override uses the default again.

@@ -5,9 +5,8 @@
 .vj-between{justify-content:space-between}
 .vj-pair,.vj-layout,.vj-reward,.vj-params,.vj-rates{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .vj-pair{margin:14px 0 17px}
-.vj-field label,.vj-demand,.vj-method,.vj-check,.vj-vector,.vj-limits,.vj-field,.vj-formula{font-size:13px}
 .vj-field label{font-weight:600}
-.vj-field :is(input,select){display:block;width:100%;margin-top:5px;padding:8px 11px;height:39px;background:#fff;border:1px solid #c7d5de;border-radius:7px;font-size:14px;font-weight:500;color:var(--ink)}
+.vj-field :is(input,select){display:block;width:100%;margin-top:5px;padding:8px 11px;min-height:40px;background:#fff;border:1px solid #c7d5de;border-radius:7px;font:inherit;color:var(--ink)}
 .vj-field :is(input,select):hover{border-color:var(--teal)}
 .vj-field :is(input,select)[aria-invalid=true]{border-color:#b13333}
 .vj-layout{grid-template-columns:minmax(0,.95fr) minmax(0,1fr);gap:22px;align-items:stretch}
@@ -26,7 +25,7 @@
 .vj-spark{height:25px;display:flex;align-items:end;gap:2px;padding-bottom:2px}
 .vj-spark i{flex:1;background:#5b91ac;border-radius:2px 2px 0 0}
 .vj-rates>div:is(:focus,:hover) i{background:var(--teal)}
-.vj-clock{font-size:13px;font-variant-numeric:tabular-nums}
+.vj-clock{font-variant-numeric:tabular-nums}
 .vj-ruler{display:flex;gap:2px;margin:9px 0 4px}
 .vj-ruler span{height:15px;background:#cdece6;border-left:2px solid #008370;border-radius:1px 3px 3px 1px}
 .vj-ruler span:is(:hover,:focus){background:#63c2ad}
@@ -37,7 +36,7 @@
 .vj-limits span{white-space:nowrap}
 .vj-method span{color:#35596d;background:#ebf1f6}
 .vj-method span:first-child{color:#12685c;background:#e5f5ef}
-.vj summary{font-size:13px;font-weight:600;cursor:pointer;color:var(--teal)}
+.vj summary{font-weight:600;cursor:pointer;color:var(--teal)}
 .vj details[open] summary{margin-bottom:10px}
 .vj-params{margin-top:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
 .vj-params small{display:block;margin-top:4px;font-size:12px;line-height:1.45}

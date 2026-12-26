@@ -47,10 +47,12 @@ window.Research = (() => {
         <button data-drop-pin="${esc(c.citationId)}" aria-label="Remove ${esc(citeName(c))}">×</button></div>`).join('')}</div>
       <div class="rn-row"><button id="useCitations" class="primary">Write note</button>
       <button id="extendNote">Add to existing note</button></div>`;
-    grid.firstElementChild.after(tray);
-    tray.querySelectorAll('[data-drop-pin]').forEach(b => b.onclick = () => {
+    grid.append(tray);
+    tray.querySelectorAll('[data-drop-pin]').forEach((b,index) => b.onclick = () => {
       pins.delete(b.dataset.dropPin);
       mount(container);
+      const remaining=container.querySelectorAll('[data-drop-pin]');
+      (remaining[Math.min(index,remaining.length-1)]||container.querySelector('#citeInterval'))?.focus();
     });
     tray.querySelector('#useCitations').onclick = () => route('new');
     tray.querySelector('#extendNote').onclick = () => route();
@@ -68,7 +70,7 @@ window.Research = (() => {
       if (!pins.has(citation.citationId) && pins.size >= 32) throw Error('A note supports up to 32 intervals.');
       pins.set(citation.citationId, citation);
       alerts.querySelector('.rn-warn')?.remove();
-      if (location.hash.startsWith('#decisions')) {
+      if (document.querySelector('#view .ji-recorded')) {
         mount(document.querySelector('#view'));
         document.querySelector('#rnTray')?.scrollIntoView({block:'nearest'});
       }
@@ -118,6 +120,11 @@ window.Research = (() => {
   }
 
   const availability = (note, c) => note.checks[c.citationId] || 'missing';
+  const remedy = {
+    missing:'Open the intact original run folder with this episode in the same workspace, then refresh the note.',
+    changed:'Restore the original manifest and episode recording, then refresh the note. Cite the changed recording anew if that is the evidence you intend to use.',
+    ambiguous:'Open the same workspace with one intact copy of the original run folder, then refresh the note.'
+  };
   function entryView(entry, note, number) {
     const rows = entry.citations;
     const claims = entry.claims.map(claim => {
@@ -142,15 +149,17 @@ window.Research = (() => {
         ${claims}
       </section>
       <section class="box"><h2>Cited intervals · ${rows.length}</h2>
-        ${unavailable ? '<p class="rn-warn">Open the same workspace with one intact copy of the original run folder. Reopen this entry to verify it. Changed evidence requires a new citation.</p>' : ''}
+        ${unavailable ? '<p class="rn-warn">Statements with an unresolved citation are saved but unverified. Follow the remedy beside the affected interval.</p>' : ''}
         ${rows.map((c,i) => {
           const check = availability(note,c);
-          const canOpen = check === 'verified' && Number.isSafeInteger(note.locations?.[c.citationId]);
-          return `<div class="rn-source">
+          const index=note.locations?.[c.citationId];
+          const canOpen = check === 'verified' && Number.isSafeInteger(index) && index>=0;
+          return `<div class="rn-source" ${canOpen?'':'data-citation-unavailable tabindex="-1"'}>
             <div class="rn-row"><strong>Source ${i+1}</strong>${check==='verified' ? badge(check) : '<span class="rn-warn">'+esc(check)+'</span>'}</div>
             <div class="rn-pin"><div>${pinText(c)}</div></div>
-            <button data-evidence="${esc(c.citationId)}" ${canOpen ? '' : 'disabled'}>View decision →</button>
-            <details><summary>Recording and citation details</summary><pre>${esc(JSON.stringify(c,null,2))}</pre></details>
+            <button data-evidence="${esc(c.citationId)}" ${canOpen?'':'disabled'}>View decision →</button>
+            ${canOpen?'':`<p>${esc(remedy[check]||remedy.missing)}</p>${typeof Workbench.results==='function'?'<button type="button" data-rn-results>Open Results</button> ':''}<button type="button" data-rn-recheck>Recheck citation</button>`}
+            <details><summary>Recording and citation details</summary><pre tabindex="0">${esc(JSON.stringify(c,null,2))}</pre></details>
           </div>`;
         }).join('') || '<p>Manual note without recorded evidence.</p>'}
       </section></div>`;
@@ -162,7 +171,7 @@ window.Research = (() => {
     root.innerHTML = `<div class="rn-row rn-controls">
       <button id="editNote">${pins.size ? 'Append with selected evidence' : 'Append entry'}</button>
       <button class="primary" id="planNote" ${missing?'disabled':''}>Plan investigation →</button></div>
-      ${missing ? '<p class="rn-warn">Resolve missing or changed evidence before using this entry for a study.</p>' : ''}
+      ${missing ? '<div class="rn-warn"><p>Resolve the cited intervals before using this entry for a study.</p><button type="button" id="rnAffected">Go to affected citation</button></div>' : ''}
       ${entryView(latest,note,entries.length)}
       <section class="box"><h2>Earlier entries · ${entries.length-1}</h2>
       ${entries.slice(0,-1).reverse().map((item,i) => `<details>
@@ -171,6 +180,10 @@ window.Research = (() => {
       <section class="box"><h2>Linked investigations</h2><div id="rnLinked"></div></section>`;
     root.querySelector('#editNote').onclick = () => route('append/'+note.noteId);
     root.querySelector('#planNote').onclick = () => route('plan/'+note.noteId);
+    const affected=root.querySelector('#rnAffected');
+    if(affected)affected.onclick=()=>root.querySelector('[data-citation-unavailable]')?.focus();
+    root.querySelectorAll('[data-rn-results]').forEach(button=>button.onclick=()=>Workbench.results());
+    root.querySelectorAll('[data-rn-recheck]').forEach(button=>button.onclick=()=>show('rnRefresh'));
     root.querySelectorAll('[data-evidence]').forEach(button => button.onclick = async () => {
       try {
         const current = await post('read',{noteId:note.noteId});
@@ -329,7 +342,7 @@ window.Research = (() => {
     };
   }
 
-  async function show() {
+  async function show(restoreFocus) {
     const [,page,id] = location.hash.split('/');
     const titles = {note:'Research note',new:'Write a note',append:'Append an entry',plan:'Plan investigation',
       detail:'Investigation',job:'Investigation'};
@@ -342,9 +355,10 @@ window.Research = (() => {
     if (page) heading.querySelector('#rnHome').onclick = () => route();
     const parent = heading.querySelector('#rnParent'), refresh = heading.querySelector('#rnRefresh');
     if (parent) parent.onclick = () => openNote(id);
-    if (refresh) refresh.onclick = show;
+    if (refresh) refresh.onclick = () => show('rnRefresh');
+    if (restoreFocus==='rnRefresh') refresh?.focus({preventScroll:true});
     const view = document.querySelector('#view');
-    view.innerHTML = '<div role="alert" class="rn-warn" hidden></div><div class="rn" id="rnRoot">Reading workspace…</div>';
+    view.innerHTML = '<div role="alert" class="rn-warn" hidden></div><div class="rn" id="rnRoot"><p role="status">Reading workspace…</p></div>';
     const root = view.querySelector('#rnRoot'), warning=root.previousElementSibling;
     const active = () => root.isConnected;
     const message = text => {

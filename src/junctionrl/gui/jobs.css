@@ -22,10 +22,10 @@
 .job-layout{display:grid;grid-template-columns:minmax(260px,29%) minmax(0,1fr);gap:18px;align-items:start}
 .job-sidebar{padding:18px}
 .job-sidebar h2,.job-detail h2{margin:0}
-#jobList{display:grid;gap:8px;margin-top:14px;max-height:65vh;overflow:auto;padding:3px}
+#jobList{display:grid;gap:8px;margin-top:14px;max-height:65vh;overflow:auto;padding:5px;scroll-padding:5px}
 #jobList button{padding:14px;text-align:left;display:grid;gap:6px;min-width:0}
 #jobList button[aria-pressed=true],.job-logbox button[aria-pressed=true]{background:#edf9f6;border-color:#109b81;color:#09665c}
-.job-badge{display:inline-block;font-size:12px;line-height:1.5;font-weight:650;background:#edf2f5;color:#405568;padding:4px 10px;border-radius:20px}
+.job-badge{display:inline-block;font-size:.9rem;line-height:1.5;font-weight:650;background:#edf2f5;color:#405568;padding:4px 10px;border-radius:20px}
 .job-badge[data-state=running],.job-badge[data-state=queued]{background:#e8f0ff;color:#254f96}
 .job-badge[data-state=completed]{background:#d8f6eb;color:#05614e}
 .job-badge[data-state=failed],.job-badge[data-state=interrupted]{background:#ffe7d5;color:#863209}
@@ -33,7 +33,7 @@
 .job-fields b{font-size:15px;display:block;line-height:1.4;margin-top:4px}
 .job-fields>div,.job-detail{min-width:0;overflow-wrap:anywhere}
 .job-detail>.box+.box{margin-top:18px}
-#jobSteps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:0;list-style:none;margin:18px 0;font-size:13px;color:var(--muted)}
+#jobSteps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(132px,100%),1fr));gap:8px;padding:0;list-style:none;margin:18px 0;font-size:.9375rem;color:var(--muted)}
 #jobSteps li{border-top:4px solid #dee7eb;padding-top:7px}
 #jobSteps .done{border-color:var(--teal);color:var(--teal)}
 #jobSteps .now{border-color:#4067aa;font-weight:650;color:var(--ink)}
@@ -56,7 +56,7 @@
 @media(max-width:860px){
   .job-layout{grid-template-columns:minmax(0,1fr)}
   #jobList{display:flex;overflow:auto;gap:8px}
-  #jobList button{min-width:235px}
+  #jobList button{min-width:min(240px,93%)}
 }
 @media(max-width:560px){
   .job-modal header,.job-modal footer,.job-body,.job-sidebar,.job-detail .box{padding:14px}
@@ -70,7 +70,19 @@
 #jobCounts{margin-top:5px;font-variant-numeric:tabular-nums}
 #jobSteps .halted{border-color:#a8441b;font-weight:650;color:#863209}
 .job-progress{margin:16px 0}
-.job-progress h3{margin:0 0 8px;font-size:15px}
+.job-progress h3{margin:0 0 8px;font-size:1.08rem}
+.job-workspace small,.job-modal .job-fields small{font-size:.9rem;line-height:1.45}
+.job-key,#jobHelp p{margin:0 0 12px}
+#jobHelp button{white-space:normal}
+#jobLearners .job-learning{min-width:470px}
+#jobLearners .job-learning tr>*:last-child{background:#e9f6f1;color:#134e43}
+#jobLearners .job-learning td{font-variant-numeric:tabular-nums}
+.job-modal .job-body,.job-workspace .job-table-scroll,#jobLog{scroll-padding:6px}
+.job-modal footer{max-height:34dvh;overflow:auto;flex-shrink:0}
+@media(max-height:480px){
+  .job-modal[open]{display:block;overflow:auto}
+  .job-modal .job-body,.job-modal footer{max-height:none;overflow:visible}
+}
 .job-table-scroll{overflow:auto}
 .job-learning{width:100%;min-width:400px;border-collapse:collapse;text-align:left;font-variant-numeric:tabular-nums}
 .job-learning thead{background:#f3f7fa}
@@ -78,4 +90,4 @@
 .job-learning small{font-weight:400;color:var(--muted)}
 .job-learning caption{padding:8px 0;text-align:left;font-weight:600}
 .job-evaluation-export{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
-@media(max-width:560px){.job-learning th,.job-learning td{padding:6px;font-size:12px}}
+@media(max-width:560px){.job-learning th,.job-learning td{padding:7px;font-size:.9375rem}}

@@ -29,3 +29,20 @@ Include the smallest example that shows the problem, the expected and observed b
 Update the relevant manual chapter with any change to observation fields, reward units, action mapping or checkpoint format. If a saved policy could encounter different inputs after the change, include a migration example and a test using an earlier file. When you share [policy performance](docs/agents.md#report-learned-controller-performance), explain which traffic was used to select the policy and which traffic was reserved for the comparison. The short experiments in the test suite check software behaviour.
 
 Check the staged files before opening a pull request. Keep trained models, event logs, run directories and licensed simulator assets local. Review [LICENSE](LICENSE) and [NOTICE](NOTICE) before including third-party material. To check a packaging change, run `python -m pip install build`, then `python -m build` and `python examples/check_distribution.py`. Install the wheel in a fresh environment and try the documented command outside the checkout. This catches resources that were available only in the source tree.
+
+## Workbench release checks
+
+Use a disposable workspace and an installed wheel. Set `PYTHON` to that environment's Python interpreter. The browser checks need Node.js, Playwright with its test assertions, and Edge on Windows or Chromium elsewhere. Use `JUNCTIONRL_GUI_SOURCE=1` for a source run of the journey suite. The research suite loads its fixture from the checkout. Keep these checks serial on a shared workstation.
+
+```sh
+node --test --test-concurrency=1 tests/gui-journeys.cjs tests/gui-study.cjs tests/gui-research.cjs tests/gui-batch.cjs
+```
+
+Before shipping a change, check these journeys using the keyboard and at a narrow width. Inspect the rendered result as well as the test assertions.
+
+- Start a demo, compare intervals, reuse a training seed for validation, then follow the error to the field. Fix it and verify the reviewed workload, discount and references. Save and reopen in another tab.
+- Import a portable definition and check all ordered seeds. A missing draft must offer recovery without substituting a different study. Stop at the approval boundary.
+- Open an existing job, check the attempt against its saved progress and use Open results. Change the held-out draw, reload, open Decisions and return. Verify that the job, learner and selected draw still match.
+- Inspect every lane, follow a citation and recheck a missing source. Confirm that an interruption explains what remains saved and how to proceed. Use simulated responses for failure, cancellation and cloud actions.
+
+Keep help readable on hover and focus. Test Escape and focus restoration, including dialogs. Check keyboard operation at 200% zoom, table headers on narrow screens, and readable error text with an action that reaches the problem. Preserve the existing command line, approvals and saved workspace formats.

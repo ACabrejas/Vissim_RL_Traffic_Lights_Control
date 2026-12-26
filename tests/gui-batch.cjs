@@ -25,10 +25,16 @@ const config = {
   training: {policy_seeds: [11], traffic_seeds: [101,102,103,104,105,106], episodes: 6},
   validation: {traffic_seeds: [23]}, evaluation: {traffic_seeds: [24,25]}
 };
+const resources = {
+  allocation:{nodes:1, cpus:1, memory_mib:3072, machine_type:'e2-standard-2'},
+  wall_time_limit_seconds:900, minimum_free_bytes:64 * 1024 ** 2,
+  max_job_storage_bytes:100_000_000_000, estimated_wall_seconds:600,
+  estimated_output_bytes:1_000_000, warnings:['The mounted volume check cannot verify cloud quotas.']
+};
 const review = {
   job_id: jobId, attempt: attemptId, predecessor: null, definition_id: 'e'.repeat(64), variant: 2,
   project: 'test-project', region: 'us-central1', bucket: 'test-output',
-  files: {'plan.json': JSON.stringify({resolved: config}), 'config.yaml': JSON.stringify(config),
+  files: {'plan.json': JSON.stringify({resolved: config, resources}), 'config.yaml': JSON.stringify(config),
           'run.sh': '# Offline fixture'},
   job: {
     taskGroups: [{taskSpec: {
@@ -63,6 +69,7 @@ const shell = `<!doctype html><meta charset="utf-8">
   };
   </script><script src="/batch.js"></script>
   <script>
+  window.Workbench = {settings: () => { window.closedBeforeSettings = !document.querySelector('dialog[open]'); }};
   window.ready = Promise.all([
     Batch.historyButton(document.getElementById('toolbar')),
     Batch.reviewButton(document.getElementById('anchor'), ${JSON.stringify(definition)}, () => true)
@@ -192,6 +199,17 @@ test('Batch history and explicit actions stay behind the capability gate', async
   await page.setViewportSize({width:1280,height:820});
   assert.ok(await blocked('Submit'));
   capabilities = live;
+  // A legacy review is readable, but lacks the runtime storage guard.
+  receipt.budget = budget;
+  const legacy = structuredClone(receipt);
+  legacy.review.files['plan.json'] = JSON.stringify({resolved:config});
+  for (const [state, action] of [['PREPARED','Submit'],['FAILED','Retry']]) {
+    currentOverride = {...legacy, state};
+    await reopen();
+    await page.getByText(/legacy receipt/).waitFor();
+    assert.ok(await blocked(action));
+  }
+  currentOverride = undefined;
   for (const [view,reason] of [
     [undefined,'Spending details unavailable'],[unknown,unknown.reason],[disabled,'Cloud spending · Off'],
     [{...disabled,committed:null,remaining:null,reason:'Ledger unavailable'},'Ledger unavailable'],
@@ -210,6 +228,9 @@ test('Batch history and explicit actions stay behind the capability gate', async
   await reopen();
   await page.locator('.batchState').waitFor();
   assert.ok(await blocked('Retry'));
+  await click('Settings');
+  assert.equal(await page.evaluate(() => window.closedBeforeSettings),true);
+  assert.deepEqual(actions(), []);
   receipt.state = 'RUNNING';
   await reopen();
   await button('Refresh').waitFor();

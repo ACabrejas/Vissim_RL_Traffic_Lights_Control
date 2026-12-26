@@ -8,32 +8,45 @@ function help(text){
 }
 const hint=$('#hint'), view=$('#view');
 function showTip(target){
+  clearTimeout(hideTimer);
+  visibleTip=target;
   if(!target){hint.hidden=true;return}
   hint.textContent=target.dataset.tip;
   hint.hidden=false;
   const rect=target.getBoundingClientRect();
   hint.style.left=Math.max(8,Math.min(innerWidth-hint.offsetWidth-8,rect.left-12))+'px';
-  hint.style.top=Math.max(8,rect.bottom+hint.offsetHeight+10<innerHeight?rect.bottom+7:rect.top-hint.offsetHeight-7)+'px';
+  hint.style.top=Math.max(8,rect.bottom+hint.offsetHeight+10<innerHeight?rect.bottom+7:Math.max(8,rect.top-hint.offsetHeight-7))+'px';
 }
-let pinnedHelp=null;
+let pinnedHelp=null,hideTimer,visibleTip;
 function releaseHelp(){
   pinnedHelp?.setAttribute('aria-pressed','false');pinnedHelp=null;showTip(null);
 }
 for(const event of ['pointerover','focusin'])document.addEventListener(event,e=>{
   if(pinnedHelp&&!pinnedHelp.isConnected)releaseHelp();
-  if(!pinnedHelp)showTip(e.target.closest('[data-tip]'));
+  if(hint.contains(e.target)){clearTimeout(hideTimer);return}
+  if(!pinnedHelp){
+    const target=e.target.closest('[data-tip]');
+    if(target||event==='focusin')showTip(target);
+  }
 });
 document.addEventListener('click',e=>{
+  if(hint.contains(e.target))return;
   const next=e.target.closest('.helpBtn');
   const same=next===pinnedHelp;
   releaseHelp();
   if(next&&!same){pinnedHelp=next;next.setAttribute('aria-pressed','true');showTip(next)}
   else if(!next)showTip(e.target.closest('[data-tip]'));
 });
-for(const event of ['pointerout','focusout'])document.addEventListener(event,()=>{if(!pinnedHelp)showTip(null)},true);
+for(const event of ['pointerout','focusout'])document.addEventListener(event,e=>{
+  if(pinnedHelp||(!e.target.closest?.('[data-tip]')&&!hint.contains(e.target)))return;
+  clearTimeout(hideTimer);
+  hideTimer=setTimeout(()=>{if(!pinnedHelp&&!hint.matches(':hover'))showTip(null)},180);
+},true);
 for(const event of ['scroll','resize'])window.addEventListener(event,()=>{
-  if(!pinnedHelp?.isConnected||pinnedHelp.getBoundingClientRect().bottom<0||pinnedHelp.getBoundingClientRect().top>innerHeight)releaseHelp();
-  else showTip(pinnedHelp);
+  const trigger=pinnedHelp||visibleTip;
+  if(!trigger||event==='scroll'&&hint.matches(':hover'))return;
+  if(!trigger.isConnected||trigger.getBoundingClientRect().bottom<0||trigger.getBoundingClientRect().top>innerHeight)releaseHelp();
+  else showTip(trigger);
 },true);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')releaseHelp()});
 const metrics={vehicle_time_loss_s:'In-network time loss (veh·s)',mean_queue_vehicles:'Mean queue (veh)',
@@ -47,6 +60,13 @@ const title=s=>s?.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 let run,names,index,selected,metric='vehicle_time_loss_s',draw='all';
 async function openRun(i){
   const ticket=window.Workbench?.beginRun(i);
+  try{return await readRun(i,ticket)}
+  catch(error){
+    if(i!==index||window.Workbench?.obsolete(ticket))return;
+    throw error;
+  }
+}
+async function readRun(i,ticket){
   index=i;
   const response=await fetch((window.Workbench?.isPaged(i)?'/series/':'/data/')+i);
   if(i!==index||window.Workbench?.obsolete(ticket))return;
@@ -58,15 +78,19 @@ async function openRun(i){
   run=loaded;
   selected=run.validation.at(-1)?.episode;
   window.Designer?.attach(run);
-  draw='all';
+  const query=new URLSearchParams(location.search);
+  draw=query.get('draw')||'all';
+  if(query.has('checkpoint')&&run.validation.some(row=>String(row.episode)===query.get('checkpoint')))selected=Number(query.get('checkpoint'));
+  if(Object.hasOwn(metrics,query.get('validationMetric')))metric=query.get('validationMetric');
   const l=run.learner, env=run.config.environment;
+  $('#toolbar').classList.toggle('starter',!!run.template);
   $('#toolbar').innerHTML=`<div class="head"><div><h1>${esc(title(env?.scenario)||'Run unavailable')} ${l.algorithm?'<span class="tag">'+esc(l.algorithm.toUpperCase())+' · Seed '+esc(l.seed)+'</span>':''}</h1>
   <div class="meta">${[names[i],title(typeof env?.demand==='string'?env.demand:'Custom demand'),env&&env.duration_s+' s per episode',env&&(env.decision_s??3)+' s decisions',run.started_at?.slice(0,10)].filter(Boolean).map(s=>'<span>'+esc(s)+'</span>').join('')}</div></div>
   <div class="flex">${names.length>1?'<select id="runs" aria-label="Open run">'+names.map((name,k)=>'<option value="'+k+'" '+(i===k?'selected':'')+'>'+esc(name)+'</option>').join('')+'</select>':''}
   ${run.report?'<a class="action" target="_blank" rel="noopener" href="/report/'+i+'">'+(run.learnerCount>1?'Shared report':'Source report')+' ↗</a>':''}
   ${window.Designer&&env?'<button class="action" id="fork">Fork run</button>':''}
   <button class="action primary" id="inspect" ${run.template?'hidden':''}>${run.recording?.paged?'Inspect recording':run.decisions.length?'Inspect '+run.decisions.length+' decisions':'Recording status'} →</button></div></div>
-  <nav class="tabs">${tabs.map((t,k)=>'<button>'+t+'</button>').join('')}</nav>`;
+  <nav class="tabs" aria-label="Run and study">${tabs.map((t,k)=>'<button>'+t+'</button>').join('')}</nav>`;
   if($('#fork'))$('#fork').onclick=()=>Designer.fork();
   $('#inspect').onclick=()=>go(1);
   if($('#runs'))$('#runs').onchange=e=>{
@@ -75,15 +99,17 @@ async function openRun(i){
     openRun(+e.target.value).catch(failed);
   };
   document.querySelectorAll('.tabs button').forEach((b,k)=>b.onclick=()=>go(k));
-  $('#alerts').innerHTML=run.errors.length?'<div class="notice">'+run.errors.map(esc).join('<br>')+'</div>':'';
+  $('#alerts').innerHTML=run.errors.length?'<div class="notice"><strong>Check source evidence</strong><p>'+run.errors.map(esc).join('<br>')+'</p>Check the original run files before interpreting incomplete results. <button id="other-run">Choose another run</button></div>':'';
+  if($('#other-run'))$('#other-run').onclick=()=>Workbench.results();
   const destination=location.hash.slice(1).split('/')[0];
   const k=['overview','decisions','designer','review'].indexOf(destination);
   go(k>0&&k<tabs.length?k:0);
+  return true;
 }
 function go(k){
   window.Workbench?.onTab(k);
   if(window.Designer&&!window.Workbench&&k<2)history.replaceState(null,'',k?'#decisions':'#overview');
-  document.querySelectorAll('.tabs button').forEach((b,j)=>b.toggleAttribute('aria-current',k===j));
+  document.querySelectorAll('.tabs button').forEach((b,j)=>k===j?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   window.Designer?.leave();
   $('#toolbar').classList.toggle('in-design',k>1);
   view.replaceChildren();
@@ -98,6 +124,11 @@ function go(k){
     }else if(window.Workbench&&run.recording?.paged)Workbench.pageInspector(run);
     else if(run.decisions.length && (!run.selectedEpisode || run.decisions.some(d=>d.episode===run.selectedEpisode)))renderInspector(view,run,index);
     else view.innerHTML='<div class="box">Recorded decisions are unavailable. Check the learner’s research recording. Saved scores remain available in Overview.</div>';
+    if(!view.querySelector('button')&&view.querySelector('.box')){
+      const back=document.createElement('button');
+      back.textContent='Open Overview';back.onclick=()=>go(0);
+      view.querySelector('.box').append(' ',back);
+    }
     delete run.selectedEpisode;
   }
   if(k>1)Designer.render(view,k);
@@ -139,6 +170,13 @@ function overview(){
   if(run.template){
     view.innerHTML='<section class="box"><h2>Starter study</h2><p>This configuration has no training results yet. Review the scenario, controller and seed lists in Designer.</p><button id="startStudy" class="primary">Open Designer →</button></section>';
     $('#startStudy').onclick=()=>go(2);return;
+  }
+  if(window.Workbench&&location.hash==='#overview'){
+    const url=new URL(location.href);
+    if(selected!=null)url.searchParams.set('checkpoint',selected);
+    url.searchParams.set('validationMetric',metric);
+    if(draw!=='all')url.searchParams.set('draw',draw);
+    history.replaceState(history.state,'',url);
   }
   const rows=validation(), current=rows.find(r=>r.episode===selected);
   const training=run.training.find(r=>r.episode===selected)||run.training.at(-1);
@@ -215,6 +253,11 @@ function serviceCaption(row) {
   return count(m.scheduled)+' scheduled · '+count(m.inserted)+' admitted · '+count(m.arrived)+' completed · '+
     count(m.notInserted)+' never admitted · '+count(m.unfinished)+' admitted without arrival';
 }
+function saveDraw(){
+  const url=new URL(location.href);
+  if(draw==='all')url.searchParams.delete('draw');else url.searchParams.set('draw',draw);
+  history.replaceState(history.state,'',url);
+}
 function finalPanel(){
   const parent=$('#final');
   if(run.partialFinal?.length){
@@ -224,6 +267,11 @@ function finalPanel(){
   }
   if(!run.final.length){parent.innerHTML='<h2>Final evaluation</h2>Held-out results unavailable.';return}
   const data=run.final.filter(r=>draw==='all'||String(r.traffic_seed)===draw);
+  if(!data.length){
+    parent.innerHTML='<h2>Held-out draw unavailable</h2><p>Seed '+esc(draw)+' is missing from this run. Check the evaluation file or choose the verified draws.</p><button id="resetDraw">Show available draws</button>';
+    $('#resetDraw').onclick=()=>{draw='all';saveDraw();finalPanel();$('#draw')?.focus()};
+    return;
+  }
   const routesChecked=data.every(r=>r.routes_sha256&&['fixed','queue'].every(k=>r.routes_sha256===r.baselines[k].routes_sha256));
   const rows=[null,'fixed','queue'].map(key=>{
     const evidence=data.map(r=>({traffic_seed:r.traffic_seed,...(key?r.baselines[key]:r)}));
@@ -243,12 +291,18 @@ function finalPanel(){
   <p class="sub">${routesChecked?'Recorded route digests match across controllers.':'Some route digests are missing. The table shows descriptive outcomes and withholds differences.'} Lower recorded loss can reflect fewer admissions. The mean across traffic draws describes this learner.</p>
   <div class="scroll result-service-scroll" tabindex="0" role="region" aria-label="Held-out outcomes and service"><table class="results"><thead><tr>
     <th>Controller</th><th>In-network loss (veh·s)</th><th>Learner − baseline</th><th>Mean queue (veh)</th>
-    <th>Scheduled</th><th>Admitted</th><th>Completed</th><th>Never admitted</th><th>Admitted without arrival</th><th>Admission / completion (%)</th>
-    <th>Teleports</th><th>Colliding vehicles</th>
+    <th>Scheduled</th><th>Admitted</th><th>Completed</th>
   </tr></thead><tbody>
   ${rows.map((r,i)=>`<tr><th scope="row">${esc(r.name)}</th><td><span class="bar"><b style="width:${100*r.loss/max}%"></b></span>${format(r.loss)}</td>
     <td>${i&&routesChecked?(rows[0].loss>r.loss?'+':'')+format(rows[0].loss-r.loss):'—'}</td><td>${format(r.queue)}</td>
-    ${r.service.map(n=>'<td>'+count(n)+'</td>').join('')}<td>${count(r.admission)} / ${count(r.completion)}</td><td>${count(r.teleports)}</td><td>${count(r.collisions)}</td></tr>`).join('')}</tbody></table></div>
+    ${r.service.slice(0,3).map(n=>'<td>'+count(n)+'</td>').join('')}</tr>`).join('')}</tbody></table></div>
+  <h3>Unfinished trips and safety</h3>
+  <p class="sub">Admission and completion use all scheduled trips as the denominator. ${draw==='all'?'Each percentage is the mean of the individual draw percentages. Each draw counts equally.':''}</p>
+  <div class="scroll result-service-scroll" tabindex="0" role="region" aria-label="Unfinished trips and safety"><table class="results"><thead><tr>
+    <th>Controller</th><th>Never admitted</th><th>Admitted without arrival</th><th>Admission / completion (%)</th>
+    <th>Teleports</th><th>Colliding vehicles</th>
+  </tr></thead><tbody>
+  ${rows.map(r=>`<tr><th scope="row">${esc(r.name)}</th>${r.service.slice(3).map(n=>'<td>'+count(n)+'</td>').join('')}<td>${count(r.admission)} / ${count(r.completion)}</td><td>${count(r.teleports)}</td><td>${count(r.collisions)}</td></tr>`).join('')}</tbody></table></div>
   <details><summary>Signal service by traffic draw</summary>
     ${rows.flatMap(r=>r.evidence.map(e=>{
       const s=e.signal_service;
@@ -261,7 +315,7 @@ function finalPanel(){
     })).join('')}
   </details>`;
   $('#draw').value=draw;
-  $('#draw').onchange=e=>{draw=e.target.value;finalPanel();$('#draw').focus()};
+  $('#draw').onchange=e=>{draw=e.target.value;saveDraw();finalPanel();$('#draw').focus()};
   $('#exportService').onclick=()=>{
     const artifact={format:'junctionrl.workbench.held-out',version:1,source:run.source,phase:'evaluation',
       learner:run.learner,config:run.config,routesVerified:routesChecked,draws:data};
@@ -273,6 +327,10 @@ function finalPanel(){
     setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
 }
-function failed(e){view.textContent=e.message;$('#toolbar').replaceChildren();$('#alerts').replaceChildren()}
+function failed(e){
+  $('#toolbar').replaceChildren();$('#alerts').replaceChildren();
+  view.innerHTML='<section class="box" role="alert"><h2>Cannot open this view</h2><p>'+esc(e.message)+'</p><p>Check that the local server is still running with the same workspace, then retry.</p><button id="retryView">Retry</button></section>';
+  $('#retryView').onclick=()=>location.reload();
+}
 if(window.Workbench)Workbench.start();
 else fetch('/runs').then(r=>r.json()).then(data=>{names=data;return openRun(0)}).catch(failed);

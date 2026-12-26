@@ -99,8 +99,10 @@ window.Planner=(()=>{
     const d=api.draft, config=d.config, training=config.training, rec=training.recording;
     const field=(path,label,list=false,desc='',min=1)=>{
       const raw=path==='workers'?d.workers:path==='training.recording.every_episodes'&&!Object.hasOwn(rec,'every_episodes')?1:at(config,path);
-      return `<div><label for="plan-${path}">${esc(label)}</label> ${desc?help(desc):''}
+      return `<div><label for="plan-${path}">${esc(label)}</label>
+        ${desc?`<p class="d-field-hint" id="hint-${path}">${esc(desc)}</p>`:''}
         <input id="plan-${path}" data-field="${path}" ${list?'type="text"':'type="number" min="'+min+'" step="1"'}
+        ${desc?`aria-describedby="hint-${path}${list?' d-seed-format':''}"`:''}
         value="${esc(list?raw.join(', '):raw??'')}" ${path.endsWith('.byte_limit')?'placeholder="No explicit limit"':''}></div>`;
     };
     const benchmark=api.caps.evaluationControls?.benchmark?.config;
@@ -118,12 +120,13 @@ window.Planner=(()=>{
         <div><b>Baseline</b><div class="d-static">${esc(value(base))}</div></div>
       </div>
       ${options?`<fieldset class="d-options" data-field="comparison.values" tabindex="-1"><legend>Alternatives</legend>${options.filter(v=>v!==base).map(v=>`<label><input type="checkbox" value="${esc(v)}" ${values.includes(v)?'checked':''}> ${esc(v)}</label>`).join('')}</fieldset>`:
-        `<div class="d-alt"><label for="alternatives">Alternative values</label> ${help('Enter up to five values separated by commas. Each value becomes a separate run.')}
-          <input data-field="comparison.values" id="alternatives" placeholder="${path==='environment.decision_s'?'e.g. 6, 12':'Enter values'}" value="${esc(values.join(', '))}"></div>`}
+        `<div class="d-alt"><label for="alternatives">Alternative values for ${esc(factors[path]??'selected setting')}</label>
+          <p class="d-field-hint" id="hint-alternatives">Enter up to five different whole numbers separated by commas. Each value adds a variant with the same seeds.</p>
+          <input data-field="comparison.values" id="alternatives" aria-describedby="hint-alternatives" placeholder="${path==='environment.decision_s'?'e.g. 6, 12':'Enter values'}" value="${esc(values.join(', '))}"></div>`}
       <div id="matrix"></div>
       </div>
       <div class="d-block box"><h2>Learners and traffic ${help('Learner seeds start separate training runs. Traffic seeds pick repeatable arrival schedules. Use different traffic seeds for training, validation and final testing.')}</h2>
-      <p class="sub">Use comma-separated integers. Each variant shares these seeds.</p>
+      <p id="d-seed-format" class="sub">Use distinct whole numbers of 0 or more separated by commas. Training, validation and held-out traffic must use different numbers. Each variant shares the same seeds in the same order.</p>
       <div class="d-pair">
         ${field('training.policy_seeds','Learner seeds',true,'Enter one seed per independently trained learner. Use more than one to see how sensitive training is to the starting choices.')}
         ${field('training.traffic_seeds','Training traffic',true,'Arrival schedules the learner trains on, in order. The list starts over if you run more episodes than you have seeds.')}
@@ -141,7 +144,9 @@ window.Planner=(()=>{
       </div></div>
       <div class="d-block box"><h2>Local execution</h2>
       <div class="d-pair">${field('workers','Worker limit',false,'Maximum number of learners to run at once on this computer. Each variant finishes before the next starts. Start with 1 if memory is tight.')}
-      <div><b>Deployment target</b><div class="d-static">Local CPU</div></div></div></div>`;
+      <div><b>Deployment target</b><div class="d-static">Local CPU</div></div></div>
+      <div class="d-actions d-pad"><button class="primary" id="studyNext">Review study →</button><span class="sub">Check the plan before launch. Proposals are optional.</span></div></div>`;
+    container.querySelector('#studyNext').onclick=api.requestReview;
     container.querySelector('#factor').onchange=e=>{
       api.change('comparison',{path:e.target.value,values:[]});
       fields(container,api);
@@ -172,23 +177,33 @@ window.Planner=(()=>{
       container.querySelector(selector).focus({preventScroll:true});
     });
   }
-  function matrix(d,variants,summary){
+  function matrix(d,variants,summary,result={}){
+    const timing=variants.length>1&&d.comparison.path==='environment.decision_s';
+    const duration=n=>Number.isFinite(n)?num(n)+' s':'Unavailable';
+    function clocks(i){
+      if(!timing)return '';
+      const discount=result.exposure?.[i]?.discount;
+      const half=discount?.half_life_status==='infinite'?'No decay':discount?.half_life_status==='instant'?'Immediate':duration(discount?.half_life_s_at_full_hold);
+      return '<td>'+half+'</td><td>'+duration(result.referenceControls?.[i]?.requestSeconds)+'</td>';
+    }
     if(!summary)return '<p class="sub d-pad">Resolve the highlighted settings to calculate this comparison.</p>';
     const path=d.comparison.path;
     const peak=Math.max(...summary.rows.map(row=>row.steps));
     const showBars=variants.length>1&&summary.rows.every(row=>Number.isFinite(row.steps))&&new Set(summary.rows.map(row=>row.steps)).size>1;
-    return `<div class="scroll"><table class="results d-table d-wide" ><thead><tr><th>Variant</th><th>${esc(factors[path])}</th><th>Decisions / ep.</th><th>Runs</th><th>Training (s)</th></tr></thead>
+    return `<div class="scroll"><table class="results d-table d-wide" ><thead><tr><th>Variant</th><th>${esc(factors[path])}</th><th>Decisions / ep.</th><th>Runs</th><th>Training (s)</th>${timing?'<th>Discount half-life</th><th>Reference interval</th>':''}</tr></thead>
     <tbody>${variants.map((v,i)=>{
       const r=summary.rows[i];
-      return `<tr><td>${esc(v.label)}</td><td><span class="${i?'d-changed':''}">${esc(value(at(v.config,path)))}</span></td><td>${showBars?'<span class="d-meter" aria-hidden="true"><i style="width:'+100*r.steps/peak+'%"></i></span>':''}${num(r.steps)}</td><td>${num(r.runs)}</td><td>${num(r.seconds)}</td></tr>`;
+      return `<tr><td>${esc(v.label)}</td><td><span class="${i?'d-changed':''}">${esc(value(at(v.config,path)))}</span></td><td>${showBars?'<span class="d-meter" aria-hidden="true"><i style="width:'+100*r.steps/peak+'%"></i></span>':''}${num(r.steps)}</td><td>${num(r.runs)}</td><td>${num(r.seconds)}</td>${clocks(i)}</tr>`;
     }).join('')}</tbody></table></div>
     <p class="sub d-pad">Shared across variants · ${esc(d.config.environment.scenario)} · ${esc(d.config.algorithm.name.toUpperCase())} · matched seeds${path==='environment.demand'?'':' · '+esc(value(d.config.environment.demand))+' demand'}</p>
-    ${variants.length>1&&path==='environment.decision_s'?'<p class="d-callout">Shorter intervals give the learner more action requests in the same simulated time. Check rollout length, batch size and discounting before comparing policies. Timing constraints can delay a switch.</p>':''}`;
+    ${variants.length>1&&path==='environment.decision_s'?'<p class="d-callout">Shorter intervals give the learner more action requests in the same simulated time. Discount half-life is the simulated time until a future reward has half its weight, assuming full decision intervals. Reference controllers also receive requests at the interval shown. Timing constraints can delay a switch.</p>':''}`;
   }
-  function status(result){
-    const issues=result.errors.concat(result.warnings);
-    return `<div class="d-state ${result.errors.length?'d-bad':''}">${result.errors.length?'Fix these settings before running':result.warnings.length?'Settings are valid. Review these notes.':'✓ Settings are valid'}</div>
-      ${issues.map((e,i)=>`<button class="d-issue ${i>=result.errors.length?'d-warn':''}" data-fix="${esc(e.path)}">${esc(e.message)}<small>Go to setting ↗</small></button>`).join('')}`;
+  function status(result,{showErrors=true}={}){
+    const count=result.errors.length;
+    const issue=(row,kind)=>`<button type="button" class="d-issue ${kind}" data-fix="${esc(row.path)}">${esc(row.message)}<small>Go to setting ↗</small></button>`;
+    return `<div class="d-state ${count?'d-bad':''}">${count?count+(count===1?' setting needs':' settings need')+' attention before running.':result.warnings.length?'Settings are valid. Review these notes.':'✓ Settings are valid'}</div>
+      ${showErrors?result.errors.map(row=>issue(row,'')).join(''):''}
+      ${result.warnings.map(row=>issue(row,'d-warn')).join('')}`;
   }
   function recording(s){
     if(s.uncappedRecording)return s.explicitRecordingBytes?'Uncapped and '+bytes(s.explicitRecordingBytes)+' in explicit limits':'Enabled · no explicit cap';
@@ -225,11 +240,15 @@ window.Planner=(()=>{
         <tbody>${Portable.fields.map(([path,label])=>'<tr><th scope="row">'+label+'</th>'+variants.map(v=>'<td>'+list(Portable.at(v.config,path))+'</td>').join('')+'</tr>').join('')}</tbody></table>
       </div>`:''}
       <div class="port-pref"><b>Execution preferences</b> <span>Worker limit ${esc(d.workers)} · Local CPU</span></div>
-      <div class="d-actions"><button id="exportDefinition" disabled>Export definition</button><button id="checkDefinition">Check definition file</button></div>
-      <p class="sub d-pad">Transfer settings with Export definition. To import, check the file and open a new draft. Workers stay local. Format v1 is for planning only. A sweep would generate new seeds.</p>
-      <div id="definitionStatus" role="status"></div>
-      <button id="restoreDefinition" hidden>Open as new draft</button>
+      <p class="sub d-pad">Transfer the exact settings and ordered seeds. The imported draft starts with a worker limit of 1. Format v1 is for planning only.</p>
+      ${definitionImport(true)}
     </section>`;
+  }
+  function definitionImport(canExport=false){
+    return `<div class="d-actions d-pad">${canExport?'<button id="exportDefinition" disabled>Export definition</button>':''}<button id="checkDefinition">Check definition file</button></div>
+      ${canExport?'<p id="definitionExportStatus" role="status"></p>':''}
+      <p id="definitionStatus" role="status"></p>
+      <button id="restoreDefinition" hidden>Open as new draft</button>`;
   }
 
   function reviewedControls(plan,i){
@@ -338,7 +357,7 @@ window.Planner=(()=>{
         ];
         const checkpointsText=checkpoints.boundaries?.map(row=>num(row.completed_episodes)+' ep'+
           (row.partial_episode_decisions?' + '+num(row.partial_episode_decisions)+' decisions':'')).join(' · ');
-        return `<details class="d-pad d-exposure"><summary>${esc(variants[i]?.label||'Variant '+(i+1))} · ${esc(learning.zero_training_calls_possible?'No learner training calls':'Show effective settings')}</summary>
+        return `<details class="d-pad d-exposure" ${i===0?'open':''}><summary>${esc(variants[i]?.label||'Variant '+(i+1))} · ${esc(learning.zero_training_calls_possible?'No learner training calls':'Effective settings')}</summary>
           <div class="d-pair">${fields.map(([label,value])=>line(label,value)).join('')}</div>
           ${checkpointsText?`<p class="sub">Save boundaries · ${esc(checkpointsText)}${checkpoints.omitted_boundaries_per_learner?' · '+num(checkpoints.omitted_boundaries_per_learner)+' intermediate boundaries omitted from this preview':''}</p>`:''}
           <p class="sub">${esc(reward.decision_reward_aggregation||'Reward formula unavailable in preview.')}</p>${reviewedControls(result,i)}</details>`;
@@ -348,22 +367,22 @@ window.Planner=(()=>{
     const {summary:s,variants}=result;
     return `<div class="box d-block"><div class="head"><h2>Study review</h2><span class="tag">Before launch</span></div>
       <p class="sub" id="reviewDraftLabel">Revision ${d.revision} · ${esc(d.name)}</p>
-      ${matrix(d,variants,s)}
+      ${matrix(d,variants,s,result)}
       </div>
-      ${window.Portable?portablePanel(d,result):''}
+      ${exposureSummary(result)}
       ${s?`<section class="box d-block"><h2>Execution capacity</h2><div class="d-pair">
         ${line('Requested learner worker ceiling',num(d.workers))}
         ${line('Effective learner concurrency',num(result.effectiveWorkers))}
         ${line('Volume reserve',result.storage?.ready===true?'Headroom check passed':result.storage?.ready===false?'Insufficient or unavailable':'Check at local review')}
         ${line('Admission to queue','After explicit approval')}</div><p class="sub">Headroom is sampled. Queueing does not guarantee future free space or reserve disk capacity.</p></section>`:''}
-      ${exposureSummary(result)}
       <div class="box d-block"><h2>Source → baseline</h2>${changes(Study.diff(source.config,d.config))}</div>
       ${s?`<div class="box d-block"><h2>Planned learner runs ${help('One entry per variant and learner. A scheduler may group several learners in one job. The monitor shows actual execution state.')}</h2>
       <div class="scroll"><table class="results d-table d-wide"><thead><tr><th>Variant</th><th>Learner seed</th><th>Episodes</th><th>Decisions</th><th>Training (s)</th><th>State</th></tr></thead><tbody>
       ${s.jobs.map(j=>`<tr><td>${esc(j.variant)}</td><td>${num(j.seed)}</td><td>${num(j.episodes)}</td><td>${num(j.decisions)}</td><td>${num(j.seconds)}</td><td>Planned</td></tr>`).join('')}</tbody></table></div>
       <details class="d-pad"><summary>How the estimate is calculated</summary>
       <p>${num(s.episodes)} ${s.sharedExposure?'completed training episodes, plus any partial final rollout':'requested training episodes'}, ${num(s.validationEpisodes)} checkpoint validation draws and ${num(s.finalValidationEpisodes)} final validation draws. Held-out evaluation covers ${num(s.evaluationEpisodes)} learner and ${num(s.referenceEpisodes)} reference runs.</p></details></div>
-      <details class="box d-block"><summary>Resolved package configurations</summary><pre>${esc(JSON.stringify(variants,null,2))}</pre></details>`:''}`;
+      <details class="box d-block"><summary>Resolved package configurations</summary><pre>${esc(JSON.stringify(variants,null,2))}</pre></details>`:''}
+      ${window.Portable?portablePanel(d,result):''}`;
   }
   function report(d,r,caps,source){
     const s=r.summary;
@@ -392,5 +411,5 @@ window.Planner=(()=>{
     '', 'Planned learner runs',...s.jobs.map(j=>j.variant+' · learner '+j.seed+' · '+j.episodes+' episodes · '+j.seconds+' s'),
     '',...r.warnings.map(w=>'Note · '+w.message)].join('\n');
   }
-  return {fields,matrix,status,workload,changes,review,reviewedControls,evaluationPreview,evaluationProtocol,referenceName,report,num};
+  return {fields,matrix,status,workload,changes,review,reviewedControls,evaluationPreview,evaluationProtocol,referenceName,report,num,definitionImport};
 })();

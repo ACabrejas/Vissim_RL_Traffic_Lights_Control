@@ -42,3 +42,6 @@
 .rr-difference span:after{content:"";position:absolute;left:50%;top:-3px;height:16px;border-left:1px solid var(--muted)}
 .rr-difference i{position:absolute;height:100%;background:var(--teal);border-radius:2px}
 .rr details[open] details{margin:6px 0 12px}
+.rr :is(button,input,select){min-height:36px}
+.rr small,.rr-links button{font-size:.875rem}
+.rr .rr-coverage-warning{background:#fff3df;color:#813708;padding:10px 12px;border-radius:7px}

@@ -228,7 +228,7 @@
     let lines,companion,xs,view,notes,geometry,drag,cursor=0;
     container.innerHTML=`<section class="box cr-card" aria-label="Learning curves">
       <div class="cr-head">
-        <h2>Learning curves ${help('Each line follows one learner. Hover or use the arrow keys to inspect the same episode across runs. Click or press Enter to select an episode. Drag across episodes to zoom. Link a second metric for a shared episode axis. The final evaluation stays separate.')}</h2>
+        <h2>Learning curves ${help('Each line follows one learner. Training uses the policy as it learned. Validation scores a saved checkpoint. Hover or use the arrow keys to read a point. Select a point to open its evidence. Link a second metric to compare two outcomes on the same episode axis.')}</h2>
         <div class="cr-phase" role="group" aria-label="Measurement phase"><button data-phase="training">Training</button><button data-phase="validation">Validation</button></div>
         <div class="cr-tools">
           <select aria-label="Learning curve metric" class="cr-metric"></select>
@@ -239,7 +239,7 @@
         </div>
       </div>
       <div class="cr-legend" role="group" aria-label="Visible learners"></div>
-      <div class="cr-notes"></div><div class="cr-overlap"></div>
+      <div class="cr-notes" role="status"></div><div class="cr-overlap"></div>
       <div class="cr-plot" tabindex="0" role="slider" aria-label="Inspect episode" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1"></div>
       <div class="cr-foot"><div class="cr-caption"></div>
         <div class="cr-controls">
@@ -252,6 +252,17 @@
           <button data-action="png" aria-label="Export chart as PNG">PNG ↓</button>
         </div>
       </div>
+      <details class="cr-range-picker">
+        <summary>Episode range</summary>
+        <form class="cr-range-form" novalidate>
+          <label>First episode <input type="number" min="1" step="1" required data-cr-start></label>
+          <label>Last episode <input type="number" min="1" step="1" required data-cr-end></label>
+          <button type="submit">Apply range</button>
+          <button type="button" data-action="earlier" aria-disabled="true">Earlier episodes</button>
+          <button type="button" data-action="later" aria-disabled="true">Later episodes</button>
+        </form>
+        <p class="cr-range-status" role="status"></p>
+      </details>
       <section class="cr-pinned" hidden aria-label="Selected episode"></section>
       <div class="cr-jump"><button data-action="pin">Select episode</button><span class="cr-jump-tip"></span></div>
       <details class="cr-spread"><summary>Distribution across episodes</summary><div></div></details>
@@ -259,6 +270,9 @@
     </section>`;
     const card=container.firstElementChild,find=s=>card.querySelector(s),plot=find('.cr-plot');
     const action=key=>find('[data-action="'+key+'"]');
+    const rangeForm=find('.cr-range-form'),rangeStart=find('[data-cr-start]'),rangeEnd=find('[data-cr-end]');
+    const rangeStatus=find('.cr-range-status');
+    let lastRange='';
     const available=()=>lines.map((_,i)=>i).filter(i=>shown.has(i)&&lines[i].points.length);
     const change=()=>card.dispatchEvent(new CustomEvent('curvechange',{bubbles:true}));
     const selected=()=>phase==='training'&&smooth>1;
@@ -459,8 +473,9 @@
       find('.cr-spread summary').textContent=phase==='training'?'Distribution across episodes':'Distribution across checkpoints';
       paintSpread();paintPin();
       find('.cr-jump-tip').textContent=phase==='training'?'Click a point or press Enter to inspect recorded decisions.':'Select a point to read the checkpoint values.';
-      const note=phase==='validation'?'Checkpoint mean across recorded traffic draws.':smooth>1?'Faint lines show raw data. Mean uses up to '+smooth+' consecutive episodes.':'Each point represents one training episode.';
-      find('.cr-caption').textContent=note+' '+(geometry?.reduced?'Local extrema shown. ':'')+'Drag to zoom or use arrow keys to inspect.';
+      const note=phase==='validation'?'Each point is a checkpoint mean across recorded validation draws. Held-out results are shown separately.':smooth>1?'Faint lines show raw data. Mean uses up to '+smooth+' consecutive episodes.':'Each point represents one training episode.';
+      find('.cr-caption').textContent=note+' '+(geometry?.reduced?'Local extrema shown. ':'')+'Set an episode range or drag to zoom. Focus the chart and use arrow keys to read points.';
+      updateRange();
       plot.removeAttribute('aria-valuetext');
       if(geometry&&document.activeElement===plot)inspect(cursor);
       else clear();
@@ -533,6 +548,44 @@
       const start=Math.max(0,Math.min(xs.length-size,Math.round(centre-(size-1)/2)));
       view=[start,start+size-1];paint();change();
     }
+    function updateRange(force=false){
+      find('.cr-range-picker').hidden=xs.length<2;
+      if(xs.length<2){lastRange='';return}
+      const bounds=[xs[0],xs.at(-1),xs[view[0]],xs[view[1]]].join(',');
+      if(!force&&bounds===lastRange)return;
+      lastRange=bounds;
+      for(const [field,value] of [[rangeStart,xs[view[0]]],[rangeEnd,xs[view[1]]]]){
+        field.min=xs[0];field.max=xs.at(-1);
+        field.value=value;
+        field.removeAttribute('aria-invalid');
+      }
+      rangeStatus.textContent='Showing episodes '+xs[view[0]]+' to '+xs[view[1]]+' of '+xs[0]+' to '+xs.at(-1)+'.';
+      action('earlier').setAttribute('aria-disabled',view[0]===0);
+      action('later').setAttribute('aria-disabled',view[1]===xs.length-1);
+    }
+    function rangeError(field,text){
+      field.setAttribute('aria-invalid','true');
+      field.focus();
+      rangeStatus.textContent=text;
+    }
+    rangeForm.onsubmit=e=>{
+      e.preventDefault();
+      if(xs.length<2)return;
+      const first=rangeStart.valueAsNumber,last=rangeEnd.valueAsNumber;
+      const bounds='Enter a whole episode number from '+xs[0]+' to '+xs.at(-1)+'.';
+      if(!rangeStart.validity.valid)return rangeError(rangeStart,bounds);
+      if(!rangeEnd.validity.valid)return rangeError(rangeEnd,bounds);
+      if(last<=first)return rangeError(rangeEnd,'The last episode must come after the first episode.');
+      const start=xs.findIndex(n=>n>=first),end=xs.findLastIndex(n=>n<=last);
+      if(start>=end)return rangeError(rangeEnd,'Choose a range with at least two recorded episodes.');
+      view=[start,end];updateRange(true);paint();change();
+    };
+    function pan(direction){
+      const count=view[1]-view[0]+1;
+      const start=Math.max(0,Math.min(xs.length-count,view[0]+direction*Math.max(1,Math.floor(count/2))));
+      if(start!==view[0]){view=[start,start+count-1];paint();change()}
+    }
+    action('earlier').onclick=()=>pan(-1);action('later').onclick=()=>pan(1);
     action('in').onclick=()=>zoom(.5);action('out').onclick=()=>zoom(2);
     action('reset').onclick=()=>{view=[0,xs.length-1];paint();change()};
     action('full').hidden=!document.fullscreenEnabled;

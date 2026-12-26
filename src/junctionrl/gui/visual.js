@@ -3,6 +3,11 @@
 (() => {
   const pretty = value => String(value).replaceAll('_',' ').replace(/^./,s=>s.toUpperCase());
   const fmt = n => Number.isFinite(n) ? n.toLocaleString('en-US',{maximumFractionDigits:3}) : '—';
+  const numericHints={
+    'environment.duration_s':'Enter a whole number of simulated seconds.',
+    'environment.decision_s':'Enter a whole number of seconds between stage requests.',
+    'environment.interval_reward.discount_s':'Enter a positive value in seconds, such as 300.'
+  };
   const option = (value,label,current) =>
     `<option value="${esc(value)}" ${value===current?'selected':''}>${esc(label)}</option>`;
   const select = (field,label,values,current,display=pretty,tip='') => {
@@ -11,8 +16,11 @@
       <select id="vj-${field}" data-field="${field}">${options.map(v=>option(v,display(v),current)).join('')}</select></div>`;
   };
   function number(field,label,value,step='1',min=1,tip='',placeholder=''){
+    const inline=numericHints[field];
     return `<div class="vj-field"><label for="vj-${esc(field)}">${esc(label)}</label> ${tip?help(tip):''}
-      <input type="number" step="${step}" ${min===null?'':'min="'+min+'"'} id="vj-${esc(field)}" data-field="${esc(field)}" value="${esc(value)}" ${placeholder?'placeholder="'+esc(placeholder)+'"':''}></div>`;
+      ${inline?`<p class="d-field-hint" id="hint-${esc(field)}">${esc(inline)}</p>`:''}
+      <input type="number" step="${step}" ${min===null?'':'min="'+min+'"'} id="vj-${esc(field)}" data-field="${esc(field)}" value="${esc(value)}"
+        ${inline?`aria-describedby="hint-${esc(field)}"`:''}${placeholder?' placeholder="'+esc(placeholder)+'"':''}></div>`;
   }
   const control = (root,key)=>root.querySelector('[data-field="'+key+'"]');
   const movement = pair => pair.replace('>',' → ');
@@ -59,7 +67,7 @@
     return `<div class="vj-rates">${available.map(([name,seq])=>{
       const max=seq.reduce((m,n)=>Math.max(m,n),0);
       const description=name+' · '+seq.join(', ')+' vehicles per hour';
-      return `<div tabindex="0" data-tip="${esc(description)}" aria-label="${esc(description)}"><b>${esc(name)}</b>
+      return `<div tabindex="0" role="group" data-tip="${esc(description)}" aria-label="${esc(description)}"><b>${esc(name)}</b>
         <div class="vj-spark">${seq.slice(0,24).map(n=>`<i style="height:${100*n/peak}%"></i>`).join('')}</div>
         <span>${fmt(max)}</span></div>`;
     }).join('')}</div>${rates.some(([name])=>name==='NE')?'<small>NE receives 45% of the mean east and west rates.</small>':''}`;
@@ -71,7 +79,7 @@
       return '<p class="vj-warning">Enter whole seconds above zero to preview the schedule.</p>';
     const count=Math.ceil(duration/interval), shown=Math.min(count,24);
     const span=Math.min(duration,shown*interval);
-    const ticks=Array.from({length:shown},(_,i)=>`<span data-tip="Request ${i+1} · ${fmt(i*interval)} s" aria-label="Request ${i+1} at ${fmt(i*interval)} seconds" style="flex:${Math.min(interval,span-i*interval)}"></span>`).join('');
+    const ticks=Array.from({length:shown},(_,i)=>`<span data-tip="Request ${i+1} · ${fmt(i*interval)} s" style="flex:${Math.min(interval,span-i*interval)}"></span>`).join('');
     return `<div class="vj-between"><strong>${fmt(count)} scheduled decisions</strong><small>${count>shown?'First '+shown+' shown':'One episode'}</small></div>
       <div class="vj-ruler" role="img" aria-label="Requests every ${fmt(interval)} s starting at zero">${ticks}</div>
       <div class="vj-between"><small>0 s</small><small>${fmt(span)} s</small></div>
@@ -109,7 +117,7 @@
         <div class="vj-between"><h2>Decision clock</h2><small>Simulated time</small></div>
         <div class="vj-pair">${number('environment.duration_s','Episode length (s)',env.duration_s,'1',1,'How long the simulation runs before one episode ends. This is simulated time, independent of how fast your computer runs.')}
         ${number('environment.decision_s','Decision interval (s)',Object.hasOwn(env,'decision_s')?env.decision_s:3,'1',1,'Seconds between signal requests. A shorter interval gives the learner more chances to act, subject to minimum green and clearance.')}</div>
-        <div class="vj-clock" aria-live="polite"></div>
+        <div class="vj-clock"></div>
         <div class="vj-limits"><b>${env.signal_timing?'Configured timing':'Default timing'} ${help('The junction environment enforces the minimum green, amber and all-red clearance. A maximum green can force a switch even when the controller requests the same stage.')}</b>
           ${[['Minimum green','minimum_green_s'],['Amber','amber_s'],['All red','all_red_s'],['Maximum green','maximum_green_s']].map(([label,key])=>`<span>${label} <b>${timing[key]===null?'Unlimited':fmt(timing[key])+' s'}</b></span>`).join('')}
         </div>
@@ -301,7 +309,7 @@
           ${select('environment.reward','Reward',env.reward_combination?['weighted']:caps.rewards,env.reward??'queue_sum',v=>v==='weighted'?'Weighted combination':pretty(v),'Vehicle-compatible rewards with package defaults. Selecting a new reward replaces any reward-specific parameters and interval objective.')}
             <button type="button" class="vj-linkReward"></button>
           <div class="vj-formula"></div>
-          <div class="vj-discount" aria-label="Discount interpretation"></div>
+          <div class="vj-discount" role="group" aria-label="Discount interpretation"></div>
         </div>
       </section>
       <section class="box">

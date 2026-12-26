@@ -12,10 +12,10 @@
 #deploy-close{font-size:22px;padding:0;line-height:1;width:36px;height:36px}
 #deploy-dialog :is(p,dt){color:var(--muted)}
 #deploy-dialog .deploy-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:17px 0}
-#deploy-dialog label{display:grid;gap:6px;font-size:13px;font-weight:600;min-width:0}
+#deploy-dialog label{display:grid;gap:6px;font-size:14px;font-weight:600;min-width:0}
 #deploy-dialog select{min-width:0;width:100%;height:39px;padding:6px 9px}
 #deploy-dialog section{padding:13px 16px;background:#f1f6f8;border-radius:9px}
-#deploy-dialog :is(code,.deploy-hint,dl,#deploy-config,#deploy-status,li){font-size:13px}
+#deploy-dialog :is(code,.deploy-hint,dl,#deploy-config,#deploy-status,li){font-size:14px}
 #deploy-dialog code{color:var(--muted)}
 #deploy-dialog dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 14px;margin:10px 0 0;border-top:1px solid #d2e2e8;padding-top:10px;max-height:148px;overflow:auto}
 #deploy-dialog dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600}

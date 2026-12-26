@@ -6,7 +6,7 @@ This lesson uses the **Notebook** in the [graphical workbench](gui.md). You will
 
 The **offline comparison helper** uses fixed rules to prepare one decision interval comparison and summarise verified measurements. Your written question records the purpose. Your settings determine what runs. This workflow needs no AI model, hosted account or scheduler.
 
-For planning and interpretation by an external AI agent, use the [study interface](study.md). To inspect its local results in the same workspace, open **Local jobs → Inspect study**.
+For planning and interpretation by an external AI agent, use the [study interface](study.md). To inspect its local results in the same workspace, open **Execution → Inspect study**.
 
 [Open an example note](gui/research-note.png) or [inspect the comparison screen](gui/research-plan.png). The screenshots use three learner seeds. This lesson uses two, so the preview will show a smaller training budget.
 
@@ -45,7 +45,7 @@ You can start before you have any recordings. Choose **Notebook → New note** a
 
 ### Trace the wait
 
-Choose **Local jobs → Open results**, select a learner and open **Decisions** for a recorded training episode. To use a run you copied from elsewhere, reopen the same workspace with its run directory. For example, replace `runs/lesson` with the folder that contains the run manifest.
+Choose **Execution → Open results**, select a learner and open **Decisions** for a recorded training episode. To use a run you copied from elsewhere, reopen the same workspace with its run directory. For example, replace `runs/lesson` with the folder that contains the run manifest.
 
 ```sh
 junctionrl-gui --workspace signal-study runs/lesson
@@ -120,7 +120,7 @@ Choose **Propose only** to review a suggestion without launching anything. Read 
 
 - To add a standard coverage explanation, enter a reason such as *Explain which observations you would exclude before pairing* and choose **Request correction**. Review the revised proposal and expand **Review history** to see the earlier one. The reason stays in the history. Every correction for this comparison adds the same explanation and leaves the authorised settings unchanged. For a different study, edit and save the draft in Designer.
 - To close the proposal without changing a draft, enter a reason and choose **Reject**.
-- To keep it, choose **Accept as new draft**. The original stays in **Saved studies**. Repeating acceptance does not create a second copy.
+- To keep it, choose **Accept as new draft**. The original stays in **Studies**. Repeating acceptance does not create a second copy.
 
 You can end the lesson here. To run an accepted comparison later, reopen the note, start a new preview with the **new draft** and leave the alternative empty. The draft already contains both settings.
 
@@ -130,7 +130,7 @@ If you want to see the underlying exchange, run `python examples/research_agent.
 
 If you have verified the plan and want to run it now, choose **Run and report** and then **Confirm run and report**. This one confirmation authorises local configuration, execution and reporting for the displayed study. The workbench checks the saved revision, evidence, settings and workload again before starting. A different target, extra variant or change to the ordered seeds falls outside that instruction.
 
-**Local jobs** follows both variants under one job ID. The worker trains each variant, validates its checkpoints, evaluates it on held-out traffic and writes the results. You can close the tab. To reconnect, reopen the same workspace and choose the existing investigation in **Notebook**. Reopening or refreshing cannot create another run. The worker stops after reporting. Only a new instruction from you can start another study.
+**Execution** follows both variants under one job ID. The worker trains each variant, validates its checkpoints, evaluates it on held-out traffic and writes the results. You can close the tab. To reconnect, reopen the same workspace and choose the existing investigation in **Notebook**. Reopening or refreshing cannot create another run. The worker stops after reporting. Only a new instruction from you can start another study.
 
 ## 5. Check the report
 
@@ -155,7 +155,7 @@ Expand **Measurements and coverage** to check the numbers. Match the identifiers
 | --- | --- |
 | A citation is missing, changed or ambiguous | Reopen the same workspace with one intact copy of the original run. The workbench checks the recording and manifest against the saved citation. A genuinely different recording needs a new citation. |
 | The study or note changed during review | Open the latest entry and saved revision. Preview them again and check the changes before giving a new instruction. |
-| You lost the connection after confirming | Check **Local jobs** for the recorded job ID before taking any other action. If submission is uncertain, retain the workspace and investigate the existing attempt. |
+| You lost the connection after confirming | Check **Execution** for the recorded job ID before taking any other action. If submission is uncertain, retain the workspace and investigate the existing attempt. |
 | A job stopped or failed | Inspect the completed variants, progress and errors. Follow the [local recovery procedure](gui.md#3-follow-a-job-and-recover-an-interruption). Recovery is explicit and keeps the job ID with a new attempt. |
 | Measurements are present but interpretation failed | Choose **Retry commentary**. This reuses the saved measurements without training or evaluating again. |
 

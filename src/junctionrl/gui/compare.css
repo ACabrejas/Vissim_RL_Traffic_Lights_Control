@@ -32,6 +32,10 @@
 .cmp-track:after{content:"";position:absolute;left:50%;width:1px;background:#65798a;top:-4px;height:16px}
 .cmp-track i{position:absolute;top:0;height:100%;border-radius:3px}
 .cmp-caption{margin-top:8px}
+.cmp-announcement{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.cmp-block p,.cmp-notes p{margin:6px 0}
+.cmp-gap{font-weight:600;color:#844510;white-space:normal}
+.cmp button.cmp-repair{min-height:34px;margin-top:3px;padding:4px 8px;color:#005c50;background:#fff;border:1px solid #9ab6b4}
 .cmp-notes,.cmp-block{font-size:13px;border-radius:7px;padding:10px 13px;margin-top:12px;overflow-wrap:anywhere}
 .cmp-notes{color:#41586b;background:#f1f5f8}
 .cmp-block{background:#fff2e3;color:#844510;border:1px solid #f0d8b5}
@@ -101,6 +105,8 @@
 .cmp-selection small{display:block;margin:10px 0 4px;font-size:12px}
 .cmp-selection button{display:block;width:100%;font-size:12px;padding:6px 8px;margin-top:5px;text-align:left}
 .cmp-key{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12px;color:var(--muted);margin:9px 0}
+.cmp :is(.cmp-actions button,.cmp-filters select,.cmp-axes select,.cmp-axes button,.cmp-table .cmp-link){min-height:36px}
+.cmp :is(.cmp-filters label,.cmp-block,.cmp-notes,.cmp-meta span,.cmp-table,.cmp-table .cmp-link,.cmp-evidence summary,.cmp-ranges,.cmp-summary .cmp-caption),.cmp-outcomes td::before{font-size:.875rem}
 @container (max-width:730px){
  .cmp-cloud{grid-template-columns:minmax(0,1fr)}
  .cmp-axes{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}

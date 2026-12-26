@@ -94,12 +94,12 @@ window.Batch = (() => {
     dialog.setAttribute('aria-labelledby','batchTitle');
     dialog.innerHTML = `<header>
       <div class="job-row"><small>GOOGLE CLOUD BATCH · EXPERIMENTAL · ${live ? 'LIVE' : simulated ? 'SIMULATION' : 'OFFLINE'}</small><button id="batchClose">Close</button></div>
-      <h2 id="batchTitle"></h2>
+      <h2 id="batchTitle" tabindex="-1">Batch history</h2>
       <p>${live ? 'Live mode. Submission can incur charges. Closing the Workbench does not stop a job.' :
         simulated ? 'Test mode uses a simulated transport. No cloud charges.' :
         'Offline preview only. Submission, status checks, cancellation and downloads are unavailable.'}</p>
       </header>
-      <div class="job-body"><div id="batchPage"></div></div>
+      <div class="job-body" role="region" aria-labelledby="batchTitle" tabindex="0"><div id="batchPage"></div></div>
       <footer><div role="alert" class="job-error"></div><div role="status"></div>
       <div class="job-row"><button id="batchReload">Reopen history</button>
       <div class="job-actions" id="batchActions"></div></div></footer>`;
@@ -110,6 +110,16 @@ window.Batch = (() => {
     let busy = false;
     const close = () => dialog.close();
     q('#batchClose').onclick = close;
+    page.addEventListener('click', event => {
+      if (!event.target.closest('#batchSettings') || busy || !dialog.open) return;
+      close();
+      Workbench.settings();
+      const heading = document.querySelector('.cs-layout h2');
+      if (heading) {
+        heading.tabIndex = -1;
+        heading.focus();
+      }
+    });
     window.addEventListener('popstate', close);
     dialog.onclose = () => {
       window.removeEventListener('popstate', close);
@@ -144,6 +154,8 @@ window.Batch = (() => {
         throw Error('Batch session changed or unavailable. Reload the Workbench.');
       }
       if (!dialog.open) throw Error('Dialog closed.');
+      if (['prepare','submit','retry'].includes(action) && definition && !q('#batchCurrent') && !valid())
+        throw Error('The study changed. Close Batch and review the draft again.');
       let response, body;
       try {
         const headers = {'Content-Type':'application/json'};
@@ -185,6 +197,7 @@ window.Batch = (() => {
       } finally {
         busy = false;
         page.inert = actions.inert = q('#batchReload').disabled = false;
+        if (dialog.open && !dialog.contains(document.activeElement)) q('#batchTitle').focus();
       }
     }
 
@@ -236,7 +249,7 @@ window.Batch = (() => {
         if (!dialog.open) return;
         const warning = unreadable ? '<p role="alert">Some saved reviews could not be read. Check the workspace before preparing another job.</p>' : '';
         if (!jobs.length) {
-          render('Batch history', warning || '<p>No saved Batch jobs. Choose Review Batch in Review &amp; jobs to prepare one variant.</p>');
+          render('Batch history', warning || '<p>No saved Batch jobs. Choose Review Batch in the study review to prepare one variant.</p>');
           return;
         }
         render('Batch history', warning + '<label>Saved job<select id="batchJobs"></select></label><section id="batchCurrent"></section>');
@@ -271,9 +284,14 @@ window.Batch = (() => {
       const pending = ['SUBMISSION_UNKNOWN','CANCEL_REQUESTED','CANCELLATION_IN_PROGRESS',
         'CANCEL_FAILED','CANCEL_UNCERTAIN'].includes(state);
       const verified = state === 'SUCCEEDED' && receipt.local_verified === true;
+      const retryable = ['FAILED','CANCELLED'].includes(state);
+      const spendingBlocked = !budgetKnown(budget) || !budget.enabled ||
+        (state === 'PREPARED' && !canSubmit(budget)) || (retryable && !positive(budget.remaining));
       const guidance = {
         PREPARED:canReconcile ? 'An interrupted reservation can be released locally. Reopen this receipt after reconciliation before seeking approval again.' :
-          interactive ? 'Review the exact inputs before confirming. No upload has started.' : 'Review saved locally. Nothing has been uploaded.',
+          !interactive ? 'Review saved locally. Nothing has been uploaded.' :
+          spendingBlocked || !guarded ? 'Submission blocked. Check the spending and storage details below.' :
+          'Review the exact inputs before confirming. No upload has started.',
         STAGING:'An upload may still be active. Check the writer and staged objects before starting over.',
         SUBMISSION_UNKNOWN:'Submission outcome unknown. Refresh this attempt to reconcile it. Do not resubmit.',
         CANCEL_UNCERTAIN:'Cancellation outcome unknown. Refresh before acting again.',
@@ -302,7 +320,7 @@ window.Batch = (() => {
         </details>`;
       const content = `
         <div class="job-row"><h3>Variant ${esc(r.variant)} · ${esc(config.algorithm.name.toUpperCase())}</h3>
-          <b class="batchState">${esc(status(state))}</b></div>
+          <b class="batchState" data-warning="${pending || state==='FAILED' || state==='STAGING'}">Saved status · ${esc(status(state))}</b></div>
         <p class="batchNotice">${esc(!interactive && !verified && state !== 'PREPARED' ? 'Saved state only. Reopen history to see updates recorded in this workspace.' : guidance[state] || (active ?
           'Closing this window leaves the job running. Refresh to check progress.' : 'Actions unavailable for this state.'))}</p>
         ${interactive && state === 'SUCCEEDED' && !verified ? `<label>Archive basename from the attempt log
@@ -310,6 +328,8 @@ window.Batch = (() => {
           <small>Use artifacts- followed by 32 lowercase hexadecimal digits and .tar.gz. Omit the folder.</small>` : ''}
         ${verified ? '<code class="job-path">SHA-256 '+esc(receipt.archive_sha256)+'</code>' : ''}
         ${spending(budget,state === 'PREPARED')}
+        ${retryable && budget?.enabled && !positive(budget.remaining) ? '<p class="batchRisk">Retry blocked. No verified allowance remains for this investigation.</p>' : ''}
+        ${spendingBlocked && window.Workbench?.settings ? '<button id="batchSettings" type="button">Open cloud settings</button>' : ''}
         ${resources}
         ${science(config)}
         <dl class="batchFull">${field('Attempt / Batch job ID',r.attempt)}
@@ -415,6 +435,8 @@ window.Batch = (() => {
               'I am authorized to cancel this attempt and understand the potential costs and loss of work.'}</label>`;
         page.parentElement.scrollTop = 0;
         const match = q('#batchMatch'), cost = q('#batchCost');
+        section.querySelector('h3').tabIndex = -1;
+        section.querySelector('h3').focus();
         const ready = () => match.value === r.attempt && cost.checked;
         button('Back','Back', () => detail(receipt,attempts), false);
         const confirm = button('Confirm',submit ? 'Submit live job' : 'Confirm cancellation', () => {
@@ -460,7 +482,7 @@ window.Batch = (() => {
       if (active && live) button('Cancel','Cancel attempt…', () => confirmLive('cancel'), false);
       else if (active) button('Cancel','Cancel attempt', () => confirmAction('cancel',
         'Request cancellation of this attempt?', 'Confirm cancellation'), false);
-      if (['FAILED','CANCELLED'].includes(state) && guarded && budget?.enabled === true && positive(budget.remaining)) {
+      if (retryable && guarded && budgetKnown(budget) && budget.enabled && positive(budget.remaining)) {
         button('Retry','Prepare retry', () => confirmAction('retry',
           'Start a new review from scratch? A new attempt requires separate approval. Previous attempt',
           'Prepare new review'));

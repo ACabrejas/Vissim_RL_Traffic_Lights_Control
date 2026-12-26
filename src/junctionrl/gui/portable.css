@@ -6,9 +6,9 @@
 #studio #seedMatrix td details{min-width:120px}
 #studio .port-panel .scroll:focus-visible{outline:2px solid #479ecb;outline-offset:-2px}
 .port-list{max-height:140px;overflow:auto}
-.port-pref{display:flex;flex-wrap:wrap;gap:5px 16px;justify-content:space-between;font-size:13px;color:#466074;margin:14px 0}
+.port-pref{display:flex;flex-wrap:wrap;gap:5px 16px;justify-content:space-between;font-size:14px;color:#466074;margin:14px 0}
 #definitionId{font-variant-numeric:tabular-nums;letter-spacing:.02em}
-#definitionStatus:not(:empty){margin-top:12px;font-size:13px;line-height:1.5;background:#edf6fa;color:#25455b;padding:10px 14px;border-radius:7px}
+#definitionStatus:not(:empty){margin-top:12px;font-size:14px;line-height:1.5;background:#edf6fa;color:#25455b;padding:10px 14px;border-radius:7px}
 #definitionStatus.port-error:not(:empty){color:#8c3425;background:#fff1ec}
 #restoreDefinition{margin-top:12px}
 #restoreDefinition[hidden]{display:none}

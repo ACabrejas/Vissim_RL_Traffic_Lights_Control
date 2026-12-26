@@ -6,7 +6,7 @@
 .cs-layout header,.cs-toggle,.cs-layout footer,.cs-amount{display:flex;align-items:center;gap:12px}
 .cs-layout header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:16px}
 .cs-layout h2{font-size:20px}
-.cs-layout strong{font-size:13px;padding:4px 12px;border-radius:20px;background:#eaf0f6}
+.cs-layout strong{font-size:14px;padding:4px 12px;border-radius:20px;background:#eaf0f6}
 .cs-layout strong.cs-on{color:#844104;background:#fff1d5}
 .cs-layout fieldset{padding:22px 0;border:0;margin:0;min-width:0}
 .cs-toggle{font-weight:650;cursor:pointer;font-size:16px;margin-bottom:10px}
@@ -16,7 +16,7 @@
 .cs-toggle input:checked:before{transform:translateX(18px)}
 #cs-budget{margin-top:20px;padding:18px;background:#f1f6f9;border-radius:10px}
 .cs-amount{margin:12px 0}
-.cs-amount label{min-width:0;font-size:13px;font-weight:600}
+.cs-amount label{min-width:0;font-size:14px;font-weight:600}
 .cs-amount input,.cs-amount select{display:block;margin-top:4px;height:40px;border:1px solid #bcccd7;background:white;padding:6px 10px;border-radius:6px;font-size:15px;width:100%}
 .cs-amount label:first-child{flex:none}
 .cs-layout aside p{margin-top:10px}
